@@ -113,7 +113,8 @@ interface Scratch {
   keys: Int32Array;
   stamp: Int32Array;
   stampValue: number;
-  seen: Set<number>;
+  /** Positions seen during the current chain: hash → packed copies with that hash. */
+  seen: Map<number, Int32Array[]>;
 }
 
 const scratchByBoard = new WeakMap<Board, Scratch>();
@@ -128,7 +129,7 @@ function scratchFor(board: Board): Scratch {
       keys: new Int32Array(n),
       stamp: new Int32Array(n),
       stampValue: 0,
-      seen: new Set(),
+      seen: new Map(),
     };
     scratchByBoard.set(board, s);
   }
@@ -216,7 +217,7 @@ function resolveChain(s: MatchState, start: number, events: MatchEvent[] | null)
   }
   const seen = sc.seen;
   seen.clear();
-  seen.add(ha * 2097152 + (hb >>> 11));
+  seen.set(ha * 2097152 + (hb >>> 11), [packPosition(owner, count)]);
 
   frontier[0] = start;
   let size = 1;
@@ -318,13 +319,29 @@ function resolveChain(s: MatchState, start: number, events: MatchEvent[] | null)
     if (size === 0) break;
 
     const key = ha * 2097152 + (hb >>> 11);
-    if (seen.has(key)) {
+    const packed = packPosition(owner, count);
+    const same = seen.get(key);
+    if (same?.some((p) => samePosition(p, packed))) {
       cutEndlessChain(s, wave, events);
       break;
     }
-    seen.add(key);
+    if (same) same.push(packed);
+    else seen.set(key, [packed]);
   }
   return wave;
+}
+
+/** One number per cell: its count and owner. Owners are -1..5, so 3 bits hold them. */
+function packPosition(owner: Int8Array, count: Int32Array): Int32Array {
+  const out = new Int32Array(count.length);
+  for (let c = 0; c < count.length; c++)
+    out[c] = (count[c] as number) * 8 + (owner[c] as number) + 1;
+  return out;
+}
+
+function samePosition(a: Int32Array, b: Int32Array): boolean {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 /**

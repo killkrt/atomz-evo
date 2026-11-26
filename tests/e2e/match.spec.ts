@@ -88,8 +88,24 @@ test('restart and new match return to a fresh game', async ({ page }) => {
   await page.getByRole('button', { name: 'Restart' }).click();
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
   await expect(page.getByTestId('seat-3')).toBeVisible();
+  await page.evaluate(() => window.__atom.play(5));
   await page.getByRole('button', { name: 'New match' }).click();
   await expect(page.getByTestId('start')).toBeVisible();
+  // The old match is over: tapping the board behind the setup panel does nothing.
+  expect(await page.evaluate(() => window.__atom.state())).toBeNull();
+  await page.evaluate(() => window.__atom.idle());
+  for (const cell of [0, 7, 30]) {
+    const p = await page.evaluate((c) => window.__atom.cellScreenPoint(c), cell);
+    if (!p) continue;
+    const covered = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName !== 'CANVAS',
+      p,
+    );
+    if (covered) continue;
+    await page.mouse.click(p.x, p.y);
+  }
+  await expect(page.getByTestId('start')).toBeVisible();
+  expect(await page.evaluate(() => window.__atom.state())).toBeNull();
 });
 
 test('touch targets are at least 44 px', async ({ page }) => {

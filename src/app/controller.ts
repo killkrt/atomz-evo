@@ -73,6 +73,13 @@ export class MatchController {
     this.publish();
   }
 
+  /** Ends the match in progress and returns to the setup panel. */
+  toSetup(): void {
+    const { setup } = useHud.getState();
+    this.preview(setup.mapId);
+    useHud.setState({ phase: 'setup', busy: false, chain: false });
+  }
+
   restart(): void {
     const { setup } = useHud.getState();
     this.start(setup);
@@ -111,7 +118,7 @@ export class MatchController {
     applyMove(s, cell, events);
     this.lastEvents = events;
     this.busy = true;
-    useHud.setState({ busy: true });
+    useHud.setState({ busy: true, chain: events.some((e) => e.type === 'wave') });
     await this.renderer?.play(events);
     // The state may have been replaced while animating (restart).
     if (this.state !== s) return true;
@@ -130,6 +137,7 @@ export class MatchController {
       winner: s.winner,
       turn: s.turn,
       busy: this.busy,
+      chain: false,
     });
   }
 }

@@ -7,7 +7,7 @@ import { useOccupy } from './occupy.ts';
 import { PlayerDot } from './PlayerDot.tsx';
 
 export function Hud() {
-  const { current, eliminated, phase, turn } = useHud();
+  const { current, eliminated, phase, turn, chain } = useHud();
   const playing = phase === 'playing';
   const headerRef = useRef<HTMLElement>(null);
   useOccupy(headerRef, 'top');
@@ -41,17 +41,21 @@ export function Hud() {
             );
           })}
         </section>
-        <div className="pointer-events-auto flex gap-2">
-          <Button onClick={() => controller.restart()}>{strings.restart}</Button>
-          <Button onClick={() => useHud.setState({ phase: 'setup' })}>{strings.newMatch}</Button>
-        </div>
+        {playing && (
+          <div className="pointer-events-auto flex gap-2">
+            <Button onClick={() => controller.restart()}>{strings.restart}</Button>
+            <Button onClick={() => controller.toSetup()}>{strings.newMatch}</Button>
+          </div>
+        )}
       </header>
-      {playing && <TurnBar current={current} turn={turn} />}
+      {playing && <TurnBar current={current} turn={turn} chain={chain} />}
     </>
   );
 }
 
-function TurnBar({ current, turn }: { current: number; turn: number }) {
+const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+function TurnBar({ current, turn, chain }: { current: number; turn: number; chain: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useOccupy(ref, 'bottom');
   return (
@@ -65,15 +69,23 @@ function TurnBar({ current, turn }: { current: number; turn: number }) {
         className="flex items-center gap-2.5 rounded-full bg-panel-strong px-5 py-2.5 text-[17px] font-semibold shadow-sm ring-1 ring-line backdrop-blur-md"
       >
         <PlayerDot player={current} />
-        <span>
-          {strings.playerName(current)}{' '}
-          <span className="font-normal text-ink-soft">{strings.toPlay}</span>
-        </span>
-        <span className="ml-2 text-[13px] font-normal text-ink-soft tabular-nums">
-          {strings.turnNumber(Math.floor(turn) + 1)}
-        </span>
+        {chain ? (
+          <span>{strings.chainReaction}</span>
+        ) : (
+          <>
+            <span>
+              {strings.playerName(current)}{' '}
+              <span className="font-normal text-ink-soft">{strings.toPlay}</span>
+            </span>
+            <span className="ml-2 text-[13px] font-normal text-ink-soft tabular-nums">
+              {strings.turnNumber(Math.floor(turn) + 1)}
+            </span>
+          </>
+        )}
       </output>
-      <p className="text-[13px] text-ink-soft">{strings.controlsHint}</p>
+      <p className="text-[13px] text-ink-soft">
+        {coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse}
+      </p>
     </div>
   );
 }

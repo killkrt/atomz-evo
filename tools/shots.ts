@@ -127,46 +127,67 @@ async function main(): Promise<void> {
         }
       }
 
-      if (vp === desktop) {
-        // A full board with six players.
-        await setup(page, 'two-levels', 6, movesFor('two-levels', 6, 120, 5));
-        await shoot(page, `${vp.name}-05-six-players-full`);
+      // Six players, all still in, side by side.
+      await setup(page, 'two-levels', 6, sixPlayersAllIn());
+      await shoot(page, `${vp.name}-05-six-players`);
 
-        // A long chain caught mid-flight.
-        const chain = findChainSetup('flat', 3);
-        if (chain) {
-          await setup(page, 'flat', 3, chain.moves);
-          await page.evaluate(() => window.__atom.setSpeed(0.5));
-          await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
-          await page.waitForTimeout(1700);
-          await shoot(page, `${vp.name}-06-chain-midflight`);
-          await page.evaluate(() => window.__atom.setSpeed(0));
-          await page.evaluate(() => window.__atom.idle());
-        } else {
-          console.error('  no chain found for the mid-flight shot');
+      // Count badges in every colour: positions with stacks above the orb layout.
+      await page.evaluate(() => {
+        const cells = [0, 2, 4, 13, 15, 17].map((cell, owner) => ({
+          cell,
+          owner,
+          count: 5 + owner,
+        }));
+        const others = [7, 9, 11, 20, 22, 24, 26, 28, 30, 32, 34].map((cell, i) => ({
+          cell,
+          owner: i % 6,
+          count: 1 + (i % 3),
+        }));
+        window.__atom.loadPosition('flat', { playerCount: 6, cells: [...cells, ...others] });
+      });
+      await page.evaluate(() => window.__atom.idle());
+      await settle(page);
+      await shoot(page, `${vp.name}-05-count-badges`);
+
+      // A long chain caught mid-flight.
+      const chain = findChainSetup('flat', 3);
+      if (chain) {
+        await setup(page, 'flat', 3, chain.moves);
+        await page.evaluate(() => window.__atom.setSpeed(0.5));
+        await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
+        for (const [i, wait] of [1500, 300, 300].entries()) {
+          await page.waitForTimeout(wait);
+          await shoot(page, `${vp.name}-06-chain-midflight${i + 1}`);
         }
+        await page.evaluate(() => window.__atom.setSpeed(0));
+        await page.evaluate(() => window.__atom.idle());
+      } else {
+        console.error('  no chain found for the mid-flight shot');
+      }
 
+      if (vp === desktop) {
         // A chain on two levels that loops and is cut, frame by frame.
         const loop = findChainSetup('basin-ridge', 2, 5, true);
         if (loop) {
           await setup(page, 'basin-ridge', 2, loop.moves);
           await page.evaluate(() => window.__atom.setSpeed(0.25));
           await page.evaluate((cell) => void window.__atom.play(cell), loop.cell);
-          for (let f = 0; f < 8; f++) {
-            await page.waitForTimeout(450);
-            await shoot(page, `${vp.name}-08-loop-frame${f}`);
+          // Frames until the chain is over, including the cut at the end.
+          for (let f = 0; f < 24; f++) {
+            await page.waitForTimeout(400);
+            await shoot(page, `${vp.name}-08-loop-frame${String(f).padStart(2, '0')}`);
+            if (!(await page.evaluate(() => window.__atom.busy()))) break;
           }
           await page.evaluate(() => window.__atom.setSpeed(0));
           await page.evaluate(() => window.__atom.idle());
         } else {
           console.error('  no cut chain found for the frame sequence');
         }
-
-        // Victory.
-        const win = movesToVictory('flat', 2, 11);
-        await setup(page, 'flat', 2, win);
-        await shoot(page, `${vp.name}-07-victory`);
       }
+
+      // Victory.
+      await setup(page, 'flat', 2, movesToVictory('flat', 2, 11));
+      await shoot(page, `${vp.name}-07-victory`);
       await context.close();
     }
   } finally {
@@ -209,6 +230,20 @@ function findChainSetup(
     }
   }
   return null;
+}
+
+/** Moves on Two Levels with six players where nobody has been eliminated yet. */
+function sixPlayersAllIn(): number[] {
+  const map = findMap('two-levels');
+  if (!map) throw new Error('two-levels');
+  const board = boardFromMap(map);
+  for (let count = 90; count > 6; count -= 4) {
+    const moves = movesFor('two-levels', 6, count, 5);
+    const s = createMatch(board, 6, 1);
+    for (const m of moves) applyMove(s, m, null);
+    if (s.eliminated.every((e) => e === 0)) return moves;
+  }
+  return movesFor('two-levels', 6, 12, 5);
 }
 
 function movesToVictory(mapId: string, players: number, seed: number): number[] {

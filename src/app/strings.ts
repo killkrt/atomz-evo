@@ -19,8 +19,9 @@ export const strings = {
   wins: (name: string) => `${name} wins`,
   afterTurns: (turns: number) => `after ${turns} ${turns === 1 ? 'turn' : 'turns'}`,
   turnNumber: (turn: number) => `Turn ${turn}`,
-  controlsHint: 'Tap a cell to place · drag to rotate and tilt · pinch or scroll to zoom',
+  controlsHintTouch: 'Tap a cell to place · drag to rotate and tilt · pinch to zoom',
+  controlsHintMouse: 'Click a cell to place · drag to rotate and tilt · scroll to zoom',
+  chainReaction: 'Chain reaction',
   playersInMatch: 'Players in this match',
-  resetView: 'Reset view',
   webglMissing: 'This browser cannot display the 3D board (WebGL 2 is not available).',
 } as const;

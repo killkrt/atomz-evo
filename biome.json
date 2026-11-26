@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!dist", "!shots", "!test-results", "!playwright-report"]
+    "includes": [
+      "**",
+      "!dist",
+      "!shots",
+      "!test-results",
+      "!playwright-report",
+      "!**/*.md",
+      "!.claude"
+    ]
   },
   "formatter": {
     "enabled": true,

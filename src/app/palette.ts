@@ -18,6 +18,5 @@ export const greybox = {
   levels: ['#9aa3ab', '#b3bbc2', '#c9d0d6', '#dce2e7', '#eceff2'],
   side: '#8e979f',
   edge: '#5f6870',
-  notch: '#6c757d',
   hover: '#f4f7f9',
 } as const;

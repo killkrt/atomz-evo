@@ -14,12 +14,14 @@ const entries = new Map<symbol, { side: Exclude<Side, 'auto'>; size: number }>()
 export const useInsets = create<Insets>(() => ({ top: 0, right: 0, bottom: 0, left: 0 }));
 
 function publish(): void {
-  const insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  // A little breathing room around the island on every side.
+  const insets: Insets = { top: EDGE, right: EDGE, bottom: EDGE, left: EDGE };
   for (const { side, size } of entries.values()) insets[side] = Math.max(insets[side], size);
   useInsets.setState(insets, true);
 }
 
-const MARGIN = 12;
+const MARGIN = 16;
+const EDGE = 28;
 
 /** Marks the element as covering the screen from one side. `auto` picks right or bottom. */
 export function useOccupy(ref: RefObject<HTMLElement | null>, side: Side): void {

@@ -17,6 +17,8 @@ export interface HudState {
   winner: number;
   turn: number;
   busy: boolean;
+  /** A chain reaction is being shown. */
+  chain: boolean;
 }
 
 export const useHud = create<HudState>(() => ({
@@ -27,4 +29,5 @@ export const useHud = create<HudState>(() => ({
   winner: -1,
   turn: 0,
   busy: false,
+  chain: false,
 }));

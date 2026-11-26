@@ -7,7 +7,7 @@
 
 | #   | Milestone                                                     | What the user gets to review                              | Status      |
 | --- | ------------------------------------------------------------- | --------------------------------------------------------- | ----------- |
-| M1  | [Playable core](#m1--playable-core-greybox)                   | A hot-seat match with the core rules on grey blocks       | Not started |
+| M1  | [Playable core](#m1--playable-core-greybox)                   | A hot-seat match with the core rules on grey blocks       | In review   |
 | M2  | [Complete game](#m2--complete-game-spells-maps-bots)          | Every rule, real maps, bot opponents, balance data        | Not started |
 | M3  | [The diorama](#m3--the-diorama)                               | The world in its final look                               | Not started |
 | M4  | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form        | Not started |
@@ -85,7 +85,7 @@ tests/e2e/  Playwright
 - **A move produces a list of events** (pawn placed, cell burst, pawn transferred, cell captured, player eliminated, spell spawned, and so on). Rendering, sound and the match log are driven only by these events. The engine can also run with events switched off, for speed.
 - **The engine is fast.** State is held in flat typed arrays. Budget: at least 100,000 moves per second on one core in Node on a 6×6 map with events off, checked by a benchmark. The AI and the balance lab depend on it.
 - **Chain reactions resolve in waves.** Every cell that is over capacity at the start of a wave bursts in that wave; the next wave handles the cells this overloaded. A burst moves exactly one pawn to each outlet and leaves the rest on the cell; a cell still over capacity bursts again in the next wave. When cells of different owners burst in the same wave (only possible after a Pulverize), they are resolved in turn order starting from the active player. Waves are also the beat of the animation and the sound.
-- **Endless chains are detected by position.** During a chain the engine keeps an incremental 53-bit hash of every cell's owner and count and records it after each wave; when a position repeats, the chain is cut as the concept describes (§3.4). The check costs nothing on moves without a chain, and it makes "every chain reaction ends" hold by construction.
+- **Endless chains are detected by position.** During a chain the engine keeps an incremental 53-bit hash of every cell's owner and count and records it after each wave, with a packed copy of the position; when a hash repeats and the copies match exactly, the chain is cut as the concept describes (§3.4). The check costs nothing on moves without a chain, and it makes "every chain reaction ends" hold by construction.
 - **Application state** lives in Zustand stores. A match controller owns the engine state, feeds events to the renderer and waits for the animation before accepting the next move.
 - **Persistence** is local: IndexedDB (through `idb`) for AI profiles, settings and the autosave of the match in progress.
 - **A debug interface** (`window.__atom`, development builds only) loads any map, seed or position and steps the game. End-to-end tests and screenshot scripts use it to reach a given situation deterministically. Its `idle()` resolves once the animation has finished and the camera has settled, so tests can click on a cell's real screen position. `npm run shots` writes its images to `shots/`, which is not committed.
@@ -147,7 +147,7 @@ Scope:
 
 Done when:
 
-- Unit and property tests cover the rules: a move never creates or destroys pawns, the same seed and moves always give the same result, every chain reaction ends.
+- Unit and property tests cover the rules: a move never creates or destroys pawns (except the pawns an endless chain loses when it is cut, concept §3.4), the same seed and moves always give the same result, every chain reaction ends.
 - A scripted match is played to victory through the real interface in the end-to-end test.
 - The engine benchmark meets its budget.
 

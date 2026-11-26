@@ -14,7 +14,6 @@ export interface RendererColors {
   readonly levels: readonly string[];
   readonly side: string;
   readonly edge: string;
-  readonly notch: string;
   readonly hover: string;
 }
 
@@ -45,9 +44,9 @@ const LEVEL_HEIGHT = 0.5;
 const BASE_Y = -0.6;
 const ORB_RADIUS = 0.15;
 const MAX_ORBS = 4096;
-const MIN_PITCH = 0.42;
+const MIN_PITCH = 0.5;
 const MAX_PITCH = 1.25;
-const DEFAULT_POSE: CameraPose = { yaw: Math.PI / 4, pitch: 0.82, zoom: 1 };
+const DEFAULT_POSE: CameraPose = { yaw: Math.PI / 4, pitch: 0.98, zoom: 1 };
 /** Cells with this many pawns or more also show their count as a number. */
 const LABEL_FROM = 5;
 
@@ -84,6 +83,8 @@ interface Flight {
   to: THREE.Vector3;
   arc: number;
   player: number;
+  /** Shrinks to nothing on the way (pawns lost when an endless chain is cut). */
+  vanish?: boolean;
 }
 
 interface Step {
@@ -111,6 +112,13 @@ export class GreyboxRenderer {
   private labels: (HTMLDivElement | null)[] = [];
   private pops: Float32Array = new Float32Array(0);
   private flash: Float32Array = new Float32Array(0);
+  /** Highlight of cells bursting in the current wave, and who they belong to. */
+  private glow: Float32Array = new Float32Array(0);
+  private glowOwner: Int8Array = new Int8Array(0);
+  private chevrons: THREE.InstancedMesh | null = null;
+  private chevronCell: Int32Array = new Int32Array(0);
+  private readonly ghostMesh: THREE.InstancedMesh;
+  private readonly flightMesh: THREE.InstancedMesh;
   private hovered = -1;
   private center = new THREE.Vector3();
   private radius = 1;
@@ -170,6 +178,8 @@ export class GreyboxRenderer {
       metalness: 0,
       emissive: '#ffffff',
       emissiveIntensity: 0.0,
+      // Drawn after the ghosts (see below), so ghosts only test against the terrain.
+      transparent: true,
     });
     // Orbs glow a little in their own colour, so they read as the brightest things on the board.
     orbMaterial.onBeforeCompile = (shader) => {
@@ -183,8 +193,36 @@ export class GreyboxRenderer {
     this.orbMesh.castShadow = true;
     this.orbMesh.frustumCulled = false;
     this.orbMesh.count = 0;
+    this.orbMesh.renderOrder = 20;
     this.orbMesh.setColorAt(0, new THREE.Color());
     this.scene.add(this.orbMesh);
+
+    // Orbs hidden behind terrain still show as a faint silhouette, so every count stays readable.
+    // Ghosts are drawn after the terrain and before the orbs, so an orb behind another orb
+    // gets no ghost.
+    const ghostMaterial = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      depthFunc: THREE.GreaterDepth,
+    });
+    this.ghostMesh = new THREE.InstancedMesh(orbGeometry, ghostMaterial, MAX_ORBS);
+    this.ghostMesh.instanceMatrix = this.orbMesh.instanceMatrix;
+    this.ghostMesh.instanceColor = this.orbMesh.instanceColor;
+    this.ghostMesh.frustumCulled = false;
+    this.ghostMesh.renderOrder = 10;
+    this.ghostMesh.count = 0;
+    this.scene.add(this.ghostMesh);
+
+    // Orbs in flight cast no shadow, so they never leave stains on the cells below.
+    this.flightMesh = new THREE.InstancedMesh(orbGeometry, orbMaterial, 1024);
+    this.flightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.flightMesh.frustumCulled = false;
+    this.flightMesh.count = 0;
+    this.flightMesh.renderOrder = 20;
+    this.flightMesh.setColorAt(0, new THREE.Color());
+    this.scene.add(this.flightMesh);
 
     canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', this.onPointerDown);
@@ -210,6 +248,8 @@ export class GreyboxRenderer {
     this.view = copyView(view);
     this.pops = new Float32Array(board.cellCount);
     this.flash = new Float32Array(board.cellCount);
+    this.glow = new Float32Array(board.cellCount);
+    this.glowOwner = new Int8Array(board.cellCount);
     this.hovered = -1;
     this.buildTerrain(board);
     for (const l of this.labels) l?.remove();
@@ -398,15 +438,23 @@ export class GreyboxRenderer {
     );
     this.boardGroup.add(edges);
 
-    // A small notch on each top edge that leads to an outlet: the cell's capacity at a glance.
-    const notchGeometry = new THREE.BoxGeometry(0.16, 0.012, 0.035);
-    const notchCount = board.outlets.length;
-    const notches = new THREE.InstancedMesh(
-      notchGeometry,
-      new THREE.MeshStandardMaterial({ color: colors.notch, roughness: 1 }),
-      Math.max(1, notchCount),
+    // A chevron on each cell pointing to each of its outlets: which way pawns flow, and how
+    // many outlets (the capacity) the cell has. They take the owner's colour when the cell is full.
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.13, 0);
+    shape.lineTo(0.13, 0);
+    shape.lineTo(0, 0.12);
+    shape.closePath();
+    const chevronGeometry = new THREE.ShapeGeometry(shape);
+    chevronGeometry.rotateX(-Math.PI / 2); // lie flat, pointing to -z
+    const chevronCount = board.outlets.length;
+    const chevrons = new THREE.InstancedMesh(
+      chevronGeometry,
+      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+      Math.max(1, chevronCount),
     );
-    notches.count = notchCount;
+    chevrons.count = chevronCount;
+    this.chevronCell = new Int32Array(chevronCount);
     let k = 0;
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -418,17 +466,21 @@ export class GreyboxRenderer {
         const t = board.outlets[j] as number;
         const dx = (board.x[t] as number) - x;
         const dz = (board.z[t] as number) - z;
-        q.setFromAxisAngle(up, dx !== 0 ? Math.PI / 2 : 0);
+        // Geometry points to -z; turn it to face (dx, dz).
+        q.setFromAxisAngle(up, Math.atan2(-dx, -dz));
         m.compose(
-          new THREE.Vector3(x + dx * 0.4, top + 0.005, z + dz * 0.4),
+          new THREE.Vector3(x + dx * 0.33, top + 0.006, z + dz * 0.33),
           q,
           new THREE.Vector3(1, 1, 1),
         );
-        notches.setMatrixAt(k++, m);
+        chevrons.setMatrixAt(k, m);
+        this.chevronCell[k] = c;
+        k++;
       }
     }
-    notches.receiveShadow = true;
-    this.boardGroup.add(notches);
+    chevrons.setColorAt(0, new THREE.Color());
+    this.chevrons = chevrons;
+    this.boardGroup.add(chevrons);
 
     // A soft ground disc under the island to catch its shadow.
     const minX = Math.min(...board.x);
@@ -477,6 +529,9 @@ export class GreyboxRenderer {
       if (c === this.hovered) color.lerp(hover, 0.7);
       const f = this.flash[c] as number;
       if (f > 0) color.lerp(flash, f);
+      const g = this.glow[c] as number;
+      if (g > 0)
+        color.lerp(this.playerColors[this.glowOwner[c] as number] as THREE.Color, 0.45 * g);
       columns.setColorAt(c, color);
     }
     if (columns.instanceColor) columns.instanceColor.needsUpdate = true;
@@ -535,13 +590,14 @@ export class GreyboxRenderer {
         const flights: Flight[] = [];
         for (const b of bursts) {
           if (b.type !== 'burst') continue;
-          const from = this.cellTop(b.cell).add(new THREE.Vector3(0, ORB_RADIUS, 0));
+          const from = this.cellTop(b.cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
           for (const t of b.targets) {
-            const to = this.cellTop(t).add(new THREE.Vector3(0, ORB_RADIUS, 0));
+            // Land above the stack, so an arriving orb never passes through the orbs at rest.
+            const to = this.cellTop(t).add(new THREE.Vector3(0, ORB_RADIUS + 0.38, 0));
             flights.push({
               from,
               to,
-              arc: 0.55 + Math.max(0, from.y - to.y) * 0.15,
+              arc: 0.75 + Math.max(0, from.y - to.y) * 0.15,
               player: b.player,
             });
           }
@@ -551,7 +607,13 @@ export class GreyboxRenderer {
         steps.push({
           duration,
           begin: () => {
-            for (const b of bursts) applyEvent(this.view, b);
+            for (const b of bursts) {
+              applyEvent(this.view, b);
+              if (b.type === 'burst') {
+                this.glow[b.cell] = 1;
+                this.glowOwner[b.cell] = b.player;
+              }
+            }
           },
           flights,
           end: () => {
@@ -562,12 +624,21 @@ export class GreyboxRenderer {
           },
         });
       } else if (e.type === 'chainCut') {
+        // The pawns lost by the cut rise and fade away.
+        const flights: Flight[] = [];
+        for (const { cell, removed } of e.cells) {
+          const from = this.cellTop(cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+          const owner = this.view.owner[cell] as number;
+          for (let r = 0; r < Math.min(removed, 6); r++) {
+            const to = from.clone().add(new THREE.Vector3((r - 1) * 0.12, 1.1 + r * 0.08, 0));
+            flights.push({ from, to, arc: 0, player: owner, vanish: true });
+          }
+        }
         steps.push({
-          duration: 320,
-          begin: () => {},
-          flights: [],
+          duration: 520,
+          begin: () => applyEvent(this.view, e),
+          flights,
           end: () => {
-            applyEvent(this.view, e);
             for (const { cell } of e.cells) this.pops[cell] = 1;
           },
         });
@@ -643,6 +714,10 @@ export class GreyboxRenderer {
     for (let c = 0; c < this.pops.length; c++) {
       this.pops[c] = Math.max(0, (this.pops[c] as number) - dt / 260);
       this.flash[c] = Math.max(0, (this.flash[c] as number) - dt / 400);
+      this.glow[c] = Math.max(
+        0,
+        (this.glow[c] as number) - (dt * Math.max(this.speed, 0.05)) / 520,
+      );
     }
     this.paintColumns();
     this.updateOrbs(now);
@@ -655,6 +730,8 @@ export class GreyboxRenderer {
     const board = this.board;
     if (!board) {
       this.orbMesh.count = 0;
+      this.ghostMesh.count = 0;
+      this.flightMesh.count = 0;
       return;
     }
     const m = new THREE.Matrix4();
@@ -684,23 +761,46 @@ export class GreyboxRenderer {
         k++;
       }
     }
+    this.orbMesh.count = k;
+    this.ghostMesh.count = k;
+    this.orbMesh.instanceMatrix.needsUpdate = true;
+    if (this.orbMesh.instanceColor) this.orbMesh.instanceColor.needsUpdate = true;
+
+    let f = 0;
     const a = this.active;
     if (a) {
       const t = easeInOut(Math.min(1, a.elapsed / a.step.duration));
-      for (const f of a.step.flights) {
-        if (k >= MAX_ORBS) break;
-        pos.lerpVectors(f.from, f.to, t);
-        pos.y += Math.sin(Math.PI * t) * f.arc;
-        scale.set(1, 1, 1);
+      for (const fl of a.step.flights) {
+        if (f >= 1024) break;
+        pos.lerpVectors(fl.from, fl.to, t);
+        pos.y += Math.sin(Math.PI * t) * fl.arc;
+        const sz = fl.vanish ? Math.max(0.001, 1 - t) : 1;
+        scale.set(sz, sz, sz);
         m.compose(pos, q, scale);
-        this.orbMesh.setMatrixAt(k, m);
-        this.orbMesh.setColorAt(k, this.playerColors[f.player] as THREE.Color);
-        k++;
+        this.flightMesh.setMatrixAt(f, m);
+        this.flightMesh.setColorAt(f, this.playerColors[fl.player] as THREE.Color);
+        f++;
       }
     }
-    this.orbMesh.count = k;
-    this.orbMesh.instanceMatrix.needsUpdate = true;
-    if (this.orbMesh.instanceColor) this.orbMesh.instanceColor.needsUpdate = true;
+    this.flightMesh.count = f;
+    this.flightMesh.instanceMatrix.needsUpdate = true;
+    if (this.flightMesh.instanceColor) this.flightMesh.instanceColor.needsUpdate = true;
+    this.paintChevrons();
+  }
+
+  private paintChevrons(): void {
+    const board = this.board;
+    const chevrons = this.chevrons;
+    if (!board || !chevrons) return;
+    const { owner, count } = this.view;
+    const neutral = new THREE.Color('#f3f5f7');
+    for (let i = 0; i < this.chevronCell.length; i++) {
+      const c = this.chevronCell[i] as number;
+      const o = owner[c] as number;
+      const full = o >= 0 && (count[c] as number) >= (board.capacity[c] as number);
+      chevrons.setColorAt(i, full ? (this.playerColors[o] as THREE.Color) : neutral);
+    }
+    if (chevrons.instanceColor) chevrons.instanceColor.needsUpdate = true;
   }
 
   private updateLabels(): void {
@@ -769,7 +869,7 @@ export class GreyboxRenderer {
     const { top, right, bottom, left } = this.insets;
     const fx = Math.max(0.35, (w - left - right) / w);
     const fy = Math.max(0.35, (h - top - bottom) / h);
-    const half = (Math.max(halfY / fy, halfX / (aspect * fx)) * 1.12) / zoom;
+    const half = (Math.max(halfY / fy, halfX / (aspect * fx)) * 1.16) / zoom;
     const cx = (left - right) / w;
     const cy = (bottom - top) / h;
     this.camera.left = -half * aspect * (1 + cx);

@@ -71,7 +71,7 @@ export function SetupPanel() {
           <legend className="mb-2 text-[13px] font-medium uppercase tracking-wide text-ink-soft">
             {strings.mapLabel}
           </legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex flex-col gap-2">
             {testMaps.map((m) => (
               <button
                 key={m.id}
@@ -79,7 +79,7 @@ export function SetupPanel() {
                 aria-pressed={setup.mapId === m.id}
                 data-testid={`map-${m.id}`}
                 onClick={() => choose({ mapId: m.id })}
-                className={`min-h-12 rounded-2xl px-3 py-3 text-[15px] font-semibold ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-ink ${
+                className={`min-h-12 rounded-2xl px-4 py-3 text-left text-[15px] font-semibold ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-ink ${
                   setup.mapId === m.id
                     ? 'bg-accent text-white ring-accent'
                     : 'bg-white/70 text-ink ring-line hover:bg-white'

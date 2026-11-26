@@ -31,7 +31,7 @@ export function VictoryPanel() {
           <Button variant="primary" className="flex-1" onClick={() => controller.restart()}>
             {strings.playAgain}
           </Button>
-          <Button className="flex-1" onClick={() => useHud.setState({ phase: 'setup' })}>
+          <Button className="flex-1" onClick={() => controller.toSetup()}>
             {strings.newMatch}
           </Button>
         </div>
