@@ -5,15 +5,15 @@
 
 ## Status
 
-| # | Milestone | What the user gets to review | Status |
-| --- | --- | --- | --- |
-| M1 | [Playable core](#m1--playable-core-greybox) | A hot-seat match with the core rules on grey blocks | Not started |
-| M2 | [Complete game](#m2--complete-game-spells-maps-bots) | Every rule, real maps, bot opponents, balance data | Not started |
-| M3 | [The diorama](#m3--the-diorama) | The world in its final look | Not started |
-| M4 | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form | Not started |
-| M5 | [Interface and game flow](#m5--interface-and-game-flow) | The whole game from title screen to victory screen | Not started |
-| M6 | [Learning AI](#m6--learning-ai) | AIs that are created, trained, watched and played against | Not started |
-| M7 | [Polish and release](#m7--polish-and-release) | The release candidate | Not started |
+| #   | Milestone                                                     | What the user gets to review                              | Status      |
+| --- | ------------------------------------------------------------- | --------------------------------------------------------- | ----------- |
+| M1  | [Playable core](#m1--playable-core-greybox)                   | A hot-seat match with the core rules on grey blocks       | Not started |
+| M2  | [Complete game](#m2--complete-game-spells-maps-bots)          | Every rule, real maps, bot opponents, balance data        | Not started |
+| M3  | [The diorama](#m3--the-diorama)                               | The world in its final look                               | Not started |
+| M4  | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form        | Not started |
+| M5  | [Interface and game flow](#m5--interface-and-game-flow)       | The whole game from title screen to victory screen        | Not started |
+| M6  | [Learning AI](#m6--learning-ai)                               | AIs that are created, trained, watched and played against | Not started |
+| M7  | [Polish and release](#m7--polish-and-release)                 | The release candidate                                     | Not started |
 
 The order is a user decision: rules first, then graphics, then AI. Until M6, the reference bots from M2 fill the AI seats.
 
@@ -43,26 +43,26 @@ All of these are settled. Versions are the current ones at planning time (Novemb
 
 ### Platform
 
-| Area | Decision | Why |
-| --- | --- | --- |
-| Delivery | Static web app, client only. No server, no accounts, no network calls at run time. | The game is local by design; a static build can be hosted anywhere. |
-| Devices | Desktop and tablet browsers, mouse and touch, landscape and portrait, from 768 px wide. Phones are not a target. | User decision. Tablets suit pass-the-device play. |
-| Input | Pointer Events for everything, so mouse and touch share one code path. Touch targets at least 44 px. Nothing may depend on hover. | Tablet support from day one instead of a retrofit. |
-| Browsers | Current Chrome, Edge, Safari (macOS and iPadOS) and Firefox. | Evergreen only; no legacy work. |
-| Interface language | English only. All visible text lives in one typed strings module; no i18n library. | User decision. One module keeps a later translation cheap. |
-| Offline | Installable PWA that works offline (`vite-plugin-pwa`), added in M7. | Everything is local anyway. |
-| Hosting | Out of scope. `npm run build` produces a static `dist/`. | Nothing in the game depends on where it is hosted. |
+| Area               | Decision                                                                                                                          | Why                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Delivery           | Static web app, client only. No server, no accounts, no network calls at run time.                                                | The game is local by design; a static build can be hosted anywhere. |
+| Devices            | Desktop and tablet browsers, mouse and touch, landscape and portrait, from 768 px wide. Phones are not a target.                  | User decision. Tablets suit pass-the-device play.                   |
+| Input              | Pointer Events for everything, so mouse and touch share one code path. Touch targets at least 44 px. Nothing may depend on hover. | Tablet support from day one instead of a retrofit.                  |
+| Browsers           | Current Chrome, Edge, Safari (macOS and iPadOS) and Firefox.                                                                      | Evergreen only; no legacy work.                                     |
+| Interface language | English only. All visible text lives in one typed strings module; no i18n library.                                                | User decision. One module keeps a later translation cheap.          |
+| Offline            | Installable PWA that works offline (`vite-plugin-pwa`), added in M7.                                                              | Everything is local anyway.                                         |
+| Hosting            | Out of scope. `npm run build` produces a static `dist/`.                                                                          | Nothing in the game depends on where it is hosted.                  |
 
 ### Tooling
 
-| Area | Decision | Why |
-| --- | --- | --- |
-| Language | TypeScript 7, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. ES modules only. | User requirement; strictest settings catch engine bugs early. |
-| Runtime and packages | Node 22.12 or newer, npm. | Already installed; no extra tool needed. |
-| Build | Vite 8. | Standard, fast, first-class Web Worker support. |
-| Lint and format | Biome 2. Type checking by `tsc --noEmit`. | `typescript-eslint` does not support TypeScript 7; Biome does not depend on the compiler API. |
-| Unit tests | Vitest 5, with `fast-check` for property tests. | Rules are best tested by properties (conservation, determinism). |
-| End-to-end and visual | Playwright, plus `@axe-core/playwright` from M5. | Drives the real game and produces the screenshots Opus reviews. |
+| Area                  | Decision                                                                                                  | Why                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Language              | TypeScript 7, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. ES modules only. | User requirement; strictest settings catch engine bugs early.                                 |
+| Runtime and packages  | Node 22.12 or newer, npm.                                                                                 | Already installed; no extra tool needed.                                                      |
+| Build                 | Vite 8.                                                                                                   | Standard, fast, first-class Web Worker support.                                               |
+| Lint and format       | Biome 2. Type checking by `tsc --noEmit`.                                                                 | `typescript-eslint` does not support TypeScript 7; Biome does not depend on the compiler API. |
+| Unit tests            | Vitest 5, with `fast-check` for property tests.                                                           | Rules are best tested by properties (conservation, determinism).                              |
+| End-to-end and visual | Playwright, plus `@axe-core/playwright` from M5.                                                          | Drives the real game and produces the screenshots Opus reviews.                               |
 
 ### Architecture
 
@@ -91,23 +91,23 @@ tests/e2e/  Playwright
 
 ### Graphics
 
-| Area | Decision | Why |
-| --- | --- | --- |
-| Renderer | three.js with `WebGLRenderer` (WebGL 2), written as an imperative scene module. Not react-three-fiber, not WebGPU. | The scene is small and tightly choreographed. WebGL 2 runs on every target, including the headless browser used for screenshots, and is the best-documented three.js path. |
-| Camera | Orthographic, orbiting the island: free rotation, limited tilt, zoom, automatic framing of the map. | Isometric look with the rotate and tilt the concept asks for. |
-| Assets | **Fully procedural.** Blocks, scenery, sky, textures and orbs are generated in code. No model, texture or audio files. The only binary assets are self-hosted fonts and SVG icons. | Opus can author and refine everything itself; results are reproducible from a seed; the download stays tiny. |
-| Hand-painted look | Bevelled block geometry, per-face colour variation, vertex-colour gradients and ambient occlusion baked into vertices. | Gets the reference look without painted textures. |
-| Glow | HDR pipeline with three.js's own `EffectComposer` and bloom pass. Only the orbs exceed the bloom threshold. | Orbs are the one bright element; the built-in passes always match the three.js version. |
-| Performance | 60 fps on desktop. Budget per frame: at most 150 draw calls and 300,000 triangles, using instancing and merged geometry. Quality tiers (pixel ratio, shadow resolution, bloom) chosen automatically for tablets. | Opus cannot test on a real tablet, so fixed budgets stand in. |
+| Area              | Decision                                                                                                                                                                                                         | Why                                                                                                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Renderer          | three.js with `WebGLRenderer` (WebGL 2), written as an imperative scene module. Not react-three-fiber, not WebGPU.                                                                                               | The scene is small and tightly choreographed. WebGL 2 runs on every target, including the headless browser used for screenshots, and is the best-documented three.js path. |
+| Camera            | Orthographic, orbiting the island: free rotation, limited tilt, zoom, automatic framing of the map.                                                                                                              | Isometric look with the rotate and tilt the concept asks for.                                                                                                              |
+| Assets            | **Fully procedural.** Blocks, scenery, sky, textures and orbs are generated in code. No model, texture or audio files. The only binary assets are self-hosted fonts and SVG icons.                               | Opus can author and refine everything itself; results are reproducible from a seed; the download stays tiny.                                                               |
+| Hand-painted look | Bevelled block geometry, per-face colour variation, vertex-colour gradients and ambient occlusion baked into vertices.                                                                                           | Gets the reference look without painted textures.                                                                                                                          |
+| Glow              | HDR pipeline with three.js's own `EffectComposer` and bloom pass. Only the orbs exceed the bloom threshold.                                                                                                      | Orbs are the one bright element; the built-in passes always match the three.js version.                                                                                    |
+| Performance       | 60 fps on desktop. Budget per frame: at most 150 draw calls and 300,000 triangles, using instancing and merged geometry. Quality tiers (pixel ratio, shadow resolution, bloom) chosen automatically for tablets. | Opus cannot test on a real tablet, so fixed budgets stand in.                                                                                                              |
 
 ### Interface
 
-| Area | Decision | Why |
-| --- | --- | --- |
-| Framework | React 19, rendered as a DOM layer above the canvas. | Crisp text and accessible controls; the 3D scene stays independent. |
-| Styling | Tailwind CSS 4 with design tokens as CSS variables, shared with the 3D palette. | One source for colours, so world and interface match. |
-| Components | Radix primitives for dialogs, sliders, menus and tooltips; Motion for transitions; Lucide icons. | Accessible behaviour for free; the look stays our own. |
-| Look | Clean and modern: few elements, generous spacing, soft translucent panels, one geometric sans typeface, restrained motion. The interface frames the diorama and never competes with it. | User requirement. |
+| Area       | Decision                                                                                                                                                                                | Why                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Framework  | React 19, rendered as a DOM layer above the canvas.                                                                                                                                     | Crisp text and accessible controls; the 3D scene stays independent. |
+| Styling    | Tailwind CSS 4 with design tokens as CSS variables, shared with the 3D palette.                                                                                                         | One source for colours, so world and interface match.               |
+| Components | Radix primitives for dialogs, sliders, menus and tooltips; Motion for transitions; Lucide icons.                                                                                        | Accessible behaviour for free; the look stays our own.              |
+| Look       | Clean and modern: few elements, generous spacing, soft translucent panels, one geometric sans typeface, restrained motion. The interface frames the diorama and never competes with it. | User requirement.                                                   |
 
 ### Audio
 
@@ -115,15 +115,15 @@ Sound effects are synthesised in code with the Web Audio API. There are no audio
 
 ### AI
 
-| Area | Decision | Why |
-| --- | --- | --- |
-| Learning method | Self-play with temporal-difference learning, TD(λ), on a value function. To choose a move the AI simulates each legal move with the engine and picks the resulting position it rates best. A spell with a target is a second choice made the same way. | Proven for games of this kind, light enough to train in a browser, and it gets stronger gradually, which is exactly the "pick a lightly or heavily trained AI" idea. |
-| Network | A small message-passing network over the board graph: cells are nodes, outlets are directed links, weights are shared by all cells, and the result is pooled into the winning chance of one player. Cell inputs are expressed relative to that player. | It works unchanged on any map shape and size, on several levels, on maps that shrink after Pulverize, and with 2 to 6 players. One AI can play everything. |
-| Implementation | Own minimal code on `Float32Array` (forward pass, backpropagation, Adam). No machine-learning library. Gradients are verified against numeric differences in tests. | The networks are tiny; the code runs identically in Workers and Node and adds no heavy dependency. |
-| Where it runs | A pool of Web Workers (one fewer than the available cores). The main thread only renders. A Node command runs the same trainer headless. | The interface stays smooth while training; Opus can verify learning without a browser. |
-| Matches that do not resolve | Training matches have a turn limit and end as a draw. | Fortress stalemates must not stall training (see concept §3.2). |
-| Measuring strength | Regular evaluation matches against the reference bots and against the AI's own earlier snapshots, giving a strength curve. | The player sees the AI learn; Opus gets objective acceptance numbers. |
-| Storage | Weights and training history per AI in IndexedDB; export and import as a file. | AIs are the player's creations and must survive. |
+| Area                        | Decision                                                                                                                                                                                                                                               | Why                                                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Learning method             | Self-play with temporal-difference learning, TD(λ), on a value function. To choose a move the AI simulates each legal move with the engine and picks the resulting position it rates best. A spell with a target is a second choice made the same way. | Proven for games of this kind, light enough to train in a browser, and it gets stronger gradually, which is exactly the "pick a lightly or heavily trained AI" idea. |
+| Network                     | A small message-passing network over the board graph: cells are nodes, outlets are directed links, weights are shared by all cells, and the result is pooled into the winning chance of one player. Cell inputs are expressed relative to that player. | It works unchanged on any map shape and size, on several levels, on maps that shrink after Pulverize, and with 2 to 6 players. One AI can play everything.           |
+| Implementation              | Own minimal code on `Float32Array` (forward pass, backpropagation, Adam). No machine-learning library. Gradients are verified against numeric differences in tests.                                                                                    | The networks are tiny; the code runs identically in Workers and Node and adds no heavy dependency.                                                                   |
+| Where it runs               | A pool of Web Workers (one fewer than the available cores). The main thread only renders. A Node command runs the same trainer headless.                                                                                                               | The interface stays smooth while training; Opus can verify learning without a browser.                                                                               |
+| Matches that do not resolve | Training matches have a turn limit and end as a draw.                                                                                                                                                                                                  | Fortress stalemates must not stall training (see concept §3.2).                                                                                                      |
+| Measuring strength          | Regular evaluation matches against the reference bots and against the AI's own earlier snapshots, giving a strength curve.                                                                                                                             | The player sees the AI learn; Opus gets objective acceptance numbers.                                                                                                |
+| Storage                     | Weights and training history per AI in IndexedDB; export and import as a file.                                                                                                                                                                         | AIs are the player's creations and must survive.                                                                                                                     |
 
 ## 3. Milestones
 
@@ -301,14 +301,14 @@ User review: the release candidate, on the devices the user cares about.
 
 ## 4. Where the open questions of the concept get answered
 
-| Open question (concept) | Answered at | Based on |
-| --- | --- | --- |
-| Rule assumptions | M1 review | Playing the greybox |
-| Spell frequency | M2 review | Balance lab data |
-| First-player advantage | M2 review | Win rate by seat |
-| Skip with two players | M2 review | Balance lab data for two-player matches |
-| Spells stay until activated | M2 review | Play against bots |
-| Final balance check | M7 | Trained AIs in the balance lab |
+| Open question (concept)     | Answered at | Based on                                |
+| --------------------------- | ----------- | --------------------------------------- |
+| Rule assumptions            | M1 review   | Playing the greybox                     |
+| Spell frequency             | M2 review   | Balance lab data                        |
+| First-player advantage      | M2 review   | Win rate by seat                        |
+| Skip with two players       | M2 review   | Balance lab data for two-player matches |
+| Spells stay until activated | M2 review   | Play against bots                       |
+| Final balance check         | M7          | Trained AIs in the balance lab          |
 
 ## 5. Risks
 

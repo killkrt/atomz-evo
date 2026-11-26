@@ -1,0 +1,79 @@
+import { useRef } from 'react';
+import { controller } from '../app/controller.ts';
+import { useHud } from '../app/store.ts';
+import { strings } from '../app/strings.ts';
+import { Button } from './Button.tsx';
+import { useOccupy } from './occupy.ts';
+import { PlayerDot } from './PlayerDot.tsx';
+
+export function Hud() {
+  const { current, eliminated, phase, turn } = useHud();
+  const playing = phase === 'playing';
+  const headerRef = useRef<HTMLElement>(null);
+  useOccupy(headerRef, 'top');
+  return (
+    <>
+      <header
+        ref={headerRef}
+        className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 p-5"
+      >
+        <section
+          aria-label={strings.playersInMatch}
+          className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-[22px] bg-panel p-1.5 ring-1 ring-line backdrop-blur-md"
+        >
+          {eliminated.map((out, p) => {
+            const active = playing && p === current;
+            return (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: seats are fixed for the whole match
+                key={p}
+                data-testid={`seat-${p}`}
+                data-active={active || undefined}
+                data-out={out || undefined}
+                className={`flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-medium transition-colors ${
+                  active ? 'bg-white text-ink shadow-sm' : 'text-ink-soft'
+                } ${out ? 'opacity-45' : ''}`}
+              >
+                <PlayerDot player={p} size={12} />
+                <span className={out ? 'line-through' : ''}>{strings.playerName(p)}</span>
+                {out && <span className="text-[12px] uppercase tracking-wide">{strings.out}</span>}
+              </div>
+            );
+          })}
+        </section>
+        <div className="pointer-events-auto flex gap-2">
+          <Button onClick={() => controller.restart()}>{strings.restart}</Button>
+          <Button onClick={() => useHud.setState({ phase: 'setup' })}>{strings.newMatch}</Button>
+        </div>
+      </header>
+      {playing && <TurnBar current={current} turn={turn} />}
+    </>
+  );
+}
+
+function TurnBar({ current, turn }: { current: number; turn: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useOccupy(ref, 'bottom');
+  return (
+    <div
+      ref={ref}
+      className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 p-6"
+    >
+      <output
+        aria-live="polite"
+        data-testid="turn"
+        className="flex items-center gap-2.5 rounded-full bg-panel-strong px-5 py-2.5 text-[17px] font-semibold shadow-sm ring-1 ring-line backdrop-blur-md"
+      >
+        <PlayerDot player={current} />
+        <span>
+          {strings.playerName(current)}{' '}
+          <span className="font-normal text-ink-soft">{strings.toPlay}</span>
+        </span>
+        <span className="ml-2 text-[13px] font-normal text-ink-soft tabular-nums">
+          {strings.turnNumber(Math.floor(turn) + 1)}
+        </span>
+      </output>
+      <p className="text-[13px] text-ink-soft">{strings.controlsHint}</p>
+    </div>
+  );
+}

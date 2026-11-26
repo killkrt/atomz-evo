@@ -35,6 +35,7 @@ Randomly appearing spells add tactical twists, and the last player with pawns on
 A plateau whose cells are all owned by one player cannot be entered by opponents: they may not place pawns on occupied cells, their bursts cannot climb, and a burst cell never empties. This is intended. **Spells are the only way to crack a fortress**: Convert gives a foothold on it, Remove can empty a cell, Pulverize destroys part of it.
 
 Known risk: if spells are too rare, a match between entrenched players can drag on. Spell frequency is the balancing lever, and self-play training will need a way to end matches that do not resolve.
+
 - A cell is either **empty** or **owned** by exactly one player, who owns all the pawns on it.
 
 ### 3.3 Turn
@@ -67,12 +68,12 @@ Every few turns, at irregular intervals, a spell appears on a random cell, **emp
 - A spell stays on its cell until someone activates it **(assumption)**.
 - Spells that need a target can be aimed at **any cell on the map**, including the fortified high ground.
 
-| Spell | Effect |
-| --- | --- |
-| **Skip** | The next player in turn order loses their turn. |
-| **Remove** | Remove one pawn from a cell chosen by the player. |
+| Spell         | Effect                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------- |
+| **Skip**      | The next player in turn order loses their turn.                                        |
+| **Remove**    | Remove one pawn from a cell chosen by the player.                                      |
 | **Pulverize** | A cell chosen by the player is removed from the map for good, together with its pawns. |
-| **Convert** | All pawns on a cell chosen by the player become the player's own. |
+| **Convert**   | All pawns on a cell chosen by the player become the player's own.                      |
 
 Consequences of Pulverize:
 
