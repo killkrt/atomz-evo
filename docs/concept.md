@@ -41,7 +41,7 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 ### 3.3 Turn
 
 - A match starts on an **empty map**. From the very first turn each player places freely, so the opening is already part of the strategy. Known risk: whoever plays first can claim the best high ground.
-- Players act in a fixed order.
+- Players act in a fixed order, and seat 1 always plays first, also when a match is restarted **(assumption)**.
 - On their turn, a player places **one pawn** on a cell that is either empty or already owned by them. Cells owned by an opponent cannot be chosen.
 - Passing is not allowed **(assumption)**.
 - By default there is no time limit. A **turn timer** can be switched on when setting up a match; when it runs out, a pawn is placed at random for that player.
@@ -124,7 +124,7 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 No design question is open at the moment. Still to be confirmed or tuned:
 
-- **Assumptions in the rules** — the points marked **(assumption)**: capacity equals the number of outlets, no passing, the chain reaction stops when one player is left, no elimination before a player's first turn, a cell that bursts again in the next wave when it still holds too many pawns, how an endless chain ends, spells stay until activated.
+- **Assumptions in the rules** — the points marked **(assumption)**: capacity equals the number of outlets, no passing, the chain reaction stops when one player is left, no elimination before a player's first turn, seat 1 always starts, a cell that bursts again in the next wave when it still holds too many pawns, how an endless chain ends, spells stay until activated.
 - **Spell frequency** — how often spells appear. It decides how long a fortress can hold and how long matches last (see [High ground as a fortress](#32-high-ground-as-a-fortress)).
-- **First-player advantage** — whether free placement on an empty map needs a counterweight once the game is played.
+- **First-player advantage** — whether free placement on an empty map needs a counterweight once the game is played (for instance rotating who starts).
 - **Skip with two players** — in a two-player match Skip amounts to an extra turn for whoever activates it; to be checked for balance.
