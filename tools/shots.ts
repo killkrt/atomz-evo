@@ -6,7 +6,14 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { chromium, type Page } from '@playwright/test';
 import { createServer } from 'vite';
-import { applyMove, cloneMatch, createMatch, legalMoves, nextInt } from '../src/engine/index.ts';
+import {
+  applyMove,
+  cloneMatch,
+  createMatch,
+  legalMoves,
+  type MatchEvent,
+  nextInt,
+} from '../src/engine/index.ts';
 import { boardFromMap, findMap, testMaps } from '../src/maps/index.ts';
 
 const OUT = 'shots';
@@ -139,6 +146,22 @@ async function main(): Promise<void> {
           console.error('  no chain found for the mid-flight shot');
         }
 
+        // A chain on two levels that loops and is cut, frame by frame.
+        const loop = findChainSetup('basin-ridge', 2, 5, true);
+        if (loop) {
+          await setup(page, 'basin-ridge', 2, loop.moves);
+          await page.evaluate(() => window.__atom.setSpeed(0.25));
+          await page.evaluate((cell) => void window.__atom.play(cell), loop.cell);
+          for (let f = 0; f < 8; f++) {
+            await page.waitForTimeout(450);
+            await shoot(page, `${vp.name}-08-loop-frame${f}`);
+          }
+          await page.evaluate(() => window.__atom.setSpeed(0));
+          await page.evaluate(() => window.__atom.idle());
+        } else {
+          console.error('  no cut chain found for the frame sequence');
+        }
+
         // Victory.
         const win = movesToVictory('flat', 2, 11);
         await setup(page, 'flat', 2, win);
@@ -153,7 +176,12 @@ async function main(): Promise<void> {
 }
 
 /** Finds a seeded position where one legal move starts a long chain that does not end the match. */
-function findChainSetup(mapId: string, players: number): { moves: number[]; cell: number } | null {
+function findChainSetup(
+  mapId: string,
+  players: number,
+  minWaves = 7,
+  needCut = false,
+): { moves: number[]; cell: number } | null {
   const map = findMap(mapId);
   if (!map) return null;
   const board = boardFromMap(map);
@@ -167,8 +195,12 @@ function findChainSetup(mapId: string, players: number): { moves: number[]; cell
       if (moves.length > 30) {
         for (let i = 0; i < n; i++) {
           const copy = cloneMatch(s);
-          const waves = applyMove(copy, buf[i] as number, null);
-          if (waves >= 7 && copy.winner < 0) return { moves, cell: buf[i] as number };
+          const events: MatchEvent[] = [];
+          const waves = applyMove(copy, buf[i] as number, events);
+          const cut = events.some((e) => e.type === 'chainCut');
+          if (waves >= minWaves && copy.winner < 0 && (cut || !needCut)) {
+            return { moves, cell: buf[i] as number };
+          }
         }
       }
       const cell = buf[nextInt(random, n)] as number;

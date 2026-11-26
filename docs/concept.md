@@ -51,7 +51,8 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 - A cell **bursts** when its pawns **exceed** its capacity. It sends one pawn to each of its outlets and **keeps one pawn**, so a burst cell stays owned by its player. Example: a cell with 4 outlets holds up to 4 pawns; the 5th makes it burst, 4 pawns leave and 1 stays.
 - Every cell that receives a pawn from a burst becomes owned by the bursting player, **together with all pawns already on it**.
 - A receiving cell may itself become overloaded and burst, and so on. The chain reaction is fully resolved before the next player's turn.
-- The chain reaction stops immediately if only one player is left on the map **(assumption)**; this also prevents reactions that would never end.
+- The chain reaction stops immediately if only one player is left in the match **(assumption)**. Players who have not yet played their first turn still count as in the match.
+- **Endless chains.** In an area that pawns cannot leave (a basin, or a lower level that higher ground pours into), a chain reaction can come back to a position it has already been in, and would then repeat forever. When that happens the chain stops, and every cell still over its capacity keeps only as many pawns as its capacity; the extra pawns are lost **(assumption)**. So at rest no cell ever holds more pawns than it can hold, except when a chain stopped because the match was won. In play this happens often on maps with several levels: once an enclosed area is full, every pawn added to it is lost.
 
 ### 3.5 Elimination and victory
 
@@ -122,7 +123,7 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 No design question is open at the moment. Still to be confirmed or tuned:
 
-- **Assumptions in the rules** — the points marked **(assumption)**: capacity equals the number of outlets, no passing, the chain reaction stops when one player is left, no elimination before a player's first turn, spells stay until activated.
+- **Assumptions in the rules** — the points marked **(assumption)**: capacity equals the number of outlets, no passing, the chain reaction stops when one player is left, no elimination before a player's first turn, how an endless chain ends, spells stay until activated.
 - **Spell frequency** — how often spells appear. It decides how long a fortress can hold and how long matches last (see [High ground as a fortress](#32-high-ground-as-a-fortress)).
 - **First-player advantage** — whether free placement on an empty map needs a counterweight once the game is played.
 - **Skip with two players** — in a two-player match Skip amounts to an extra turn for whoever activates it; to be checked for balance.
