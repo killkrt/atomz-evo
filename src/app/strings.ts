@@ -22,6 +22,9 @@ export const strings = {
   controlsHintTouch: 'Tap a cell to place · drag to rotate and tilt · pinch to zoom',
   controlsHintMouse: 'Click a cell to place · drag to rotate and tilt · scroll to zoom',
   chainReaction: 'Chain reaction',
+  playerShort: (index: number) => `P${index + 1}`,
+  chainCut: (lost: number) =>
+    `Endless chain stopped · ${lost} ${lost === 1 ? 'pawn' : 'pawns'} lost`,
   playersInMatch: 'Players in this match',
   webglMissing: 'This browser cannot display the 3D board (WebGL 2 is not available).',
 } as const;

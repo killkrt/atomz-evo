@@ -17,6 +17,7 @@ import { boardFromMap, findMap, type MapDefinition, testMaps } from '../maps/ind
 import type { GreyboxRenderer } from '../render/greybox.ts';
 import { emptyView } from '../render/viewModel.ts';
 import { type MatchSetup, useHud } from './store.ts';
+import { strings } from './strings.ts';
 
 export class MatchController {
   private renderer: GreyboxRenderer | null = null;
@@ -69,6 +70,7 @@ export class MatchController {
     this.busy = false;
     this.lastEvents = [];
     this.renderer?.setBoard(this.board, emptyView(this.board.cellCount));
+    this.notify(null);
     useHud.setState({ phase: 'playing', setup: { mapId: map.id, players } });
     this.publish();
   }
@@ -77,6 +79,7 @@ export class MatchController {
   toSetup(): void {
     const { setup } = useHud.getState();
     this.preview(setup.mapId);
+    this.notify(null);
     useHud.setState({ phase: 'setup', busy: false, chain: false });
   }
 
@@ -124,7 +127,18 @@ export class MatchController {
     if (this.state !== s) return true;
     this.busy = false;
     this.publish();
+    let lost = 0;
+    for (const e of events) if (e.type === 'chainCut') for (const c of e.cells) lost += c.removed;
+    this.notify(lost > 0 ? strings.chainCut(lost) : null);
     return true;
+  }
+
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private notify(text: string | null): void {
+    clearTimeout(this.noticeTimer);
+    useHud.setState({ notice: text });
+    if (text) this.noticeTimer = setTimeout(() => useHud.setState({ notice: null }), 4000);
   }
 
   private publish(): void {

@@ -181,3 +181,33 @@ test('touch: one finger rotates, two fingers zoom, neither places a pawn @touch'
   expect(zoomed?.zoom ?? 0).toBeGreaterThan((rotated?.zoom ?? 1) * 1.5);
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
 });
+
+test('an endless chain in the basin is cut and the player is told', async ({ page }) => {
+  await openSetup(page);
+  await startFromSetup(page, 'basin-ridge', 2);
+  // Fill the closed basin floor of player 1 to capacity; player 2 sits on the far plain.
+  await page.evaluate(() => {
+    const s = window.__atom.state();
+    if (!s) throw new Error('no match');
+    const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+    const floor = [6, 7].flatMap((x) => [1, 2, 3].map((z) => at(x, z)));
+    window.__atom.loadPosition('basin-ridge', {
+      playerCount: 2,
+      cells: [
+        ...floor.map((cell) => ({ cell, owner: 0, count: s.capacity[cell] as number })),
+        { cell: at(0, 2), owner: 1, count: 1 },
+      ],
+    });
+  });
+  await page.evaluate(() => window.__atom.setSpeed(8));
+  const cell = await page.evaluate(() => {
+    const s = window.__atom.state();
+    return s ? s.x.findIndex((x, i) => x === 6 && s.z[i] === 2) : -1;
+  });
+  await page.evaluate((c) => window.__atom.play(c), cell);
+  await page.evaluate(() => window.__atom.idle());
+  await expect(page.getByTestId('notice')).toContainText('Endless chain stopped');
+  const s = await page.evaluate(() => window.__atom.state());
+  expect(s?.winner).toBe(-1);
+  expect(s?.current).toBe(1);
+});

@@ -113,7 +113,7 @@ async function main(): Promise<void> {
         await shoot(page, `${vp.name}-03-${map.id}-midgame`);
         if (vp === desktop) {
           const angles = [
-            { yaw: Math.PI * 0.75, pitch: 0.5 },
+            { yaw: Math.PI * 0.75, pitch: 0.65 },
             { yaw: Math.PI * 1.25, pitch: 1.15 },
           ];
           for (const [i, pose] of angles.entries()) {
@@ -122,7 +122,7 @@ async function main(): Promise<void> {
             await shoot(page, `${vp.name}-04-${map.id}-angle${i + 1}`);
           }
           await page.evaluate(() =>
-            window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 0.82, zoom: 1 }),
+            window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
           );
         }
       }
@@ -153,13 +153,20 @@ async function main(): Promise<void> {
       const chain = findChainSetup('flat', 3);
       if (chain) {
         await setup(page, 'flat', 3, chain.moves);
-        await page.evaluate(() => window.__atom.setSpeed(0.5));
+        // The animation clock is stopped and stepped to the middle of waves 1, 2 and 3.
+        await page.evaluate(() => {
+          window.__atom.setSpeed(1);
+          window.__atom.setManualClock(true);
+        });
         await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
-        for (const [i, wait] of [1500, 300, 300].entries()) {
-          await page.waitForTimeout(wait);
+        for (const [i, ms] of [450, 403, 371].entries()) {
+          await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
           await shoot(page, `${vp.name}-06-chain-midflight${i + 1}`);
         }
-        await page.evaluate(() => window.__atom.setSpeed(0));
+        await page.evaluate(() => {
+          window.__atom.setManualClock(false);
+          window.__atom.setSpeed(0);
+        });
         await page.evaluate(() => window.__atom.idle());
       } else {
         console.error('  no chain found for the mid-flight shot');
@@ -170,16 +177,21 @@ async function main(): Promise<void> {
         const loop = findChainSetup('basin-ridge', 2, 5, true);
         if (loop) {
           await setup(page, 'basin-ridge', 2, loop.moves);
-          await page.evaluate(() => window.__atom.setSpeed(0.25));
+          await page.evaluate(() => {
+            window.__atom.setSpeed(1);
+            window.__atom.setManualClock(true);
+          });
           await page.evaluate((cell) => void window.__atom.play(cell), loop.cell);
           // Frames until the chain is over, including the cut at the end.
-          for (let f = 0; f < 24; f++) {
-            await page.waitForTimeout(400);
+          for (let f = 0; f < 40; f++) {
+            await page.evaluate(() => window.__atom.stepAnimation(200));
             await shoot(page, `${vp.name}-08-loop-frame${String(f).padStart(2, '0')}`);
             if (!(await page.evaluate(() => window.__atom.busy()))) break;
           }
-          await page.evaluate(() => window.__atom.setSpeed(0));
+          await page.evaluate(() => window.__atom.setManualClock(false));
           await page.evaluate(() => window.__atom.idle());
+          await settle(page);
+          await shoot(page, `${vp.name}-08-loop-after`);
         } else {
           console.error('  no cut chain found for the frame sequence');
         }

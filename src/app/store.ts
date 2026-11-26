@@ -19,6 +19,8 @@ export interface HudState {
   busy: boolean;
   /** A chain reaction is being shown. */
   chain: boolean;
+  /** A short message about the last move, or null. */
+  notice: string | null;
 }
 
 export const useHud = create<HudState>(() => ({
@@ -30,4 +32,5 @@ export const useHud = create<HudState>(() => ({
   turn: 0,
   busy: false,
   chain: false,
+  notice: null,
 }));

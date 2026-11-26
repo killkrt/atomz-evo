@@ -20,6 +20,9 @@ export interface DebugApi {
   busy(): boolean;
   cellScreenPoint(cell: number): { x: number; y: number } | null;
   setSpeed(speed: number): void;
+  /** Stops the animation clock (true) so that `stepAnimation` alone moves it. */
+  setManualClock(manual: boolean): void;
+  stepAnimation(ms: number): Promise<void>;
   camera(): CameraPose | null;
   setCamera(pose: Partial<CameraPose>): void;
   lastEvents(): unknown[];
@@ -82,6 +85,11 @@ export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
     busy: () => controller.isBusy,
     cellScreenPoint: (cell) => getRenderer()?.cellScreenPoint(cell) ?? null,
     setSpeed: (speed) => getRenderer()?.setSpeed(speed),
+    setManualClock: (manual) => getRenderer()?.setManualClock(manual),
+    stepAnimation: async (ms) => {
+      getRenderer()?.stepAnimation(ms);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+    },
     camera: () => getRenderer()?.getCamera() ?? null,
     setCamera: (pose) => getRenderer()?.setCamera(pose),
     lastEvents: () => [...controller.events],

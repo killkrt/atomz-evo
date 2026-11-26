@@ -7,7 +7,7 @@ import { useOccupy } from './occupy.ts';
 import { PlayerDot } from './PlayerDot.tsx';
 
 export function Hud() {
-  const { current, eliminated, phase, turn, chain } = useHud();
+  const { current, eliminated, phase, turn, chain, notice } = useHud();
   const playing = phase === 'playing';
   const headerRef = useRef<HTMLElement>(null);
   useOccupy(headerRef, 'top');
@@ -35,7 +35,13 @@ export function Hud() {
                 } ${out ? 'opacity-45' : ''}`}
               >
                 <PlayerDot player={p} size={12} />
-                <span className={out ? 'line-through' : ''}>{strings.playerName(p)}</span>
+                {/* Short seat labels on narrow screens, so six seats fit on one row. */}
+                <span className={`sr-only lg:not-sr-only ${out ? 'line-through' : ''}`}>
+                  {strings.playerName(p)}
+                </span>
+                <span aria-hidden="true" className={`lg:hidden ${out ? 'line-through' : ''}`}>
+                  {strings.playerShort(p)}
+                </span>
                 {out && <span className="text-[12px] uppercase tracking-wide">{strings.out}</span>}
               </div>
             );
@@ -48,14 +54,24 @@ export function Hud() {
           </div>
         )}
       </header>
-      {playing && <TurnBar current={current} turn={turn} chain={chain} />}
+      {playing && <TurnBar current={current} turn={turn} chain={chain} notice={notice} />}
     </>
   );
 }
 
 const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-function TurnBar({ current, turn, chain }: { current: number; turn: number; chain: boolean }) {
+function TurnBar({
+  current,
+  turn,
+  chain,
+  notice,
+}: {
+  current: number;
+  turn: number;
+  chain: boolean;
+  notice: string | null;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useOccupy(ref, 'bottom');
   return (
@@ -83,9 +99,16 @@ function TurnBar({ current, turn, chain }: { current: number; turn: number; chai
           </>
         )}
       </output>
-      <p className="text-[13px] text-ink-soft">
-        {coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse}
-      </p>
+      {/* One line under the pill: a notice about the last move, else the controls hint. */}
+      {notice ? (
+        <p data-testid="notice" className="text-[14px] font-medium text-ink">
+          {notice}
+        </p>
+      ) : (
+        <p className={`text-[13px] text-ink-soft ${chain ? 'invisible' : ''}`}>
+          {coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse}
+        </p>
+      )}
     </div>
   );
 }
