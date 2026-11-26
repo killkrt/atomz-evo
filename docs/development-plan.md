@@ -1,0 +1,317 @@
+# A-Tom — Development Plan
+
+> Companion to the [game concept](concept.md). The concept says **what** the game is; this plan says **how and in what order** it gets built.
+> Development is done entirely by Claude Opus. The user reviews the result once, at the end of each milestone.
+
+## Status
+
+| # | Milestone | What the user gets to review | Status |
+| --- | --- | --- | --- |
+| M1 | [Playable core](#m1--playable-core-greybox) | A hot-seat match with the core rules on grey blocks | Not started |
+| M2 | [Complete game](#m2--complete-game-spells-maps-bots) | Every rule, real maps, bot opponents, balance data | Not started |
+| M3 | [The diorama](#m3--the-diorama) | The world in its final look | Not started |
+| M4 | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form | Not started |
+| M5 | [Interface and game flow](#m5--interface-and-game-flow) | The whole game from title screen to victory screen | Not started |
+| M6 | [Learning AI](#m6--learning-ai) | AIs that are created, trained, watched and played against | Not started |
+| M7 | [Polish and release](#m7--polish-and-release) | The release candidate | Not started |
+
+The order is a user decision: rules first, then graphics, then AI. Until M6, the reference bots from M2 fill the AI seats.
+
+## 1. How the work runs
+
+- **One milestone at a time, autonomously.** Opus works through a whole milestone without asking for approval along the way. Work happens on a branch `milestone/<n>-<name>`; after the user approves, it is merged to `main` and tagged `m<n>`.
+- **Technical questions are never sent to the user.** Opus resolves them fully: investigate, decide, implement. If a decision changes something in [Technical decisions](#2-technical-decisions), that section is updated in the same change.
+- **Product and design questions go to the user, interactively**, following the rules in `CLAUDE.md`. They are collected and asked together at the milestone review, unless one blocks the work, in which case it is asked at once. Each milestone below lists the questions it is expected to raise.
+- **A milestone is done when** all of the following hold:
+  - `npm run check` passes (types, lint, unit tests, end-to-end tests).
+  - Every "Done when" point of the milestone is met and has been verified by running the game, not assumed.
+  - For anything visible, Opus has looked at fresh screenshots of the running game and judged them against the [style reference](assets/style-reference.png).
+  - Nothing in scope is left as a stub or a placeholder.
+  - The concept and this plan are up to date (status table included).
+- **The review handoff is short.** It contains only:
+  1. How to start the game (one command).
+  2. What to look at: a checklist of at most eight things.
+  3. What matters and is not as planned: unmet criteria, scope changes, risks, rule edge cases found.
+  4. The product questions, asked interactively.
+
+  No change logs, no file lists, no account of routine work.
+
+## 2. Technical decisions
+
+All of these are settled. Versions are the current ones at planning time (November 2026); take the latest compatible release when scaffolding.
+
+### Platform
+
+| Area | Decision | Why |
+| --- | --- | --- |
+| Delivery | Static web app, client only. No server, no accounts, no network calls at run time. | The game is local by design; a static build can be hosted anywhere. |
+| Devices | Desktop and tablet browsers, mouse and touch, landscape and portrait, from 768 px wide. Phones are not a target. | User decision. Tablets suit pass-the-device play. |
+| Input | Pointer Events for everything, so mouse and touch share one code path. Touch targets at least 44 px. Nothing may depend on hover. | Tablet support from day one instead of a retrofit. |
+| Browsers | Current Chrome, Edge, Safari (macOS and iPadOS) and Firefox. | Evergreen only; no legacy work. |
+| Interface language | English only. All visible text lives in one typed strings module; no i18n library. | User decision. One module keeps a later translation cheap. |
+| Offline | Installable PWA that works offline (`vite-plugin-pwa`), added in M7. | Everything is local anyway. |
+| Hosting | Out of scope. `npm run build` produces a static `dist/`. | Nothing in the game depends on where it is hosted. |
+
+### Tooling
+
+| Area | Decision | Why |
+| --- | --- | --- |
+| Language | TypeScript 7, `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. ES modules only. | User requirement; strictest settings catch engine bugs early. |
+| Runtime and packages | Node 22.12 or newer, npm. | Already installed; no extra tool needed. |
+| Build | Vite 8. | Standard, fast, first-class Web Worker support. |
+| Lint and format | Biome 2. Type checking by `tsc --noEmit`. | `typescript-eslint` does not support TypeScript 7; Biome does not depend on the compiler API. |
+| Unit tests | Vitest 5, with `fast-check` for property tests. | Rules are best tested by properties (conservation, determinism). |
+| End-to-end and visual | Playwright, plus `@axe-core/playwright` from M5. | Drives the real game and produces the screenshots Opus reviews. |
+
+### Architecture
+
+```
+src/
+  engine/   rules, state, events, random numbers — pure TypeScript
+  maps/     map format, curated islands, random island generator
+  bots/     reference bots (random, greedy)
+  ai/       network, features, trainer, worker pool (M6)
+  app/      stores, match controller, persistence, strings
+  render/   three.js scene: camera, terrain, scenery, orbs, effects
+  audio/    synthesised sound effects
+  ui/       React screens, HUD, design-system components
+tools/      balance lab, headless training, screenshot scripts (Node)
+tests/e2e/  Playwright
+```
+
+- **The engine is pure and deterministic.** It has no dependencies, touches no DOM and no clock, and runs unchanged on the main thread, in Web Workers and in Node. `engine/` imports nothing; `maps/`, `bots/` and `ai/` import only `engine/` (and `maps/`); none of them may import `render/`, `ui/`, `audio/` or `app/`. An automated check enforces this.
+- **All randomness comes from a seeded generator stored in the match state** (spell spawns, random islands, timer placements, bot choices). A match is fully reproduced by its seed, map and list of moves. Replays, tests and bug reports rely on this.
+- **A move produces a list of events** (pawn placed, cell burst, pawn transferred, cell captured, player eliminated, spell spawned, and so on). Rendering, sound and the match log are driven only by these events. The engine can also run with events switched off, for speed.
+- **The engine is fast.** State is held in flat typed arrays. Budget: at least 100,000 moves per second on one core in Node on a 6×6 map with events off, checked by a benchmark. The AI and the balance lab depend on it.
+- **Chain reactions resolve in waves.** Every cell that is over capacity at the start of a wave bursts in that wave; the next wave handles the cells this overloaded. A burst moves exactly one pawn to each outlet and leaves the rest on the cell; a cell still over capacity bursts again in the next wave. When cells of different owners burst in the same wave (only possible after a Pulverize), they are resolved in turn order starting from the active player. Waves are also the beat of the animation and the sound.
+- **Application state** lives in Zustand stores. A match controller owns the engine state, feeds events to the renderer and waits for the animation before accepting the next move.
+- **Persistence** is local: IndexedDB (through `idb`) for AI profiles, settings and the autosave of the match in progress.
+- **A debug interface** (`window.__atom`, development builds only) loads any map, seed or position and steps the game. End-to-end tests and screenshot scripts use it to reach a given situation deterministically.
+
+### Graphics
+
+| Area | Decision | Why |
+| --- | --- | --- |
+| Renderer | three.js with `WebGLRenderer` (WebGL 2), written as an imperative scene module. Not react-three-fiber, not WebGPU. | The scene is small and tightly choreographed. WebGL 2 runs on every target, including the headless browser used for screenshots, and is the best-documented three.js path. |
+| Camera | Orthographic, orbiting the island: free rotation, limited tilt, zoom, automatic framing of the map. | Isometric look with the rotate and tilt the concept asks for. |
+| Assets | **Fully procedural.** Blocks, scenery, sky, textures and orbs are generated in code. No model, texture or audio files. The only binary assets are self-hosted fonts and SVG icons. | Opus can author and refine everything itself; results are reproducible from a seed; the download stays tiny. |
+| Hand-painted look | Bevelled block geometry, per-face colour variation, vertex-colour gradients and ambient occlusion baked into vertices. | Gets the reference look without painted textures. |
+| Glow | HDR pipeline with three.js's own `EffectComposer` and bloom pass. Only the orbs exceed the bloom threshold. | Orbs are the one bright element; the built-in passes always match the three.js version. |
+| Performance | 60 fps on desktop. Budget per frame: at most 150 draw calls and 300,000 triangles, using instancing and merged geometry. Quality tiers (pixel ratio, shadow resolution, bloom) chosen automatically for tablets. | Opus cannot test on a real tablet, so fixed budgets stand in. |
+
+### Interface
+
+| Area | Decision | Why |
+| --- | --- | --- |
+| Framework | React 19, rendered as a DOM layer above the canvas. | Crisp text and accessible controls; the 3D scene stays independent. |
+| Styling | Tailwind CSS 4 with design tokens as CSS variables, shared with the 3D palette. | One source for colours, so world and interface match. |
+| Components | Radix primitives for dialogs, sliders, menus and tooltips; Motion for transitions; Lucide icons. | Accessible behaviour for free; the look stays our own. |
+| Look | Clean and modern: few elements, generous spacing, soft translucent panels, one geometric sans typeface, restrained motion. The interface frames the diorama and never competes with it. | User requirement. |
+
+### Audio
+
+Sound effects are synthesised in code with the Web Audio API. There are no audio files and no music (user decision). The pitch of bursts rises wave by wave through a chain reaction.
+
+### AI
+
+| Area | Decision | Why |
+| --- | --- | --- |
+| Learning method | Self-play with temporal-difference learning, TD(λ), on a value function. To choose a move the AI simulates each legal move with the engine and picks the resulting position it rates best. A spell with a target is a second choice made the same way. | Proven for games of this kind, light enough to train in a browser, and it gets stronger gradually, which is exactly the "pick a lightly or heavily trained AI" idea. |
+| Network | A small message-passing network over the board graph: cells are nodes, outlets are directed links, weights are shared by all cells, and the result is pooled into the winning chance of one player. Cell inputs are expressed relative to that player. | It works unchanged on any map shape and size, on several levels, on maps that shrink after Pulverize, and with 2 to 6 players. One AI can play everything. |
+| Implementation | Own minimal code on `Float32Array` (forward pass, backpropagation, Adam). No machine-learning library. Gradients are verified against numeric differences in tests. | The networks are tiny; the code runs identically in Workers and Node and adds no heavy dependency. |
+| Where it runs | A pool of Web Workers (one fewer than the available cores). The main thread only renders. A Node command runs the same trainer headless. | The interface stays smooth while training; Opus can verify learning without a browser. |
+| Matches that do not resolve | Training matches have a turn limit and end as a draw. | Fortress stalemates must not stall training (see concept §3.2). |
+| Measuring strength | Regular evaluation matches against the reference bots and against the AI's own earlier snapshots, giving a strength curve. | The player sees the AI learn; Opus gets objective acceptance numbers. |
+| Storage | Weights and training history per AI in IndexedDB; export and import as a file. | AIs are the player's creations and must survive. |
+
+## 3. Milestones
+
+### M1 — Playable core (greybox)
+
+**Goal:** prove the core loop is fun before anything is polished.
+
+Scope:
+
+- Project scaffold, toolchain, `npm run check`, the debug interface and the screenshot script.
+- Engine with the core rules of concept §3: heights and outlets, capacity, cells without outlets, placement, bursts in waves, capture, the stop when one player is left, elimination and victory.
+- Map format, first version, and three test maps: flat, two levels, and one with a basin and a ridge.
+- Greybox rendering: plain blocks, plain spheres for pawns with a readable count, bursts animated wave by wave from engine events.
+- Camera with rotation and tilt, cell picking, mouse and touch.
+- Hot-seat play for 2 to 6 humans with a minimal HUD: whose turn it is, who is still in, restart.
+
+Done when:
+
+- Unit and property tests cover the rules: a move never creates or destroys pawns, the same seed and moves always give the same result, every chain reaction ends.
+- A scripted match is played to victory through the real interface in the end-to-end test.
+- The engine benchmark meets its budget.
+
+User review: play a few matches with someone, on all three maps.
+
+Questions expected: confirmation of the rule assumptions in the concept (capacity equals outlets, no passing, the early stop of a chain, no elimination before the first turn) and of the wave rule for cells that hold more pawns than they can send.
+
+### M2 — Complete game: spells, maps, bots
+
+**Goal:** every rule of the concept works, and the open balance questions get answered with data.
+
+Scope:
+
+- Spells: seeded spawning with a tunable frequency, the four spells, the targeting step, and every consequence of Pulverize (lost capacity, immediate bursts, a map split in pieces).
+- Scenery cells that block play, and the turn timer.
+- Final map format (heights, scenery type per cell, name, supported player counts) and **six curated islands**, each designed around a different idea: plateau fortress, terraces, basin, ridge, archipelago, and one that is fragile to Pulverize.
+- Random island generator, seeded, with guarantees: one connected piece, enough playable cells for the chosen number of players, real height variety.
+- Match setup: seats (human or bot), map or random island, timer.
+- Reference bots, random and greedy. They are permanent: opponents until M6, benchmarks for the AI afterwards.
+- Balance lab: `npm run sim` plays thousands of bot matches and reports match length, win rate by seat, and the share of matches that do not resolve, for each map and spell frequency.
+
+Done when:
+
+- Each spell and each edge case has tests; the generator passes its guarantees on 1,000 seeds.
+- The balance lab report exists and backs a recommendation for each open question.
+- A match against bots can be played from setup to victory on every curated island.
+
+User review: play against the bots on several islands and on random ones.
+
+Questions expected, each with the balance data behind the recommendation: default spell frequency, whether the first player needs a counterweight, Skip in two-player matches, whether spells stay until activated.
+
+**After this review the rules are frozen.** Any later rule change is reported as important.
+
+### M3 — The diorama
+
+**Goal:** the world looks like the style reference.
+
+Scope:
+
+- Palette and lighting fixed as shared design tokens.
+- Island builder: bevelled blocks, grass tops, terracotta cliffs, sand-stone paths, a tapering rocky underside, all with the hand-painted look.
+- Procedural scenery kit: conifers, cube bushes, ruined arches and towers, water channels with waterfalls pouring off the edge.
+- Sky: pale teal gradient, haze, a sea of clouds below, distant islets, birds.
+- Soft key light, sky fill, gentle shadows; quiet ambient motion in water, clouds, birds and trees.
+- Final camera: inertia, limits, zoom, automatic framing, reset.
+- Playable and blocked cells told apart at a glance; hover and selection shown on the terrain.
+- The six curated islands dressed by hand; random islands dressed by the generator.
+- Quality tiers for tablets.
+
+Pawns stay as placeholders, but must remain readable.
+
+Done when:
+
+- Screenshots of every curated island from four angles, and of ten random islands, have been reviewed by Opus against the reference and hold up.
+- The frame budget is met on every curated island.
+- Visual regression snapshots exist for the curated islands.
+
+User review: look at every island, rotate and tilt, on desktop and on a tablet. Expect the most back-and-forth here and in M4.
+
+Questions expected: only if a part of the reference style cannot be matched and a visual alternative has to be chosen.
+
+### M4 — Energy and chain reactions
+
+**Goal:** the chain reaction is the show.
+
+Scope:
+
+- Final orbs: glowing, in the player's colour, arranged so the count reads at a glance, with a numeric label for large stacks on cells without outlets.
+- Instability: a cell close to bursting visibly trembles and pulses.
+- Choreography: placement, bursts in waves with a rising tempo, orbs arcing to their targets and falling to lower levels, the colour flip of captured cells.
+- Spells: a marker for each spell on the map, target selection, and the effect of Skip, Remove, Convert and Pulverize, including the block crumbling away.
+- Elimination and victory moments.
+- Six player colours that stay distinguishable against the palette and for colour-blind players, each with a second, non-colour cue.
+- Animation speed setting, fast-forward for long chains, and a reduced-motion option.
+- Sound effects for placement, bursts, captures, spells, elimination, victory and interface actions, with volume and mute.
+
+Done when:
+
+- Frame sequences of a small burst, a long chain, each spell and a victory have been reviewed by Opus.
+- A chain of more than fifty bursts holds 60 fps on desktop.
+- A test confirms that what is shown after any animation matches the engine state exactly.
+
+User review: trigger big chains, use every spell, listen with sound on.
+
+Questions expected: none planned.
+
+### M5 — Interface and game flow
+
+**Goal:** a complete, clean, modern game from the first screen to the last.
+
+Scope:
+
+- Design system: type scale, colour and spacing tokens, and the components (button, panel, dialog, slider, toggle, seat card, toast).
+- Screens: title, match setup, map browser with live 3D previews, in-game HUD (turn order, player status, timer, spell information, pause), how to play, victory and match summary, settings.
+- How to play as a short interactive lesson on a tiny map.
+- A clear hand-over cue between human turns.
+- Autosave and resume of the match in progress.
+- Layouts for desktop and for tablets in both orientations; full keyboard navigation and visible focus.
+- Transitions between screens, with the camera moving between menu and match.
+
+Bots still fill the AI seats.
+
+Done when:
+
+- End-to-end tests cover every flow at a desktop and a tablet viewport.
+- Screenshot sets of every screen, in both layouts, have been reviewed by Opus.
+- Automated accessibility checks pass on every screen.
+
+User review: go through the whole game as a new player would, on desktop and tablet.
+
+Questions expected: none planned.
+
+### M6 — Learning AI
+
+**Goal:** an AI you can create, watch learn, and lose to.
+
+Scope:
+
+- Network, backpropagation and optimiser, with gradient tests.
+- Board encoding, TD(λ) self-play trainer, turn-limit draws, training on curated and random islands with varying player counts.
+- Worker pool and the headless `npm run train` command.
+- AI profiles: create, name, delete, export, import, with training history.
+- Training screen: start and pause, a live match to watch from 0.5× up to the maximum the machine allows, strength curve, matches played, time trained.
+- AI seats in match setup with an indication of strength; several different AIs in one match; AI turns paced so a human can follow them.
+
+Done when:
+
+- In a headless run of at most ten minutes on the development machine, a new AI reaches a 95% win rate against the random bot and 60% against the greedy bot in two-player matches on the curated islands.
+- The strength curve of that run rises steadily.
+- The interface holds 60 fps while training runs.
+- AIs survive a reload and an export/import round trip.
+
+If the learning targets are not met, Opus works down this list before reporting: better cell inputs, tuned hyperparameters, a larger network, and finally a two-move lookahead on top of the learned evaluation.
+
+User review: create an AI, watch it train, then play it at several stages of training.
+
+Questions expected: none planned.
+
+### M7 — Polish and release
+
+**Goal:** a release candidate.
+
+Scope:
+
+- Performance pass on the tablet tiers; loading and first-run experience.
+- Installable, offline-capable PWA; app icon and share image rendered from the game.
+- Cross-browser pass in Chromium, WebKit and Firefox.
+- Resilience: lost graphics context, full storage, corrupted saves.
+- Final balance pass, running trained AIs through the balance lab.
+- Final accessibility pass, bundle size check, long automated soak matches.
+- README: how to run, build and host.
+
+Done when: the full check passes in all three browser engines, a soak run of 1,000 automated matches completes without error, and no known defect is open.
+
+User review: the release candidate, on the devices the user cares about.
+
+## 4. Where the open questions of the concept get answered
+
+| Open question (concept) | Answered at | Based on |
+| --- | --- | --- |
+| Rule assumptions | M1 review | Playing the greybox |
+| Spell frequency | M2 review | Balance lab data |
+| First-player advantage | M2 review | Win rate by seat |
+| Skip with two players | M2 review | Balance lab data for two-player matches |
+| Spells stay until activated | M2 review | Play against bots |
+| Final balance check | M7 | Trained AIs in the balance lab |
+
+## 5. Risks
+
+- **The AI does not learn well enough.** It is the main technical risk and, by the chosen order, it comes late. It is contained by building what the AI needs early: a pure, fast, deterministic engine and reference bots in M1–M2, and a fallback list in M6.
+- **Visual quality is judged by a model.** Opus reviews its own screenshots, which catches defects but is a weaker judge of taste than the user. M3 and M4 are where review rounds are most likely.
+- **No real tablet in the loop.** Frame budgets and viewport tests stand in; the user's own tablet check at the M3, M4 and M5 reviews is the real test.
+- **Rule changes after M2.** They ripple into animation, the tutorial and trained AIs. This is why the rules are frozen at the M2 review.
