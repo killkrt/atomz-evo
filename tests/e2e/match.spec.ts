@@ -111,10 +111,9 @@ test('touch targets are at least 44 px', async ({ page }) => {
   }
 });
 
-test('touch: one finger rotates, two fingers zoom, neither places a pawn', async ({
+test('touch: one finger rotates, two fingers zoom, neither places a pawn @touch', async ({
   page,
-}, info) => {
-  test.skip(info.project.name !== 'tablet', 'touch only');
+}) => {
   await openSetup(page);
   await startFromSetup(page, 'two-levels', 2);
   const before = await page.evaluate(() => window.__atom.camera());
