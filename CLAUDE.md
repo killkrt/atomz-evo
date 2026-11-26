@@ -12,6 +12,15 @@ Turn-based chain-reaction strategy game on isometric 3D maps.
 - **Product and design questions go to the user**: game rules, scope, balance, look and feel. Collect them and ask them together at the milestone review, unless one blocks the work.
 - A milestone is finished only when the plan's definition of done is met and you have verified it by running the game. Work on a branch `milestone/<n>-<name>` and commit as you go; do not push or merge to `main` without the user's go-ahead.
 
+## Independent review before handoff
+
+Two read-only sub-agents in `.claude/agents/` check the work with fresh eyes. Use them; they are the only sub-agents this project needs. Do not split development itself across sub-agents.
+
+- **`milestone-verifier`** — run it once before every milestone handoff. The milestone is not ready until it returns READY.
+- **`visual-critic`** — run it before the handoff of any milestone with visible changes, and after each significant round of graphics or interface work from M3 on. The milestone is not ready until it returns PASS.
+
+Fix what they find and run them again. If you disagree with a finding and leave it, say so in the handoff under "what is not as planned".
+
 ## Reporting
 
 - Report only what matters: unmet criteria, changes to rules or scope, risks, decisions the user has to make. No change logs, no file lists, no account of routine work.

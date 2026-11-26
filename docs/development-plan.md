@@ -26,6 +26,7 @@ The order is a user decision: rules first, then graphics, then AI. Until M6, the
   - `npm run check` passes (types, lint, unit tests, end-to-end tests).
   - Every "Done when" point of the milestone is met and has been verified by running the game, not assumed.
   - For anything visible, Opus has looked at fresh screenshots of the running game and judged them against the [style reference](assets/style-reference.png).
+  - The two independent reviewers agree: the `milestone-verifier` sub-agent returns READY and, when anything visible changed, the `visual-critic` sub-agent returns PASS. Both are read-only agents defined in `.claude/agents/`; they re-check the work from scratch instead of trusting the developer's account.
   - Nothing in scope is left as a stub or a placeholder.
   - The concept and this plan are up to date (status table included).
 - **The review handoff is short.** It contains only:
@@ -86,7 +87,7 @@ tests/e2e/  Playwright
 - **Chain reactions resolve in waves.** Every cell that is over capacity at the start of a wave bursts in that wave; the next wave handles the cells this overloaded. A burst moves exactly one pawn to each outlet and leaves the rest on the cell; a cell still over capacity bursts again in the next wave. When cells of different owners burst in the same wave (only possible after a Pulverize), they are resolved in turn order starting from the active player. Waves are also the beat of the animation and the sound.
 - **Application state** lives in Zustand stores. A match controller owns the engine state, feeds events to the renderer and waits for the animation before accepting the next move.
 - **Persistence** is local: IndexedDB (through `idb`) for AI profiles, settings and the autosave of the match in progress.
-- **A debug interface** (`window.__atom`, development builds only) loads any map, seed or position and steps the game. End-to-end tests and screenshot scripts use it to reach a given situation deterministically.
+- **A debug interface** (`window.__atom`, development builds only) loads any map, seed or position and steps the game. End-to-end tests and screenshot scripts use it to reach a given situation deterministically. `npm run shots` writes its images to `shots/`, which is not committed.
 
 ### Graphics
 
@@ -312,6 +313,6 @@ User review: the release candidate, on the devices the user cares about.
 ## 5. Risks
 
 - **The AI does not learn well enough.** It is the main technical risk and, by the chosen order, it comes late. It is contained by building what the AI needs early: a pure, fast, deterministic engine and reference bots in M1–M2, and a fallback list in M6.
-- **Visual quality is judged by a model.** Opus reviews its own screenshots, which catches defects but is a weaker judge of taste than the user. M3 and M4 are where review rounds are most likely.
+- **Visual quality is judged by a model.** The `visual-critic` sub-agent judges screenshots without having built what they show, which removes the author's bias and catches defects, but it is still a weaker judge of taste than the user. M3 and M4 are where review rounds are most likely.
 - **No real tablet in the loop.** Frame budgets and viewport tests stand in; the user's own tablet check at the M3, M4 and M5 reviews is the real test.
 - **Rule changes after M2.** They ripple into animation, the tutorial and trained AIs. This is why the rules are frozen at the M2 review.
