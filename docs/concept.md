@@ -2,6 +2,7 @@
 
 > Working title. Status: draft, concept phase. Technical choices are deliberately out of scope; they live in the [development plan](development-plan.md).
 > The rules were frozen at the M2 review (27 November 2026), backed by the [balance report](balance-report.md). Any later rule change is reported as important.
+> After M4 (27 November 2026) the user added a second way to win, the **points mode** (§3.6), and the count of captured pawns behind it (§3.7). Both are built in M5. The classic rules are unchanged.
 
 ## 1. Overview
 
@@ -9,7 +10,7 @@ A-Tom is a turn-based strategy game for 2 to 6 players, human or AI-controlled, 
 
 Players take turns placing pawns — glowing orbs of energy — on the cells of the map. A cell can only hold so many pawns: once it is overloaded it bursts, throwing its pawns onto the neighbouring cells and capturing them. One burst can overload the neighbours in turn, so a single well-placed pawn can sweep across the whole map in a chain reaction.
 
-Randomly appearing spells add tactical twists, and the last player with pawns on the map wins.
+Randomly appearing spells add tactical twists. In the classic mode the last player with pawns on the map wins; in the points mode the first to capture as many enemy pawns as the island can hold wins too.
 
 ## 2. Design pillars
 
@@ -60,6 +61,21 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 - A player who has no pawns left on the map is **eliminated**.
 - A player cannot be eliminated before having played their first turn.
 - The last player standing **wins**.
+
+### 3.6 Points mode
+
+A match is played in one of two modes, chosen when setting up the match. **Classic** is the default.
+
+- **Classic**: the last player standing wins (§3.5).
+- **Points**: everything in classic still holds, including victory by being the last one standing. There is also a second way to win: the first player to reach the island's **target** of points wins at once.
+- **A point is an enemy pawn captured.** When a burst captures a cell owned by an opponent, the bursting player scores one point for every pawn that was already on that cell. With Convert, they score one point for every pawn converted. Capturing an empty cell scores nothing, and so do the pawn that arrives with the burst, Remove and Pulverize. Points are never lost, not even when the board turns against the player.
+- **The target is the island's capacity**: the total of the capacities of all its playable cells, which is how many pawns the island holds at rest (for example Citadel 148, Lattice 108). It depends only on the shape of the island, so every map, curated or random, has its own target. It is set when the match starts and stays the same when Pulverize shrinks the map.
+- **The check works like the stop of a chain** (§3.4). It is made at the end of each wave and after a spell's effect: the wave in which the target is reached is completed, then the match ends. If several players pass the target in the same wave, which can happen only after a Pulverize, the one with more points wins. On a tie, the winner is the first of them in turn order, starting from the player who aimed the spell.
+- In bot matches (M4 rules, the greedy bot) the target was reached in 63–98% of matches, depending on the island, around turn 100–145. The rest ended by elimination first. With four players the mode shortens the longest matches the most: on Archipelago the median goes from 417 turns to about 245, on Lattice from 351 to about 141.
+
+### 3.7 Captured pawns
+
+In both modes the game keeps count, for every player, of the enemy pawns they have captured, counted as in §3.6. The count is kept turn by turn for the whole match. The interface shows it as charts in the match summary, and in the points mode the HUD shows each player's points against the target.
 
 ## 4. Spells
 
@@ -145,4 +161,4 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 ## Open questions
 
-None. The questions raised so far were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches.
+None. The questions raised so far were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches. The points mode was settled with the user after M4: a point is an enemy pawn captured, the target is the island's capacity, and the mode is built in M5.

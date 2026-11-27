@@ -91,7 +91,8 @@ tests/e2e/  Playwright
 - **A debug interface** (`window.__atom`, development builds only) loads any map, seed or position and steps the game. End-to-end tests and screenshot scripts use it to reach a given situation deterministically. Its `idle()` resolves once the animation has finished and the camera has settled, so tests can click on a cell's real screen position. `npm run shots` writes its images to `shots/`, which is not committed: every shot at full size, and the whole set again on contact sheets in `shots/sheets/` (stills four to a sheet, frame sequences nine to a sheet, each tile captioned with its file name), so that a review reads a handful of images instead of several dozen. From M4 the set also holds orb close-ups and zoomed frame sequences of a small burst, a long chain, each spell from claim to effect, and the victory; the debug interface reports what every cell shows, the sounds played and the CPU time of recent frames, and can fast-forward and switch reduced motion.
 - **Map format, version 2** (M2): two layers of rows, one character per grid position. `heights`: a digit is the height of a block, `.` is no block. `scenery`: `.` leaves the block playable, `t` `b` `r` `w` put trees, bushes, ruins or water on it. A map also carries an id, a name, a one-line description of its idea and the supported player counts. The engine sees only the playable cells, so scenery needs no rule of its own; the renderer draws every block. Names and descriptions are map data, like the map itself, not interface text.
 - **Dressing layer** (M3): an optional third layer of rows says how the renderer dresses a block and has no effect on play (a test checks that the board is the same with or without it). On a playable cell `s` paves it in sand stone; on ruins `a` `o` `l` build an arch, a tower or a low wall; on trees a digit is the number of trees; `.` lets the renderer choose from a hash of the map id. The curated islands are dressed by hand, so their paving follows each island's idea (the Citadel's walls, the Archipelago's causeways, the Lattice's thin paths). The generator dresses random islands from a seeded stream of its own, after the island is drawn, so heights and scenery, and with them the balance data, are unchanged: a small summit, single-file corridors and a path or two (the longest straight runs of four or more cells at one height) are paved, ruins and trees get a style.
-- **Match rules are a value** (`MatchRules`, `src/engine/rules.ts`) fixed when the match starts: burst threshold, mean spell interval, spell lifetime, most spells at once, Skip with two players, spell ramp. Every rule variant the balance lab compares is one of these, and the match setup builds one.
+- **Match rules are a value** (`MatchRules`, `src/engine/rules.ts`) fixed when the match starts: burst threshold, mean spell interval, spell lifetime, most spells at once, Skip with two players, spell ramp, and, from M5, the mode (classic or points, concept §3.6). Every rule variant the balance lab compares is one of these, and the match setup builds one.
+- **Captured pawns and points live in the match state** (M5). A typed array holds each player's enemy pawns captured (concept §3.6), updated wherever a `captured` event with an owner or a `converted` event is produced. It is kept even with events off, so bots, the balance lab and the AI see it. The state holds the points target, fixed at creation from the island's total capacity. In the points mode the engine checks the target at the end of each wave and after a spell's effect, next to the one-player-left check, and ends the match with a `won` event that says the match was won on points. The per-turn history the charts need is kept by the match controller in `app/`, from the events, so the engine state stays a fixed size. The balance lab reports, for the points mode, the share of matches won on points and the median turn.
 - **A spell's target is a second choice in the same turn.** After a placement that claims a spell with a target, the state waits (`pending`) and the same player's next choice is the target; `legalMoves` lists the possible targets. Bots, the timer and the future AI treat a target exactly like a placement.
 - **Capacity is part of the match state**, not of the board: Pulverize removes a cell and lowers its neighbours' capacity. A cell's limit (the most pawns it holds at rest) follows from its capacity and the burst threshold.
 - **The balance lab** (`npm run sim`) runs bot matches on worker threads, one fewer than the cores. Every configuration plays the same seeds, so two rule variants meet the same random islands and the same bot dice. A match that reaches 1,500 turns counts as not resolved. It writes `docs/balance-data.md`; the reading of it is `docs/balance-report.md`.
@@ -271,6 +272,8 @@ Scope:
 
 - Design system: type scale, colour and spacing tokens, and the components (button, panel, dialog, slider, toggle, seat card, toast).
 - Screens: title, match setup, map browser with live 3D previews, in-game HUD (turn order, player status, timer, spell information, pause), how to play, victory and match summary, settings.
+- Points mode (concept §3.6, added after M4): the mode and the points target in the engine, with tests; the choice of mode in match setup; each player's points against the target in the HUD; a victory on points, told apart from a victory by elimination. The balance lab runs the points mode too.
+- Captured pawns (concept §3.7): the per-player count, kept turn by turn for the whole match in both modes, and shown as charts in the match summary: captured pawns over the turns, one line per player in their colour and symbol. Charts are drawn in code like the rest of the interface (SVG), with no charting library.
 - How to play as a short interactive lesson on a tiny map.
 - A clear hand-over cue between human turns.
 - Autosave and resume of the match in progress.
@@ -284,8 +287,10 @@ Done when:
 - End-to-end tests cover every flow at a desktop and a tablet viewport.
 - Screenshot sets of every screen, in both layouts, have been reviewed by Opus.
 - Automated accessibility checks pass on every screen.
+- A points-mode match is played from setup to a victory on points through the real interface, and the match summary's charts match the counts the engine reports.
+- The balance lab report covers the points mode on every curated island and on random ones.
 
-User review: go through the whole game as a new player would, on desktop and tablet.
+User review: go through the whole game as a new player would, on desktop and tablet, and play a match in the points mode.
 
 Questions expected: none planned.
 
@@ -296,7 +301,7 @@ Questions expected: none planned.
 Scope:
 
 - Network, backpropagation and optimiser, with gradient tests.
-- Board encoding, TD(λ) self-play trainer, turn-limit draws, training on curated and random islands with varying player counts.
+- Board encoding, TD(λ) self-play trainer, turn-limit draws, training on curated and random islands with varying player counts, in both modes. In the points mode the encoding includes the mode and each player's points as a share of the target.
 - Worker pool and the headless `npm run train` command.
 - AI profiles: create, name, delete, export, import, with training history.
 - Training screen: start and pause, a live match to watch from 0.5× up to the maximum the machine allows, strength curve, matches played, time trained.
@@ -345,6 +350,7 @@ User review: the release candidate, on the devices the user cares about.
 | First-player advantage      | M2 review   | No counterweight                                           |
 | Skip with two players       | M2 review   | Kept                                                       |
 | Spells stay until activated | M2 review   | No: they vanish after 3 rounds                             |
+| Points mode (new, after M4) | User, after M4 | A point is an enemy pawn captured; target is the island's capacity; built in M5 |
 | Final balance check         | M7          | Trained AIs in the balance lab                             |
 
 ## 5. Risks
@@ -354,4 +360,4 @@ User review: the release candidate, on the devices the user cares about.
 - **Independent review is expensive.** In M1 the two reviewers ran five rounds each, most of them refining a greybox. Since then the critic starts at M3, each reviewer is capped at two runs per milestone, and both work from contact sheets and batched reads.
 - **Matches that do not resolve.** With the rules as written, the balance lab finds many bot matches that never end: islands with several summits let players settle out of reach, and spells that stay until claimed pile up on cells nobody wants and stop new ones from appearing. One summit per island and spells that expire and speed up remove it in the lab; the user adopted the second at the M2 review.
 - **No real tablet in the loop.** Frame budgets and viewport tests stand in; the user's own tablet check at the M3, M4 and M5 reviews is the real test.
-- **Rule changes after M2.** They ripple into animation, the tutorial and trained AIs. This is why the rules are frozen at the M2 review.
+- **Rule changes after M2.** They ripple into animation, the tutorial and trained AIs. This is why the rules are frozen at the M2 review. The points mode, added after M4, is the one exception so far: it leaves the classic rules untouched and comes before the tutorial (M5) and the AI (M6), so nothing already built has to be redone. Its target was set from greedy-bot matches, which do not play for points; real players racing for the target may reach it sooner, and the final balance pass in M7 checks it with trained AIs.
