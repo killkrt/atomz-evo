@@ -60,7 +60,8 @@ Visual quality is a priority of this project, not a finishing touch.
 Available from milestone M1 on:
 
 - `npm run dev` — start the game locally.
-- `npm run check` — types, lint, unit tests, end-to-end tests. Must pass before any handoff.
+- `npm run check` — types, lint, unit tests, benchmark. A few seconds. Must pass before any handoff.
+- `npm run e2e` — the end-to-end suite (about 20 minutes). Do not run it whole locally: it runs on the Gitea pipeline (`.gitea/workflows/check.yml`) on every push. Locally, run only the tests a change touches (`npx playwright test <file> -g <name> --project=desktop`), and never edit source files while browser tests run.
 - `npm run shots` — capture the screenshot set for visual review: full-size shots in `shots/`, contact sheets in `shots/sheets/`. Look at the sheets first.
 - `npm run sim` — balance lab: bot matches and statistics (from M2).
 - `npm run perf` — frame rate of a long chain reaction on the GPU (from M4; not part of `check`).

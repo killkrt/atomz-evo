@@ -23,7 +23,7 @@ The order is a user decision: rules first, then graphics, then AI. Until M6, the
 - **Technical questions are never sent to the user.** Opus resolves them fully: investigate, decide, implement. If a decision changes something in [Technical decisions](#2-technical-decisions), that section is updated in the same change.
 - **Product and design questions go to the user, interactively**, following the rules in `CLAUDE.md`. They are collected and asked together at the milestone review, unless one blocks the work, in which case it is asked at once. Each milestone below lists the questions it is expected to raise.
 - **A milestone is done when** all of the following hold:
-  - `npm run check` passes (types, lint, unit tests, end-to-end tests).
+  - `npm run check` passes (types, lint, unit tests, benchmark), and the end-to-end suite passes on the Gitea pipeline.
   - Every "Done when" point of the milestone is met and has been verified by running the game, not assumed.
   - For anything visible, Opus has looked at fresh screenshots of the running game. From M3 on it judges them against the [style reference](assets/style-reference.png); in M1 and M2 the world is a greybox that M3 and M4 replace, so it is judged for readability only and is not refined.
   - The independent reviewers agree: the `milestone-verifier` sub-agent returns READY and, from M3 on and when anything visible changed, the `visual-critic` sub-agent returns PASS. Both are read-only agents defined in `.claude/agents/`; they re-check the work from scratch instead of trusting the developer's account. Each runs at most twice per milestone, a full review and one re-check of its own findings, and never at the same time as the other; what is still open after the second run is reported in the handoff instead of being fixed in a further round.
@@ -62,7 +62,7 @@ All of these are settled. Versions are the current ones at planning time (Novemb
 | Build                 | Vite 8.                                                                                                   | Standard, fast, first-class Web Worker support.                                               |
 | Lint and format       | Biome 2. Type checking by `tsc --noEmit`.                                                                 | `typescript-eslint` does not support TypeScript 7; Biome does not depend on the compiler API. |
 | Unit tests            | Vitest 5, with `fast-check` for property tests.                                                           | Rules are best tested by properties (conservation, determinism).                              |
-| End-to-end and visual | Playwright, plus `@axe-core/playwright` from M5.                                                          | Drives the real game and produces the screenshots Opus reviews.                               |
+| End-to-end and visual | Playwright, plus `@axe-core/playwright` from M5. The whole suite (about 20 minutes in a software-rendered browser) runs on the Gitea pipeline, `.gitea/workflows/check.yml`, on every push (user decision after M5); locally only the tests a change touches are run. | Drives the real game and produces the screenshots Opus reviews; the long suite does not hold up development. |
 
 ### Architecture
 
