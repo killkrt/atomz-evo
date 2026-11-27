@@ -1,10 +1,15 @@
 /**
  * Captures the screenshot set for visual review into `shots/`.
  * Starts its own Vite dev server, drives the game through `window.__atom`.
+ *
+ * Every shot is kept at full size in `shots/`, and the whole set is also laid out on a few
+ * contact sheets in `shots/sheets/`: stills four to a sheet, frame sequences nine to a sheet,
+ * each tile captioned with its file name. A review reads the sheets first and opens a
+ * full-size shot only where a tile needs a closer look.
  */
 
-import { mkdir, rm } from 'node:fs/promises';
-import { chromium, type Page } from '@playwright/test';
+import { mkdir, readFile, rm } from 'node:fs/promises';
+import { type Browser, chromium, type Page } from '@playwright/test';
 import { createServer } from 'vite';
 import {
   applyMove,
@@ -17,6 +22,10 @@ import {
 import { boardFromMap, findMap, testMaps } from '../src/maps/index.ts';
 
 const OUT = 'shots';
+const SHEETS = `${OUT}/sheets`;
+
+/** Every shot taken, in capture order, for the contact sheets. */
+const captured: { name: string; viewport: Viewport; sequence: boolean }[] = [];
 
 interface Viewport {
   name: string;
@@ -74,9 +83,50 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(250);
 }
 
-async function shoot(page: Page, name: string): Promise<void> {
-  await page.screenshot({ path: `${OUT}/${name}.png` });
-  console.log(`  ${name}.png`);
+async function shoot(page: Page, vp: Viewport, name: string, sequence = false): Promise<void> {
+  const full = `${vp.name}-${name}`;
+  await page.screenshot({ path: `${OUT}/${full}.png` });
+  captured.push({ name: full, viewport: vp, sequence });
+  console.log(`  ${full}.png`);
+}
+
+/** Lays the captured shots out on contact sheets, one set per viewport. */
+async function writeSheets(browser: Browser): Promise<void> {
+  await mkdir(SHEETS, { recursive: true });
+  const page = await browser.newPage({ deviceScaleFactor: 1 });
+  const viewports = [...new Set(captured.map((c) => c.viewport))];
+  for (const vp of viewports) {
+    for (const sequence of [false, true]) {
+      const shots = captured.filter((c) => c.viewport === vp && c.sequence === sequence);
+      const columns = sequence ? 3 : 2;
+      const perSheet = columns * columns;
+      for (let i = 0; i < shots.length; i += perSheet) {
+        const tiles: string[] = [];
+        for (const shot of shots.slice(i, i + perSheet)) {
+          const data = (await readFile(`${OUT}/${shot.name}.png`)).toString('base64');
+          tiles.push(
+            `<figure><img src="data:image/png;base64,${data}"><figcaption>${shot.name}.png</figcaption></figure>`,
+          );
+        }
+        // Sized so a sheet stays close to 1,600 px on its long side: read at full sharpness.
+        const tileWidth = Math.round((vp.width >= vp.height ? 1600 : 1100) / columns);
+        await page.setViewportSize({ width: tileWidth * columns, height: 600 });
+        await page.setContent(
+          `<style>
+            body { margin: 0; background: #111; display: grid; grid-template-columns: repeat(${columns}, ${tileWidth}px); }
+            figure { margin: 0; }
+            img { display: block; width: 100%; }
+            figcaption { font: 13px/24px ui-monospace, monospace; color: #fff; padding: 0 8px; }
+          </style>${tiles.join('')}`,
+        );
+        const kind = sequence ? 'frames' : 'stills';
+        const file = `${vp.name}-${kind}-${String(i / perSheet + 1).padStart(2, '0')}.png`;
+        await page.screenshot({ path: `${SHEETS}/${file}`, fullPage: true });
+        console.log(`  sheets/${file}`);
+      }
+    }
+  }
+  await page.close();
 }
 
 async function main(): Promise<void> {
@@ -103,14 +153,14 @@ async function main(): Promise<void> {
       await page.goto(url);
       await page.waitForFunction(() => window.__atom !== undefined);
       await settle(page);
-      await shoot(page, `${vp.name}-01-setup`);
+      await shoot(page, vp, `01-setup`);
 
       const maps = vp === desktop ? testMaps : testMaps.slice(1, 3);
       for (const map of maps) {
         await setup(page, map.id, 2, []);
-        if (vp === desktop) await shoot(page, `${vp.name}-02-${map.id}-start`);
+        if (vp === desktop) await shoot(page, vp, `02-${map.id}-start`);
         await setup(page, map.id, 4, movesFor(map.id, 4, 40, 3));
-        await shoot(page, `${vp.name}-03-${map.id}-midgame`);
+        await shoot(page, vp, `03-${map.id}-midgame`);
         if (vp === desktop || map.id === 'basin-ridge') {
           const angles = [
             { yaw: Math.PI * 0.75, pitch: 0.72 },
@@ -119,7 +169,7 @@ async function main(): Promise<void> {
           for (const [i, pose] of angles.entries()) {
             await page.evaluate((pose) => window.__atom.setCamera(pose), pose);
             await settle(page);
-            await shoot(page, `${vp.name}-04-${map.id}-angle${i + 1}`);
+            await shoot(page, vp, `04-${map.id}-angle${i + 1}`);
           }
           await page.evaluate(() =>
             window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
@@ -129,7 +179,7 @@ async function main(): Promise<void> {
 
       // Six players, all still in, side by side.
       await setup(page, 'two-levels', 6, sixPlayersAllIn());
-      await shoot(page, `${vp.name}-05-six-players`);
+      await shoot(page, vp, `05-six-players`);
 
       // Count badges in every colour: positions with stacks above the orb layout.
       await page.evaluate(() => {
@@ -147,7 +197,7 @@ async function main(): Promise<void> {
       });
       await page.evaluate(() => window.__atom.idle());
       await settle(page);
-      await shoot(page, `${vp.name}-05-count-badges`);
+      await shoot(page, vp, `05-count-badges`);
 
       // Long chains caught mid-flight, on flat ground and across two levels.
       for (const [mapId, players] of [
@@ -168,7 +218,7 @@ async function main(): Promise<void> {
         await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
         for (const [i, ms] of [450, 403, 371].entries()) {
           await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
-          await shoot(page, `${vp.name}-06-${mapId}-chain-midflight${i + 1}`);
+          await shoot(page, vp, `06-${mapId}-chain-midflight${i + 1}`);
         }
         await page.evaluate(() => {
           window.__atom.setManualClock(false);
@@ -191,14 +241,14 @@ async function main(): Promise<void> {
           for (let f = 0; f < 40; f++) {
             await page.evaluate(() => window.__atom.stepAnimation(200));
             if (vp === desktop) {
-              await shoot(page, `${vp.name}-08-loop-frame${String(f).padStart(2, '0')}`);
+              await shoot(page, vp, `08-loop-frame${String(f).padStart(2, '0')}`, true);
             }
             if (!(await page.evaluate(() => window.__atom.busy()))) break;
           }
           await page.evaluate(() => window.__atom.setManualClock(false));
           await page.evaluate(() => window.__atom.idle());
           await settle(page);
-          await shoot(page, `${vp.name}-08-loop-after`);
+          await shoot(page, vp, `08-loop-after`);
         } else {
           console.error('  no cut chain found for the frame sequence');
         }
@@ -206,9 +256,10 @@ async function main(): Promise<void> {
 
       // Victory.
       await setup(page, 'flat', 2, movesToVictory('flat', 2, 11));
-      await shoot(page, `${vp.name}-07-victory`);
+      await shoot(page, vp, `07-victory`);
       await context.close();
     }
+    await writeSheets(browser);
   } finally {
     await browser.close();
     await server.close();
