@@ -162,13 +162,14 @@ Questions expected: confirmation of the rule assumptions in the concept (capacit
 
 Scope:
 
+- Burst threshold as a match parameter: a cell bursts at its number of outlets plus one, or at its number of outlets (concept, open questions). The balance lab compares the two.
 - Spells: seeded spawning with a tunable frequency, the four spells, the targeting step, and every consequence of Pulverize (lost capacity, immediate bursts, a map split in pieces).
 - Scenery cells that block play, and the turn timer.
 - Final map format (heights, scenery type per cell, name, supported player counts) and **six curated islands**, each designed around a different idea: plateau fortress, terraces, basin, ridge, archipelago, and one that is fragile to Pulverize.
 - Random island generator, seeded, with guarantees: one connected piece, enough playable cells for the chosen number of players, real height variety.
 - Match setup: seats (human or bot), map or random island, timer.
 - Reference bots, random and greedy. They are permanent: opponents until M6, benchmarks for the AI afterwards.
-- Balance lab: `npm run sim` plays thousands of bot matches and reports match length, win rate by seat, and the share of matches that do not resolve, for each map and spell frequency.
+- Balance lab: `npm run sim` plays thousands of bot matches and reports match length, win rate by seat, and the share of matches that do not resolve, for each map, spell frequency and burst threshold.
 
 Done when:
 
@@ -178,7 +179,7 @@ Done when:
 
 User review: play against the bots on several islands and on random ones.
 
-Questions expected, each with the balance data behind the recommendation: default spell frequency, whether the first player needs a counterweight, Skip in two-player matches, whether spells stay until activated.
+Questions expected, each with the balance data behind the recommendation: default spell frequency, whether the first player needs a counterweight, Skip in two-player matches, whether spells stay until activated, which burst threshold (or both as a match option), and whether long matches on maps with closed areas need a remedy.
 
 **After this review the rules are frozen.** Any later rule change is reported as important.
 
@@ -309,7 +310,9 @@ User review: the release candidate, on the devices the user cares about.
 
 | Open question (concept)     | Answered at | Based on                                |
 | --------------------------- | ----------- | --------------------------------------- |
-| Rule assumptions            | M1 review   | Playing the greybox                     |
+| Rule assumptions            | M1 review   | Playing the greybox (answered)          |
+| Burst threshold             | M2 review   | Balance lab data for both thresholds    |
+| Long matches, closed areas  | M2 review   | Balance lab data, spells included       |
 | Spell frequency             | M2 review   | Balance lab data                        |
 | First-player advantage      | M2 review   | Win rate by seat                        |
 | Skip with two players       | M2 review   | Balance lab data for two-player matches |

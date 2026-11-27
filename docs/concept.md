@@ -26,7 +26,7 @@ Randomly appearing spells add tactical twists, and the last player with pawns on
 - The map is a set of **cells** arranged on a square grid. Cells may sit at different **heights**, so a map can span several levels.
 - Two cells are **side by side** when they are next to each other along one of the two grid axes (no diagonals).
 - **Pawns only travel level or downhill, never uphill.** A cell can send pawns to a side-by-side cell at the same height or lower, however big the drop, but not to a higher one. Between two cells at the same height the link works both ways; between a high and a low cell it works one way only, from high to low. There are no stairs or ramps.
-- The cells a cell can send pawns to are its **outlets**. Each cell has a **capacity** equal to the number of its outlets **(assumption)**. A cell on the rim of a low basin has few outlets, a cell on open flat ground or on top of a ridge has many.
+- The cells a cell can send pawns to are its **outlets**. Each cell has a **capacity** equal to the number of its outlets **(assumption)**: it bursts when it holds one pawn more than it has outlets. A variant where a cell bursts as soon as it holds as many pawns as it has outlets is being evaluated (see [Open questions](#open-questions)). A cell on the rim of a low basin has few outlets, a cell on open flat ground or on top of a ridge has many.
 - A cell with **no outlets** (a pit surrounded by higher ground, or a cell left alone after its neighbours were destroyed) **never bursts** and can hold any number of pawns.
 - High ground is therefore a strong position: it rains pawns onto the cells below and cannot be captured from below by a burst.
 
@@ -41,24 +41,24 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 ### 3.3 Turn
 
 - A match starts on an **empty map**. From the very first turn each player places freely, so the opening is already part of the strategy. Known risk: whoever plays first can claim the best high ground.
-- Players act in a fixed order, and seat 1 always plays first, also when a match is restarted **(assumption)**.
+- Players act in a fixed order, and seat 1 always plays first, also when a match is restarted.
 - On their turn, a player places **one pawn** on a cell that is either empty or already owned by them. Cells owned by an opponent cannot be chosen.
-- Passing is not allowed **(assumption)**.
+- Passing is not allowed.
 - By default there is no time limit. A **turn timer** can be switched on when setting up a match; when it runs out, a pawn is placed at random for that player.
 
 ### 3.4 Overload and chain reaction
 
 - A cell **bursts** when its pawns **exceed** its capacity. It sends one pawn to each of its outlets and **keeps the rest**, so a burst cell stays owned by its player. Example: a cell with 4 outlets holds up to 4 pawns; the 5th makes it burst, 4 pawns leave and 1 stays.
-- A chain reaction runs in **waves**: every cell over capacity at the start of a wave bursts in that wave, and the cells it overloads burst in the next one. A cell that received several pawns in one wave can hold more than its capacity plus one; it keeps the rest after bursting and, if it is still over capacity, bursts again in the next wave **(assumption)**.
+- A chain reaction runs in **waves**: every cell over capacity at the start of a wave bursts in that wave, and the cells it overloads burst in the next one. A cell that received several pawns in one wave can hold more than its capacity plus one; it keeps the rest after bursting and, if it is still over capacity, bursts again in the next wave.
 - Every cell that receives a pawn from a burst becomes owned by the bursting player, **together with all pawns already on it**.
 - A receiving cell may itself become overloaded and burst, and so on. The chain reaction is fully resolved before the next player's turn.
-- The chain reaction stops if only one player is left in the match **(assumption)**. The check is made at the end of each wave, so the wave in which the last opponent falls is completed. Players who have not yet played their first turn still count as in the match.
-- **Endless chains.** In an area that pawns cannot leave (a basin, or a lower level that higher ground pours into), a chain reaction can come back to a position it has already been in, and would then repeat forever. When that happens the chain stops, and every cell still over its capacity keeps only as many pawns as its capacity; the extra pawns are lost **(assumption)**. So at rest no cell ever holds more pawns than it can hold, except when a chain stopped because the match was won. In play this happens often on maps with several levels: once an enclosed area is full, every pawn added to it is lost.
+- The chain reaction stops if only one player is left in the match. The check is made at the end of each wave, so the wave in which the last opponent falls is completed. Players who have not yet played their first turn still count as in the match.
+- **Endless chains.** In an area that pawns cannot leave (a basin, or a lower level that higher ground pours into), a chain reaction can come back to a position it has already been in, and would then repeat forever. When that happens the chain stops, and every cell still over its capacity keeps only as many pawns as its capacity; the extra pawns are lost. So at rest no cell ever holds more pawns than it can hold, except when a chain stopped because the match was won. In play this happens often on maps with several levels: once an enclosed area is full, every pawn added to it is lost.
 
 ### 3.5 Elimination and victory
 
 - A player who has no pawns left on the map is **eliminated**.
-- A player cannot be eliminated before having played their first turn **(assumption)**.
+- A player cannot be eliminated before having played their first turn.
 - The last player standing **wins**.
 
 ## 4. Spells
@@ -124,7 +124,9 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 No design question is open at the moment. Still to be confirmed or tuned:
 
-- **Assumptions in the rules** — the points marked **(assumption)**: capacity equals the number of outlets, no passing, the chain reaction stops when one player is left, no elimination before a player's first turn, seat 1 always starts, a cell that bursts again in the next wave when it still holds too many pawns, how an endless chain ends, spells stay until activated.
+- **Burst threshold** — a cell bursts at its number of outlets plus one (current rule), or at its number of outlets. With the second rule a cell that bursts with exactly that many pawns empties and becomes free, so high ground is no longer a closed fortress (§3.2), a cell with a single outlet bursts as soon as a pawn is placed on it, and an endless chain that is cut leaves each cell one pawn below its number of outlets. In a first greedy-bot test without spells it shortened matches on open ground by about a third and lengthened them on Basin and Ridge. To be decided at the M2 review with balance data: one rule or the other, or both as a match option (an AI would then need training for each).
+- **Long matches on maps with closed areas** — on the Basin and Ridge test map, greedy bots need about 500 moves per match, against about 100 to 130 on the other test maps, and human matches have no turn limit. To be decided at the M2 review with balance data, spells included.
+- **Spells stay until activated** — the point marked **(assumption)** in §4.
 - **Spell frequency** — how often spells appear. It decides how long a fortress can hold and how long matches last (see [High ground as a fortress](#32-high-ground-as-a-fortress)).
 - **First-player advantage** — whether free placement on an empty map needs a counterweight once the game is played (for instance rotating who starts).
 - **Skip with two players** — in a two-player match Skip amounts to an extra turn for whoever activates it; to be checked for balance.
