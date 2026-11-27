@@ -10,6 +10,18 @@ import { SPELLS, type SpellKind } from '../engine/index.ts';
 
 const TILE = 128;
 
+type P = readonly [number, number];
+
+/** Traces a closed polygon as the current path. */
+function polygon(g: CanvasRenderingContext2D, points: readonly P[]): void {
+  g.beginPath();
+  points.forEach(([x, y], i) => {
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  });
+  g.closePath();
+}
+
 /** Draws the icon of a spell centred in a 128-pixel tile, in the current fill and stroke. */
 function drawIcon(g: CanvasRenderingContext2D, spell: SpellKind): void {
   g.lineCap = 'round';
@@ -40,30 +52,63 @@ function drawIcon(g: CanvasRenderingContext2D, spell: SpellKind): void {
       break;
     }
     case 'pulverize': {
-      // A block split by a crack.
-      g.lineWidth = 7;
-      g.beginPath();
-      g.moveTo(64, 30);
-      g.lineTo(94, 46);
-      g.lineTo(94, 80);
-      g.lineTo(64, 97);
-      g.lineTo(34, 80);
-      g.lineTo(34, 46);
-      g.closePath();
-      g.moveTo(34, 46);
-      g.lineTo(64, 62);
-      g.lineTo(94, 46);
-      g.moveTo(64, 62);
-      g.lineTo(64, 97);
-      g.stroke();
-      g.lineWidth = 6;
-      g.beginPath();
-      g.moveTo(52, 36);
-      g.lineTo(58, 50);
-      g.lineTo(50, 60);
-      g.lineTo(56, 74);
-      g.lineTo(48, 86);
-      g.stroke();
+      // A solid block split open by a jagged crack, its halves tipping apart and chips
+      // thrown up out of it: the cell is destroyed. (The M4 outline of a cube with a
+      // crack read as a parcel.)
+      const T: P = [64, 42.5];
+      const R: P = [91, 56.5];
+      const C: P = [64, 70.5];
+      const L: P = [37, 56.5];
+      const RB: P = [91, 83.5];
+      const B: P = [64, 97.5];
+      const LB: P = [37, 83.5];
+      const crack: P[] = [
+        [63, 20],
+        [68, 40],
+        [60, 52],
+        [68, 66],
+        [61, 80],
+        [66, 92],
+        [64, 120],
+      ];
+      const faces: [P[], string][] = [
+        [[T, R, C, L], '#7d8b84'],
+        [[L, C, B, LB], '#2d3833'],
+        [[C, R, RB, B], '#4c5a53'],
+      ];
+      for (const side of [-1, 1]) {
+        g.save();
+        g.translate(side * 4, 1);
+        // Each half tips outwards about the foot of the block, so the crack opens at the top.
+        g.translate(64, 100);
+        g.rotate(side * 0.11);
+        g.translate(-64, -100);
+        const edge = side < 0 ? -40 : 168;
+        polygon(g, [[edge, -40], ...crack, [edge, 168]]);
+        g.clip();
+        for (const [pts, colour] of faces) {
+          g.fillStyle = colour;
+          polygon(g, pts);
+          g.fill();
+        }
+        g.restore();
+      }
+      for (const [x, y, size, angle] of [
+        [64, 27, 9, 0.6],
+        [48, 22, 6, 0.2],
+        [81, 20, 7, -0.4],
+      ] as const) {
+        g.save();
+        g.translate(x, y);
+        g.rotate(angle);
+        polygon(g, [
+          [0, -size * 0.6],
+          [size * 0.6, size * 0.4],
+          [-size * 0.55, size * 0.5],
+        ]);
+        g.fill();
+        g.restore();
+      }
       break;
     }
     case 'convert': {

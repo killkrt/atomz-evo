@@ -54,7 +54,7 @@ export const world: WorldPalette = {
     skyFill: '#eef5ee',
     groundFill: '#d3b0a6',
     fillIntensity: 2.0,
-    shadow: 0.42,
+    shadow: 0.5,
   },
   marks: {
     hover: '#fffbea',

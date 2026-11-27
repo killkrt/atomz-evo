@@ -17,7 +17,23 @@ export const worldUniforms = {
   uHazeDepth: { value: new THREE.Vector2(1.5, 7) },
   /** Most haze anything gets (1 = vanishes into the sky). */
   uHazeMax: { value: 0.92 },
+  /**
+   * What sunlight blocked by something else is multiplied by: a cool, deeper
+   * shade, so cast shadows read like the painted ones of the style reference
+   * instead of a faint grey (see `shadowTint`).
+   */
+  uShadowTint: { value: new THREE.Color(1, 1, 1) },
 };
+
+/**
+ * The multiplier of cast shadows: towards a cool blue-violet, `darkness` of the
+ * way (the palette's `light.shadow`). Faces turned away from the sun keep the
+ * plain fill light: only shadow cast by one thing on another takes the tint.
+ */
+export function shadowTint(darkness: number): THREE.Color {
+  const cool = new THREE.Color(0.4, 0.47, 0.74);
+  return new THREE.Color(1, 1, 1).lerp(cool, Math.min(1, Math.max(0, darkness)));
+}
 
 const HAZE_VERTEX_PARS = /* glsl */ `
 varying vec3 vHazeWorld;
@@ -57,6 +73,7 @@ uniform vec3 uHazeCentre;
 uniform vec2 uHazeRadius;
 uniform vec2 uHazeDepth;
 uniform float uHazeMax;
+uniform vec3 uShadowTint;
 float hazeAmount(vec3 w) {
   float far = smoothstep(uHazeRadius.x, uHazeRadius.y, length(w.xz - uHazeCentre.xz));
   float deep = smoothstep(uHazeDepth.x, uHazeDepth.y, uHazeCentre.y - w.y);
@@ -64,7 +81,18 @@ float hazeAmount(vec3 w) {
 }
 `;
 
+/** Records how much of the sun a lit face loses to a cast shadow. */
+const SHADOW_CAPTURE = /* glsl */ `
+float dirShadow = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+directLight.color *= dirShadow;
+castShade = max( castShade, ( 1.0 - dirShadow ) * smoothstep( 0.0, 0.3, dot( geometryNormal, directLight.direction ) ) );
+`;
+
+export const SHADOW_LINE =
+  'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+
 const HAZE_FRAGMENT = /* glsl */ `
+gl_FragColor.rgb *= mix( vec3( 1.0 ), uShadowTint, castShade );
 gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeColor, hazeAmount(vHazeWorld));
 // The world never reaches the bloom threshold: only the orbs glow.
 gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
@@ -82,6 +110,10 @@ function withWorld<T extends THREE.Material>(material: T, key: string, sway: boo
       .replace('#include <project_vertex>', HAZE_VERTEX);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${HAZE_FRAGMENT_PARS}`)
+      .replace(
+        '#include <lights_fragment_begin>',
+        `float castShade = 0.0;\n${THREE.ShaderChunk.lights_fragment_begin.replace(SHADOW_LINE, SHADOW_CAPTURE)}`,
+      )
       .replace('#include <tonemapping_fragment>', HAZE_FRAGMENT);
   };
   material.customProgramCacheKey = () => `world-${key}-${sway ? 'sway' : 'still'}`;

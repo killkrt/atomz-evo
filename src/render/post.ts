@@ -2,7 +2,8 @@
  * The HDR pipeline: the scene is drawn into a half-float target, the orbs (the
  * only things brighter than 1) bloom, and a hue-keeping tone curve brings the
  * result back to the screen. Without bloom (low tier) the scene is drawn
- * straight to the screen with the same tone curve.
+ * straight to the screen with the same tone curve. A soft vignette
+ * (`vignette.ts`) frames the island on every tier.
  *
  * The world never exceeds 1 (its materials are lit softly and clamped), so the
  * bloom threshold picks out the orbs and their effects and nothing else. The
@@ -15,6 +16,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { Vignette } from './vignette.ts';
 
 /** Values above this (on the brightest channel) bloom. */
 export const BLOOM_THRESHOLD = 1.0;
@@ -73,11 +75,14 @@ export class PostPipeline {
   private readonly composer: EffectComposer;
   private readonly renderPass: RenderPass;
   private readonly bloom: UnrealBloomPass;
+  private readonly vignette = new Vignette();
   private enabled = true;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     installToneCurve();
     this.renderer = renderer;
+    // Drawn last in the scene, so it darkens the corners on every tier.
+    scene.add(this.vignette.mesh);
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = 1;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -107,6 +112,7 @@ export class PostPipeline {
 
   configure(settings: BloomSettings): void {
     this.enabled = settings.enabled;
+    this.vignette.configure(settings.enabled);
     this.bloom.strength = settings.strength;
     this.bloom.radius = settings.radius;
   }
@@ -124,6 +130,7 @@ export class PostPipeline {
 
   dispose(): void {
     this.bloom.dispose();
+    this.vignette.dispose();
     this.composer.dispose();
   }
 }

@@ -107,7 +107,18 @@ export class SoundBoard {
   cue(cue: Cue): void {
     switch (cue.kind) {
       case 'place':
-        this.play('place', () => this.pluck(560, 0.16, 0.5, 'triangle', 1.25));
+        // A pawn set down: a soft knock on stone, a faint click, and a small glassy ring
+        // for the orb. It falls in pitch, so it settles rather than springs (the M4 sound
+        // rose and sounded like a spring). A slight random detune keeps repeats from
+        // sounding mechanical.
+        this.play('place', () => {
+          const d = 1 + (Math.random() - 0.5) * 0.05;
+          this.pluck(260 * d, 0.11, 0.45, 'sine', 0.62);
+          // The knock's upper partial, so it still reads on small laptop and tablet speakers.
+          this.pluck(520 * d, 0.05, 0.09, 'triangle', 0.7);
+          this.hiss(0.022, 3600, 0.1, 1.4);
+          this.bell(1175 * d, 0.28, 0.045, 0.012);
+        });
         break;
       case 'burst': {
         // Up the scale with every wave, then holding at the top for very long chains.

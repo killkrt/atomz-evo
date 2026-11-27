@@ -25,7 +25,7 @@ export const QUALITY: Readonly<Record<QualityTier, QualitySettings>> = {
   high: {
     pixelRatio: 2,
     shadowMapSize: 2048,
-    shadowRadius: 6,
+    shadowRadius: 4,
     clouds: 22,
     islets: 6,
     birds: 7,
@@ -34,7 +34,7 @@ export const QUALITY: Readonly<Record<QualityTier, QualitySettings>> = {
   medium: {
     pixelRatio: 1.5,
     shadowMapSize: 1024,
-    shadowRadius: 5,
+    shadowRadius: 3.5,
     clouds: 14,
     islets: 4,
     birds: 5,
