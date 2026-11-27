@@ -113,7 +113,7 @@ async function main(): Promise<void> {
         await shoot(page, `${vp.name}-03-${map.id}-midgame`);
         if (vp === desktop || map.id === 'basin-ridge') {
           const angles = [
-            { yaw: Math.PI * 0.75, pitch: 0.65 },
+            { yaw: Math.PI * 0.75, pitch: 0.72 },
             { yaw: Math.PI * 1.25, pitch: 1.15 },
           ];
           for (const [i, pose] of angles.entries()) {

@@ -32,7 +32,7 @@ export const basinRidgeMap: MapDefinition = {
   name: 'Basin and Ridge',
   minPlayers: 2,
   maxPlayers: 6,
-  rows: ['.11132222', '111132112', '111132112', '111132112', '111132222', '.1113....'],
+  rows: ['.11121111', '111121001', '111121001', '111121001', '111121111', '.1112....'],
 };
 
 export const testMaps: readonly MapDefinition[] = [flatMap, twoLevelsMap, basinRidgeMap];

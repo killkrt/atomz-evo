@@ -32,9 +32,11 @@ export function Hud() {
                 data-out={out || undefined}
                 className={`flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-medium transition-colors ${
                   active ? 'bg-white text-ink shadow-sm' : 'text-ink-soft'
-                } ${out ? 'opacity-45' : ''}`}
+                } ${out ? 'text-ink-soft' : ''}`}
               >
-                <PlayerDot player={p} size={12} />
+                <span className={out ? 'opacity-40' : ''}>
+                  <PlayerDot player={p} size={12} />
+                </span>
                 {/* Short seat labels on narrow screens, so six seats fit on one row. */}
                 <span className={`sr-only lg:not-sr-only ${out ? 'line-through' : ''}`}>
                   {strings.playerName(p)}
@@ -42,7 +44,11 @@ export function Hud() {
                 <span aria-hidden="true" className={`lg:hidden ${out ? 'line-through' : ''}`}>
                   {strings.playerShort(p)}
                 </span>
-                {out && <span className="text-[12px] uppercase tracking-wide">{strings.out}</span>}
+                {out && (
+                  <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
+                    {strings.out}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -99,19 +105,22 @@ function TurnBar({
           </>
         )}
       </output>
-      {/* One line under the pill: a notice about the last move, else the controls hint. */}
-      {notice ? (
-        <p
-          data-testid="notice"
-          className="rounded-full bg-ink px-4 py-1.5 text-[14px] font-semibold text-white shadow-sm"
-        >
-          {notice}
-        </p>
-      ) : (
-        <p className={`text-[13px] text-ink-soft ${chain ? 'invisible' : ''}`}>
-          {coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse}
-        </p>
-      )}
+      {/* One fixed-height line under the pill: a notice about the last move, else the
+          controls hint. Its height never changes, so the camera framing stays still. */}
+      <div className="flex h-8 items-center">
+        {notice ? (
+          <p
+            data-testid="notice"
+            className="rounded-full bg-ink px-4 py-1.5 text-[14px] font-semibold text-white shadow-sm"
+          >
+            {notice}
+          </p>
+        ) : (
+          <p className={`text-[13px] text-ink-soft ${chain ? 'invisible' : ''}`}>
+            {coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -40,11 +40,11 @@ export interface CameraPose {
   zoom: number;
 }
 
-const LEVEL_HEIGHT = 0.38;
+const LEVEL_HEIGHT = 0.36;
 const BASE_Y = -0.6;
 const ORB_RADIUS = 0.15;
 const MAX_ORBS = 4096;
-const MIN_PITCH = 0.62;
+const MIN_PITCH = 0.72;
 const MAX_PITCH = 1.25;
 const DEFAULT_POSE: CameraPose = { yaw: Math.PI / 4, pitch: 1.0, zoom: 1 };
 /** Cells with this many pawns or more also show their count as a number. */
@@ -118,13 +118,6 @@ export class GreyboxRenderer {
   private pops: Float32Array = new Float32Array(0);
   private flash: Float32Array = new Float32Array(0);
   private frames: THREE.InstancedMesh | null = null;
-  /** Columns that hide orbs behind them from the camera; they are drawn see-through. */
-  private occluders: Uint8Array = new Uint8Array(0);
-  private occluderKey = '';
-  /** Full columns, never drawn: the target for picking and occlusion tests. */
-  private pickColumns: THREE.InstancedMesh | null = null;
-  private fadedColumns: THREE.InstancedMesh | null = null;
-  private columnMatrices: THREE.Matrix4[] = [];
   private burstRings: THREE.InstancedMesh | null = null;
   /** Corner points of the island, for framing it exactly. */
   private outline: THREE.Vector3[] = [];
@@ -166,7 +159,7 @@ export class GreyboxRenderer {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.VSMShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.background = new THREE.Color(colors.background);
 
@@ -178,7 +171,8 @@ export class GreyboxRenderer {
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
-    sun.shadow.radius = 4;
+    sun.shadow.radius = 6;
+    sun.shadow.blurSamples = 12;
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
@@ -261,8 +255,6 @@ export class GreyboxRenderer {
     this.view = copyView(view);
     this.pops = new Float32Array(board.cellCount);
     this.flash = new Float32Array(board.cellCount);
-    this.occluders = new Uint8Array(board.cellCount);
-    this.occluderKey = '';
     this.over = false;
     this.hovered = -1;
     this.buildTerrain(board);
@@ -424,26 +416,8 @@ export class GreyboxRenderer {
     const columns = new THREE.InstancedMesh(box, material, n);
     columns.castShadow = true;
     columns.receiveShadow = true;
-    const pick = new THREE.InstancedMesh(box, material, n);
-    pick.visible = false;
-    // Columns in front of orbs are drawn see-through, so nothing on the board is ever hidden.
-    const faded = new THREE.InstancedMesh(
-      box,
-      new THREE.MeshStandardMaterial({
-        color: '#c9d0d6',
-        roughness: 0.9,
-        transparent: true,
-        opacity: 0.22,
-        depthWrite: false,
-      }),
-      n,
-    );
-    faded.renderOrder = 5;
-    faded.castShadow = true;
     const m = new THREE.Matrix4();
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     let maxTop = 0;
-    this.columnMatrices = [];
     this.outline = [];
     for (let c = 0; c < n; c++) {
       const top = this.cellTopY(c);
@@ -452,10 +426,7 @@ export class GreyboxRenderer {
       const z = board.z[c] as number;
       m.makeScale(0.98, top - BASE_Y, 0.98);
       m.setPosition(x, BASE_Y, z);
-      this.columnMatrices.push(m.clone());
       columns.setMatrixAt(c, m);
-      pick.setMatrixAt(c, m);
-      faded.setMatrixAt(c, zero);
       for (const [dx, dz] of [
         [-0.5, -0.5],
         [0.5, -0.5],
@@ -467,11 +438,9 @@ export class GreyboxRenderer {
       }
     }
     this.columns = columns;
-    this.pickColumns = pick;
-    this.fadedColumns = faded;
     this.paintColumns();
-    this.boardGroup.add(columns, pick, faded);
-    pick.updateMatrixWorld(true);
+    this.boardGroup.add(columns);
+    columns.updateMatrixWorld(true);
 
     // Outline of every column, for crisp edges.
     const edgePositions: number[] = [];
@@ -537,10 +506,10 @@ export class GreyboxRenderer {
     frameShape.lineTo(-0.47, 0.47);
     frameShape.closePath();
     const hole = new THREE.Path();
-    hole.moveTo(-0.42, -0.42);
-    hole.lineTo(-0.42, 0.42);
-    hole.lineTo(0.42, 0.42);
-    hole.lineTo(0.42, -0.42);
+    hole.moveTo(-0.435, -0.435);
+    hole.lineTo(-0.435, 0.435);
+    hole.lineTo(0.435, 0.435);
+    hole.lineTo(0.435, -0.435);
     hole.closePath();
     frameShape.holes.push(hole);
     const frameGeometry = new THREE.ShapeGeometry(frameShape);
@@ -684,7 +653,7 @@ export class GreyboxRenderer {
             flights.push({
               from,
               to,
-              arc: 0.75 + Math.max(0, from.y - to.y) * 0.15,
+              arc: 1.15 + Math.max(0, from.y - to.y) * 0.15,
               groundFrom: this.cellTopY(b.cell),
               groundTo: this.cellTopY(t),
               player: b.player,
@@ -824,7 +793,6 @@ export class GreyboxRenderer {
     this.paintColumns();
     this.updateOrbs(now);
     this.paintBurstRings();
-    this.updateOccluders();
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
     this.frame = requestAnimationFrame(this.tick);
@@ -936,54 +904,6 @@ export class GreyboxRenderer {
     }
     frames.instanceMatrix.needsUpdate = true;
     if (frames.instanceColor) frames.instanceColor.needsUpdate = true;
-  }
-
-  /**
-   * Finds the columns that stand between the camera and any orb, and draws them see-through.
-   * Each orb of every occupied cell is tested with a ray towards the camera.
-   */
-  private updateOccluders(): void {
-    const board = this.board;
-    const pick = this.pickColumns;
-    const columns = this.columns;
-    const faded = this.fadedColumns;
-    if (!board || !pick || !columns || !faded) return;
-    const back = new THREE.Vector3();
-    this.camera.getWorldDirection(back).negate();
-    const { count } = this.view;
-    this.occluders.fill(0);
-    this.raycaster.near = 0.02;
-    this.raycaster.far = 100;
-    const origin = new THREE.Vector3();
-    for (let c = 0; c < board.cellCount; c++) {
-      const n = count[c] as number;
-      if (n <= 0) continue;
-      const top = this.cellTop(c);
-      for (const [ox, oy, oz] of LAYOUTS[Math.min(n, 5)] as ReadonlyArray<
-        readonly [number, number, number]
-      >) {
-        origin.set(top.x + ox, top.y + ORB_RADIUS * 0.7 + oy, top.z + oz);
-        this.raycaster.set(origin, back);
-        for (const hit of this.raycaster.intersectObject(pick, false)) {
-          if (hit.instanceId !== undefined && hit.instanceId !== c)
-            this.occluders[hit.instanceId] = 1;
-        }
-      }
-    }
-    this.raycaster.near = 0;
-    this.raycaster.far = Number.POSITIVE_INFINITY;
-    const key = this.occluders.join('');
-    if (key === this.occluderKey) return;
-    this.occluderKey = key;
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let c = 0; c < board.cellCount; c++) {
-      const full = this.columnMatrices[c] as THREE.Matrix4;
-      const fade = this.occluders[c] === 1;
-      columns.setMatrixAt(c, fade ? zero : full);
-      faded.setMatrixAt(c, fade ? full : zero);
-    }
-    columns.instanceMatrix.needsUpdate = true;
-    faded.instanceMatrix.needsUpdate = true;
   }
 
   private paintBurstRings(): void {
@@ -1112,9 +1032,7 @@ export class GreyboxRenderer {
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hit = this.pickColumns
-      ? this.raycaster.intersectObject(this.pickColumns, false)[0]
-      : undefined;
+    const hit = this.raycaster.intersectObject(this.columns, false)[0];
     return hit?.instanceId ?? -1;
   }
 
