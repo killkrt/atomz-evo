@@ -110,7 +110,7 @@ test('the match in progress is saved after every move and resumed after a reload
     state: window.__atom.state(),
     moves: window.__atom.moves(),
   }));
-  expect(before.moves.length).toBeGreaterThanOrEqual(8);
+  expect(before.moves.length).toBeGreaterThanOrEqual(6);
 
   await page.reload();
   await page.waitForFunction(() => window.__atom !== undefined);

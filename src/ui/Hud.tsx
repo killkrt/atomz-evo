@@ -293,17 +293,16 @@ function SpellTray() {
  */
 function Handover() {
   const handover = useHud((s) => s.handover);
-  const [shown, setShown] = useState<{ player: number; key: number } | null>(null);
+  // Gone as soon as the player acts (the next move clears it), or after a moment. Derived,
+  // not copied into state, so a burst of moves never sets state from an effect.
+  const [expired, setExpired] = useState(-1);
   useEffect(() => {
-    // Gone as soon as the player acts (the next move clears it), or after a moment.
-    if (!handover) {
-      setShown(null);
-      return;
-    }
-    setShown(handover);
-    const id = setTimeout(() => setShown(null), 1500);
+    if (!handover) return;
+    const key = handover.key;
+    const id = setTimeout(() => setExpired(key), 1500);
     return () => clearTimeout(id);
   }, [handover]);
+  const shown = handover && handover.key !== expired ? handover : null;
   return (
     <AnimatePresence>
       {shown && (
