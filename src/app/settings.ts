@@ -5,8 +5,9 @@
  * player sets it.
  */
 
-import { type IDBPDatabase, openDB } from 'idb';
 import { create } from 'zustand';
+import type { QualityTier } from '../render/renderer.ts';
+import { readValue, SETTINGS_STORE, writeValue } from './storage.ts';
 
 export type AnimationSpeed = 'slow' | 'normal' | 'fast';
 
@@ -17,8 +18,13 @@ export const SPEED_FACTOR: Readonly<Record<AnimationSpeed, number>> = {
   fast: 1.8,
 };
 
+/** `auto` lets the renderer pick the tier from the device and step down when frames are slow. */
+export type QualitySetting = 'auto' | QualityTier;
+export const QUALITY_SETTINGS: readonly QualitySetting[] = ['auto', 'high', 'medium', 'low'];
+
 export interface Settings {
   speed: AnimationSpeed;
+  quality: QualitySetting;
   reducedMotion: boolean;
   /** 0 to 1. */
   volume: number;
@@ -31,6 +37,7 @@ function systemReducedMotion(): boolean {
 
 export const defaultSettings = (): Settings => ({
   speed: 'normal',
+  quality: 'auto',
   reducedMotion: systemReducedMotion(),
   volume: 0.7,
   muted: false,
@@ -38,26 +45,15 @@ export const defaultSettings = (): Settings => ({
 
 export const useSettings = create<Settings>(() => defaultSettings());
 
-const DB = 'a-tom';
-const STORE = 'settings';
 const KEY = 'player';
-
-let db: Promise<IDBPDatabase> | null = null;
-
-function open(): Promise<IDBPDatabase> {
-  db ??= openDB(DB, 1, {
-    upgrade(d) {
-      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE);
-    },
-  });
-  return db;
-}
 
 function valid(v: unknown): Partial<Settings> {
   if (!v || typeof v !== 'object') return {};
   const o = v as Record<string, unknown>;
   const out: Partial<Settings> = {};
   if (o.speed === 'slow' || o.speed === 'normal' || o.speed === 'fast') out.speed = o.speed;
+  if (QUALITY_SETTINGS.includes(o.quality as QualitySetting))
+    out.quality = o.quality as QualitySetting;
   if (typeof o.reducedMotion === 'boolean') out.reducedMotion = o.reducedMotion;
   if (typeof o.volume === 'number' && o.volume >= 0 && o.volume <= 1) out.volume = o.volume;
   if (typeof o.muted === 'boolean') out.muted = o.muted;
@@ -66,15 +62,6 @@ function valid(v: unknown): Partial<Settings> {
 
 /** Loads the saved settings, if any, then saves every later change. */
 export async function loadSettings(): Promise<void> {
-  try {
-    const saved = await (await open()).get(STORE, KEY);
-    useSettings.setState(valid(saved));
-  } catch {
-    // Storage unavailable (private mode, blocked): the defaults stay.
-  }
-  useSettings.subscribe((s) => {
-    void open()
-      .then((d) => d.put(STORE, { ...s }, KEY))
-      .catch(() => {});
-  });
+  useSettings.setState(valid(await readValue(SETTINGS_STORE, KEY)));
+  useSettings.subscribe((s) => void writeValue(SETTINGS_STORE, KEY, { ...s }));
 }

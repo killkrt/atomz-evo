@@ -172,6 +172,7 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
           maxSpells: 3,
           skipWithTwo: true,
           spellRamp: 0,
+          mode: 'classic',
         },
       }),
     { own, enemy, spellCell, target },

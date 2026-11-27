@@ -1,113 +1,173 @@
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { controller } from '../app/controller.ts';
+import { playerColors } from '../app/palette.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
-import { Button } from './Button.tsx';
+import { Button } from './kit/Button.tsx';
+import { Icon, SpellIcon } from './kit/Icon.tsx';
+import { PlayerDot } from './kit/PlayerDot.tsx';
+import { Toast } from './kit/Toast.tsx';
 import { useOccupy } from './occupy.ts';
-import { PlayerDot } from './PlayerDot.tsx';
-import { SettingsMenu } from './SettingsMenu.tsx';
 
-export function Hud() {
-  const { current, eliminated, phase, seats } = useHud();
-  const playing = phase === 'playing';
+const NOTICE_MS = 4500;
+
+/** The match HUD: who plays, in what order, with what; the turn; spells; pause. */
+export function Hud({ lesson = false }: { lesson?: boolean }) {
+  const phase = useHud((s) => s.phase);
   const headerRef = useRef<HTMLElement>(null);
   useOccupy(headerRef, 'top');
   return (
     <>
       <header
         ref={headerRef}
-        className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 p-5"
+        className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 sm:p-5"
       >
-        <section
-          aria-label={strings.playersInMatch}
-          className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-[22px] bg-panel p-1.5 ring-1 ring-line backdrop-blur-md"
-        >
-          {eliminated.map((out, p) => {
-            const active = playing && p === current;
-            const bot = seats[p] !== undefined && seats[p] !== 'human';
-            return (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: seats are fixed for the whole match
-                key={p}
-                data-testid={`seat-${p}`}
-                data-active={active || undefined}
-                data-out={out || undefined}
-                data-bot={bot || undefined}
-                className={`flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-medium transition-colors ${
-                  active ? 'bg-white text-ink shadow-sm' : 'text-ink-soft'
-                }`}
-              >
-                <span className={out ? 'opacity-40' : ''}>
-                  <PlayerDot player={p} size={12} />
-                </span>
-                {/* Short seat labels on narrow screens, so six seats fit on one row. */}
-                <span className={`sr-only lg:not-sr-only ${out ? 'line-through' : ''}`}>
-                  {strings.playerName(p)}
-                </span>
-                <span aria-hidden="true" className={`lg:hidden ${out ? 'line-through' : ''}`}>
-                  {strings.playerShort(p)}
-                </span>
-                {bot && (
-                  <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
-                    {strings.botTag}
-                  </span>
-                )}
-                {out && (
-                  <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
-                    {strings.out}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </section>
-        {playing && (
-          <div className="pointer-events-auto flex gap-2">
-            <SettingsMenu />
+        <PlayersBar />
+        {!lesson && phase === 'playing' && (
+          <div className="pointer-events-auto flex shrink-0 gap-2">
             <Button
+              icon
               aria-label={strings.resetView}
               title={strings.resetView}
               data-testid="reset-view"
-              className="!px-0"
               onClick={() => controller.resetView()}
             >
               <ResetViewIcon />
             </Button>
-            <Button onClick={() => controller.restart()}>{strings.restart}</Button>
-            <Button onClick={() => controller.toSetup()}>{strings.newMatch}</Button>
+            <Button
+              icon
+              aria-label={strings.pause}
+              title={strings.pause}
+              data-testid="pause"
+              onClick={() => controller.pause()}
+            >
+              <Icon name="pause" />
+            </Button>
           </div>
         )}
       </header>
-      {playing && <TurnBar />}
+      {phase === 'playing' && <TurnBar lesson={lesson} />}
+      {phase === 'playing' && !lesson && <SpellTray />}
+      {!lesson && <Handover />}
     </>
+  );
+}
+
+/** Every player in turn order: their mark, who plays them, whether they are still in, their points. */
+function PlayersBar() {
+  const { current, eliminated, phase, seats, mode, points, target, winner } = useHud();
+  const playing = phase === 'playing';
+  return (
+    <section
+      aria-label={strings.playersInMatch}
+      className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1 rounded-[24px] bg-panel p-1.5 ring-1 ring-line backdrop-blur-md"
+    >
+      {eliminated.map((out, p) => {
+        const active = playing && p === current;
+        const bot = seats[p] !== undefined && seats[p] !== 'human';
+        const score = points[p] ?? 0;
+        const share = target > 0 ? Math.min(1, score / target) : 0;
+        return (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: seats are fixed for the whole match
+            key={p}
+            data-testid={`seat-${p}`}
+            data-active={active || undefined}
+            data-out={out || undefined}
+            data-bot={bot || undefined}
+            data-winner={winner === p || undefined}
+            aria-current={active ? 'true' : undefined}
+            className={`relative flex h-11 items-center gap-2 rounded-full px-3 text-body font-medium transition-colors duration-200 ${
+              active ? 'bg-surface text-ink shadow-lift' : 'text-ink-soft'
+            }`}
+          >
+            <span className={out ? 'opacity-40' : ''}>
+              <PlayerDot player={p} size={13} />
+            </span>
+            {/* Short seat labels on narrow screens, so six seats fit. */}
+            <span className={`sr-only xl:not-sr-only ${out ? 'line-through' : ''}`}>
+              {strings.playerName(p)}
+            </span>
+            <span aria-hidden="true" className={`xl:hidden ${out ? 'line-through' : ''}`}>
+              {strings.playerShort(p)}
+            </span>
+            {bot && (
+              <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+                {strings.botTag}
+              </span>
+            )}
+            {out && (
+              <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
+                {strings.out}
+              </span>
+            )}
+            {mode === 'points' && !out && (
+              <span
+                className="flex items-center gap-1.5"
+                data-testid={`points-${p}`}
+                data-points={score}
+              >
+                <span className="sr-only">{strings.pointsOf(score, target)}</span>
+                <span
+                  aria-hidden="true"
+                  className="relative h-1.5 w-10 overflow-hidden rounded-full bg-ink/10"
+                >
+                  <span
+                    className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
+                    style={{ width: `${share * 100}%`, background: playerColors[p] }}
+                  />
+                </span>
+                <span aria-hidden="true" className="text-small tabular-nums text-ink">
+                  {score}
+                </span>
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {mode === 'points' && (
+        <span className="px-2.5 text-small font-medium text-ink-soft" data-testid="target">
+          {strings.targetPoints(target)}
+        </span>
+      )}
+    </section>
   );
 }
 
 const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-function TurnBar() {
+/** The line at the bottom: whose turn it is, the timer, the spell to aim, and the last notice. */
+function TurnBar({ lesson }: { lesson: boolean }) {
   const { current, turn, chain, notice, thinking, pending, deadline, seats } = useHud();
   const ref = useRef<HTMLDivElement>(null);
   useOccupy(ref, 'bottom');
   const name = strings.playerName(current);
   const human = seats[current] === 'human';
-  let hint: string;
-  if (pending) hint = strings.spellEffect[pending];
-  else hint = coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse;
+  const [hidden, setHidden] = useState<number | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setHidden(notice.key), NOTICE_MS);
+    return () => clearTimeout(id);
+  }, [notice]);
+  const shownNotice = notice && notice.key !== hidden ? notice : null;
+  const hint = coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse;
+  if (lesson) return null;
   return (
     <div
       ref={ref}
-      className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 p-6"
+      className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 p-5 sm:p-6"
     >
+      <Toast text={shownNotice?.text ?? null} id={shownNotice?.key ?? 0} testId="notice" />
       <output
         aria-live="polite"
         data-testid="turn"
         data-pending={pending ?? undefined}
-        className={`flex items-center gap-2.5 rounded-full px-5 py-2.5 text-[17px] font-semibold shadow-sm ring-1 backdrop-blur-md ${
-          pending ? 'bg-[#fff6dc] ring-[#e7c766]' : 'bg-panel-strong ring-line'
+        className={`flex min-h-12 max-w-full items-center gap-3 rounded-[26px] px-5 py-2.5 text-lead font-semibold shadow-lift ring-1 backdrop-blur-md transition-colors duration-200 ${
+          pending ? 'bg-aim ring-aim-line' : 'bg-panel-strong ring-line'
         }`}
       >
-        <PlayerDot player={current} />
+        {pending ? <SpellIcon spell={pending} size={34} /> : <PlayerDot player={current} />}
         {chain ? (
           <>
             <span>{strings.chainReaction}</span>
@@ -117,45 +177,42 @@ function TurnBar() {
               aria-label={strings.fastForward}
               title={strings.fastForward}
               onClick={() => controller.fastForward()}
-              className="pointer-events-auto -my-2 -mr-3 ml-1 inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-[14px] font-semibold text-ink-soft hover:bg-ink/8 hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+              className="pointer-events-auto -my-2 -mr-3 ml-1 inline-flex size-11 items-center justify-center rounded-full text-ink-soft hover:bg-ink/8 hover:text-ink"
             >
-              <FastForwardIcon />
+              <Icon name="fastForward" />
             </button>
           </>
+        ) : pending ? (
+          <span className="flex min-w-0 flex-col py-0.5 leading-tight">
+            <span>
+              <span className="sr-only">{name} · </span>
+              <span data-testid="aim">{strings.aimPrompt(pending)}</span>
+            </span>
+            <span className="text-small font-normal text-ink-soft">
+              {strings.spellEffect[pending]}
+            </span>
+          </span>
         ) : (
           <>
             <span>
               {name}{' '}
               <span className="font-normal text-ink-soft">
-                {pending ? '' : thinking || !human ? strings.thinking : strings.toPlay}
+                {thinking || !human ? strings.thinking : strings.toPlay}
               </span>
-              {pending && <span data-testid="aim">{strings.aimPrompt(pending)}</span>}
             </span>
-            <span className="ml-2 text-[13px] font-normal text-ink-soft tabular-nums">
+            <span className="text-small font-normal text-ink-soft tabular-nums">
               {strings.turnNumber(Math.floor(turn) + 1)}
             </span>
             {deadline !== null && <Countdown deadline={deadline} />}
           </>
         )}
       </output>
-      {/* One fixed-height line under the pill: a notice about the last move, else a hint.
-          Its height never changes, so the camera framing stays still. */}
-      <div className="flex h-8 items-center">
-        {notice ? (
-          <p
-            data-testid="notice"
-            className="rounded-full bg-ink px-4 py-1.5 text-[14px] font-semibold text-white shadow-sm"
-          >
-            {notice}
-          </p>
-        ) : (
-          <p
-            className={`text-[13px] text-ink-soft ${chain || (!human && !pending) ? 'invisible' : ''}`}
-          >
-            {hint}
-          </p>
-        )}
-      </div>
+      {/* A fixed-height hint line, so the framing of the island stays still. */}
+      <p
+        className={`flex h-5 items-center text-small text-ink-soft ${chain || !human || pending ? 'invisible' : ''}`}
+      >
+        {hint}
+      </p>
     </div>
   );
 }
@@ -170,20 +227,102 @@ function Countdown({ deadline }: { deadline: number }) {
   return (
     <span
       data-testid="countdown"
-      className={`ml-1 rounded-full px-2.5 py-0.5 text-[14px] font-semibold tabular-nums ${
-        s <= 5 ? 'bg-[#e5484d] text-white' : 'bg-ink/8 text-ink'
+      className={`rounded-full px-2.5 py-0.5 text-body font-semibold tabular-nums transition-colors ${
+        s <= 5 ? 'bg-danger text-accent-ink' : 'bg-ink/8 text-ink'
       }`}
     >
-      {strings.secondsLeft(s)}
+      <span aria-hidden="true">{strings.secondsLeft(s)}</span>
+      <span className="sr-only">{strings.timeLeft(s)}</span>
     </span>
   );
 }
 
-function FastForwardIcon() {
+/** The spells on the island, with what each does and how long it stays. */
+function SpellTray() {
+  const spells = useHud((s) => s.spells);
+  const ref = useRef<HTMLElement>(null);
+  if (spells.length === 0) return null;
   return (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z" />
-    </svg>
+    <aside
+      ref={ref}
+      aria-label={strings.spellsOnBoard}
+      data-testid="spell-tray"
+      className="pointer-events-none absolute bottom-[132px] left-4 flex max-w-[260px] flex-col gap-1.5 sm:left-5 lg:bottom-6"
+    >
+      <AnimatePresence initial={false}>
+        {spells.map((s) => (
+          <motion.div
+            key={`${s.cell}-${s.spell}`}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -8 }}
+            transition={{ duration: 0.22 }}
+            data-testid="tray-spell"
+            data-spell={s.spell}
+            className="flex items-center gap-2.5 rounded-[18px] bg-panel py-1.5 pr-3.5 pl-1.5 ring-1 ring-line backdrop-blur-md"
+          >
+            <SpellIcon spell={s.spell} size={30} />
+            <span className="min-w-0 leading-tight">
+              <span className="block text-small font-semibold">{strings.spellName(s.spell)}</span>
+              <span className="block text-caption text-ink-soft">
+                {strings.spellRule[s.spell]}
+                {s.turnsLeft !== null && ` · ${strings.spellTurnsLeft(s.turnsLeft)}`}
+              </span>
+            </span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </aside>
+  );
+}
+
+/**
+ * The hand-over between two humans on one device: the next player's mark and
+ * name, large, for a moment, and a thin frame in their colour round the screen.
+ * It never blocks the board.
+ */
+function Handover() {
+  const handover = useHud((s) => s.handover);
+  const [shown, setShown] = useState<{ player: number; key: number } | null>(null);
+  useEffect(() => {
+    if (!handover) return;
+    setShown(handover);
+    const id = setTimeout(() => setShown(null), 1500);
+    return () => clearTimeout(id);
+  }, [handover]);
+  return (
+    <AnimatePresence>
+      {shown && (
+        <motion.div
+          key={shown.key}
+          data-testid="handover"
+          data-player={shown.player}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.3 }}
+          className="pointer-events-none absolute inset-0 grid place-items-center"
+          style={{ boxShadow: `inset 0 0 0 5px ${playerColors[shown.player] ?? '#888'}b3` }}
+        >
+          <motion.div
+            initial={{ scale: 0.94, y: 8 }}
+            animate={{ scale: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="flex items-center gap-4 rounded-panel bg-panel-strong px-7 py-5 shadow-panel ring-1 ring-line backdrop-blur-xl"
+          >
+            <PlayerDot player={shown.player} size={40} />
+            <div>
+              <p className="text-caption font-semibold uppercase tracking-[0.08em] text-ink-soft">
+                {strings.yourTurn}
+              </p>
+              <p className="text-headline font-bold tracking-tight">
+                {strings.playerName(shown.player)}
+              </p>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

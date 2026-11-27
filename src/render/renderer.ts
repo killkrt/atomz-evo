@@ -15,7 +15,7 @@ import {
   type SpellKind,
 } from '../engine/index.ts';
 import type { Island } from '../maps/index.ts';
-import { type CameraPose, CameraRig, type Insets } from './camera.ts';
+import { type CameraPose, CameraRig, DEFAULT_POSE, type Insets, MENU_POSE } from './camera.ts';
 import type { Cue } from './cues.ts';
 import { Debris } from './debris.ts';
 import { FxLayer } from './fx.ts';
@@ -69,6 +69,8 @@ export interface ShownCell {
 }
 
 const ORB_RADIUS = 0.16;
+/** Radians per second of the slow turn behind the menus. */
+const ATTRACT_SPIN = 0.07;
 /** Width of a spell token. */
 const TOKEN_SIZE = 0.66;
 /** How far above the cell top an orb's lowest point floats. */
@@ -241,6 +243,14 @@ export class BoardRenderer {
   private pinchMid: { x: number; y: number } | null = null;
   /** A drag with the right mouse button pans instead of turning. */
   private panning = false;
+  /** Behind the menus: the view sits lower and further out and turns slowly. */
+  private attract = false;
+  /** Cells the lesson asks to play, or null. */
+  private hints: Uint8Array | null = null;
+  /** The cell the keyboard cursor is on, or -1. */
+  private cursor = -1;
+  /** Paused: the animation clock and ambient motion stop until resumed. */
+  private paused = false;
 
   constructor(opts: RendererOptions) {
     this.opts = opts;
@@ -332,6 +342,7 @@ export class BoardRenderer {
     view: BoardView,
     threshold: BurstThreshold,
     targets: readonly number[] | null = null,
+    keepCamera = false,
   ): void {
     this.cancelAnimation();
     const board = island.board;
@@ -354,6 +365,8 @@ export class BoardRenderer {
     this.winner = -1;
     this.hovered = -1;
     this.pressed = -1;
+    this.cursor = -1;
+    this.hints = null;
     this.targets = null;
     if (targets) this.setTargets(targets);
     this.removeCrumble();
@@ -363,7 +376,42 @@ export class BoardRenderer {
     for (const l of this.labels) l?.remove();
     this.labels = new Array(n).fill(null);
     this.rig.frame(this.world.centre, this.world.radius, this.world.outline);
-    this.rig.resetView(false);
+    if (!keepCamera) {
+      const pose = this.attract ? MENU_POSE : DEFAULT_POSE;
+      this.rig.easeTo(pose, false);
+    }
+  }
+
+  /**
+   * Behind the menus (true) the view eases lower and further out and turns
+   * slowly; in a match (false) it eases back to the default view.
+   */
+  setAttract(on: boolean, animated = true): void {
+    if (on === this.attract) return;
+    this.attract = on;
+    const yaw = this.rig.current.yaw;
+    this.rig.easeTo(on ? { ...MENU_POSE, yaw } : DEFAULT_POSE, animated, 1300);
+  }
+
+  /** Marks cells to play (the lesson): a clear, slow pulse at their rim. Null clears them. */
+  setHints(cells: readonly number[] | null): void {
+    if (!cells || !this.board) {
+      this.hints = null;
+      return;
+    }
+    this.hints = new Uint8Array(this.board.cellCount);
+    for (const c of cells) this.hints[c] = 1;
+  }
+
+  /** Stops (true) or restarts the animation and the ambient motion. */
+  setPaused(on: boolean): void {
+    this.paused = on;
+  }
+
+  /** Puts the keyboard cursor on a cell (-1 removes it); it is marked like a hovered cell. */
+  setCursor(cell: number): void {
+    this.cursor = cell;
+    this.setHover(cell);
   }
 
   private setTargets(cells: readonly number[] | null): void {
@@ -477,8 +525,16 @@ export class BoardRenderer {
   }
 
   /** The cells marked on the terrain as hovered and pressed, or -1 (debug, tests). */
-  get pointerMarks(): { hovered: number; pressed: number } {
-    return { hovered: this.hovered, pressed: this.pressed };
+  get pointerMarks(): { hovered: number; pressed: number; cursor: number } {
+    return { hovered: this.hovered, pressed: this.pressed, cursor: this.cursor };
+  }
+
+  /** Screen points of every cell still on the map, for keyboard moves (CSS pixels, canvas space). */
+  cellScreenPoints(): ({ x: number; y: number } | null)[] {
+    const n = this.board?.cellCount ?? 0;
+    const out: ({ x: number; y: number } | null)[] = [];
+    for (let c = 0; c < n; c++) out.push(this.view.alive[c] ? this.cellScreenPoint(c) : null);
+    return out;
   }
 
   get quality(): QualityTier {
@@ -706,6 +762,9 @@ export class BoardRenderer {
       // Targets glow at the rim, so a board where every cell is a target stays readable.
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.3 + 0.25 * pulse, 1);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
+      else if (this.hints?.[c]) overlay.glow(c, this.marks.target, 0.7 + 0.3 * pulse, 1);
+      // The keyboard cursor on a cell that cannot be played now: a quieter mark.
+      else if (c === this.cursor) overlay.glow(c, this.marks.refuse, 0.55, 1);
       else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
       overlay.sigil(c, spell ? this.marks.spell : null, 0.85 * (1 - (this.spellPops[c] as number)));
@@ -1518,11 +1577,15 @@ export class BoardRenderer {
     const started = performance.now();
     const dt = Math.min(100, now - this.lastTime);
     this.lastTime = now;
-    if (!this.manualClock) {
+    const running = !this.manualClock && !this.paused;
+    if (running) {
       if (this.animating || this.speed === 0) this.advance(dt);
       else this.decay(dt * Math.max(this.speed, 0.0001));
     }
-    if (this.ambientFixed === null && !this.manualClock) this.ambient += dt / 1000;
+    if (this.ambientFixed === null && running) this.ambient += dt / 1000;
+    // The slow turn behind the menus follows the ambient clock, so a still frame stays still.
+    if (this.attract && this.ambientFixed === null && running && !this.reducedMotion)
+      if (this.pointers.size === 0) this.rig.turn((dt / 1000) * ATTRACT_SPIN);
     this.rig.update(dt);
     const cam = this.rig.current;
     const canvas = this.opts.canvas;
@@ -1896,6 +1959,7 @@ export class BoardRenderer {
       this.panning = false;
     }
     if (e.pointerType === 'mouse') this.setHover(this.pick(e.clientX, e.clientY));
+    this.cursor = -1;
   };
 
   private readonly onPointerCancel = (e: PointerEvent): void => {
@@ -1909,7 +1973,7 @@ export class BoardRenderer {
   };
 
   private readonly onPointerLeave = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse') this.setHover(-1);
+    if (e.pointerType === 'mouse') this.setHover(this.cursor);
   };
 
   private readonly onWheel = (e: WheelEvent): void => {

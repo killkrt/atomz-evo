@@ -88,6 +88,9 @@ interface Stats {
   cutPawns: number;
   /** Matches won before every player had played twice. */
   early: number;
+  /** Matches won on points, and their turns. */
+  onPoints: number;
+  pointsTurns: number[];
 }
 
 function summarise(results: readonly MatchResult[], players: number): Stats {
@@ -103,6 +106,8 @@ function summarise(results: readonly MatchResult[], players: number): Stats {
     claimedDecided: Object.fromEntries(SPELLS.map((k) => [k, 0])) as Record<SpellKind, number>,
     cutPawns: 0,
     early: 0,
+    onPoints: 0,
+    pointsTurns: [],
   };
   for (const r of results) {
     if (r.winner < 0) s.unresolved++;
@@ -111,12 +116,17 @@ function summarise(results: readonly MatchResult[], players: number): Stats {
     s.expired += r.expired;
     s.cutPawns += r.cutPawns;
     if (r.winner >= 0 && r.turns <= 2 * players) s.early++;
+    if (r.onPoints) {
+      s.onPoints++;
+      s.pointsTurns.push(r.turns);
+    }
     for (const k of SPELLS) {
       s.claimed[k] += r.claimed[k];
       s.claimedByWinner[k] += r.claimedByWinner[k];
       if (r.winner >= 0) s.claimedDecided[k] += r.claimed[k];
     }
   }
+  s.pointsTurns.sort((a, b) => a - b);
   return s;
 }
 
@@ -307,6 +317,42 @@ function sumClaims(s: Stats): number {
     rows,
     statsHead: ['Median turns', 'Not resolved', 'Wins by seat'],
     stats: (s) => [lengthCells(s)[0] as string, lengthCells(s)[2] as string, seatCells(s)],
+  });
+}
+
+{
+  const rows: Row[] = [];
+  for (const map of MAPS)
+    for (const players of [2, 3, 4, 6]) {
+      if (players > 4 && !['terraces', 'archipelago', 'random'].includes(map)) continue;
+      for (const mode of ['classic', 'points'] as const)
+        rows.push({
+          cells: [MAP_NAMES[map] as string, String(players), mode],
+          config: config(map, players, rules({ mode, ...remedy(players) })),
+        });
+    }
+  tables.push({
+    title: 'Points mode',
+    about:
+      'Greedy bots, the game rules (threshold `over`, spells every 8 turns, expiring after 3 rounds and coming faster every 60 turns). In the points mode the first player to capture as many enemy pawns as the island holds at rest wins too (concept §3.6); the target is each island\'s own. "Won on points" is the share of all matches; "Median turn on points" is the median turn of the matches won on points. The greedy bot does not play for points, so real players may reach the target sooner.',
+    head: ['Map', 'Players', 'Mode'],
+    rows,
+    statsHead: [
+      'Median turns',
+      '90th pct',
+      'Not resolved',
+      'Won on points',
+      'Median turn on points',
+      'Wins by seat',
+    ],
+    stats: (s, c) => [
+      ...lengthCells(s),
+      c.rules.mode === 'points' ? pct(s.onPoints, s.matches) : '–',
+      c.rules.mode === 'points' && s.pointsTurns.length > 0
+        ? String(quantile(s.pointsTurns, 0.5))
+        : '–',
+      seatCells(s),
+    ],
   });
 }
 

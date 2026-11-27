@@ -25,6 +25,13 @@ export function needsTarget(spell: number): boolean {
  */
 export type BurstThreshold = 'over' | 'at';
 
+/**
+ * How a match is won (concept §3.6): `classic`, the last player standing; `points`,
+ * also the first player to capture as many enemy pawns as the island holds.
+ */
+export type MatchMode = 'classic' | 'points';
+export const MATCH_MODES: readonly MatchMode[] = ['classic', 'points'];
+
 export interface MatchRules {
   readonly threshold: BurstThreshold;
   /**
@@ -43,6 +50,8 @@ export interface MatchRules {
    * halves every `spellRamp` turns (never below one turn). 0 keeps it fixed.
    */
   readonly spellRamp: number;
+  /** Classic, or points: the first to the island's target of captured enemy pawns wins too. */
+  readonly mode: MatchMode;
 }
 
 export const defaultRules: MatchRules = {
@@ -52,6 +61,7 @@ export const defaultRules: MatchRules = {
   maxSpells: 3,
   skipWithTwo: true,
   spellRamp: 0,
+  mode: 'classic',
 };
 
 /** Rounds a spell stays on the map, and turns after which spells come twice as often (M2 review). */
@@ -77,6 +87,7 @@ export const coreRules: MatchRules = { ...defaultRules, spellInterval: 0 };
 
 export function validateRules(r: MatchRules): void {
   if (r.threshold !== 'over' && r.threshold !== 'at') throw new Error('Unknown burst threshold');
+  if (r.mode !== 'classic' && r.mode !== 'points') throw new Error('Unknown match mode');
   for (const [name, v] of [
     ['spellInterval', r.spellInterval],
     ['spellLifetime', r.spellLifetime],

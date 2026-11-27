@@ -11,6 +11,7 @@ import {
   type MatchRules,
   SPELLS,
   type SpellKind,
+  WON_ON_POINTS,
 } from '../src/engine/index.ts';
 import { findMap, generateIsland, loadIsland } from '../src/maps/index.ts';
 
@@ -36,6 +37,8 @@ export interface MatchResult {
   readonly claimedByWinner: Record<SpellKind, number>;
   /** Pawns lost to cut endless chains. */
   readonly cutPawns: number;
+  /** The match was won on points (points mode). */
+  readonly onPoints: boolean;
 }
 
 const boards = new Map<string, ReturnType<typeof loadIsland>['board']>();
@@ -83,5 +86,14 @@ export function runMatch(config: MatchConfig, seed: number): MatchResult {
     claimed[c.spell]++;
     if (c.player === s.winner) claimedByWinner[c.spell]++;
   }
-  return { winner: s.winner, turns: s.turn, spawned, expired, claimed, claimedByWinner, cutPawns };
+  return {
+    winner: s.winner,
+    turns: s.turn,
+    spawned,
+    expired,
+    claimed,
+    claimedByWinner,
+    cutPawns,
+    onPoints: s.winReason === WON_ON_POINTS,
+  };
 }

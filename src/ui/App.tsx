@@ -1,22 +1,34 @@
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { controller } from '../app/controller.ts';
 import { installDebug } from '../app/debug.ts';
 import { playerColors, world } from '../app/palette.ts';
-import { loadSettings, SPEED_FACTOR, useSettings } from '../app/settings.ts';
+import { loadSettings, type Settings, SPEED_FACTOR, useSettings } from '../app/settings.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
 import { sound } from '../audio/sound.ts';
+import { deviceTier } from '../render/quality.ts';
 import { BoardRenderer } from '../render/renderer.ts';
+import { nextCell } from './boardKeys.ts';
 import { Hud } from './Hud.tsx';
+import { LessonPanel } from './LessonPanel.tsx';
+import { MapBrowser } from './MapBrowser.tsx';
 import { useInsets } from './occupy.ts';
-import { SetupPanel } from './SetupPanel.tsx';
-import { VictoryPanel } from './VictoryPanel.tsx';
+import { PauseDialog } from './PauseDialog.tsx';
+import { Screen } from './Screen.tsx';
+import { SettingsDialog } from './SettingsDialog.tsx';
+import { SetupScreen } from './SetupScreen.tsx';
+import { Summary } from './Summary.tsx';
+import { TitleScreen } from './TitleScreen.tsx';
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
+  const rendererRef = useRef<BoardRenderer | null>(null);
   const [failed, setFailed] = useState(false);
+  const screen = useHud((s) => s.screen);
   const phase = useHud((s) => s.phase);
+  const reduced = useSettings((s) => s.reducedMotion);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -37,24 +49,32 @@ export function App() {
       setFailed(true);
       return;
     }
+    rendererRef.current = renderer;
     controller.attach(renderer);
     renderer.setInsets(useInsets.getState(), true);
     const unsubscribe = useInsets.subscribe((insets) => renderer.setInsets(insets));
     // Settings: applied now, and again whenever they change.
-    const apply = (s: ReturnType<typeof useSettings.getState>, prev?: typeof s) => {
+    const apply = (s: Settings, prev?: Settings) => {
       if (!prev || s.speed !== prev.speed) controller.setSpeed(SPEED_FACTOR[s.speed]);
       renderer.setReducedMotion(s.reducedMotion);
       sound.setVolume(s.volume);
       sound.setMuted(s.muted);
+      if (prev && s.quality !== prev.quality) {
+        if (s.quality === 'auto') renderer.setQuality(deviceTier(), false);
+        else renderer.setQuality(s.quality);
+      }
     };
     apply(useSettings.getState());
     const unsubscribeSettings = useSettings.subscribe(apply);
-    void loadSettings();
+    void loadSettings().then(() => {
+      const q = useSettings.getState().quality;
+      if (q !== 'auto') renderer.setQuality(q);
+    });
     // Browsers keep audio silent until the first gesture.
     const unlock = () => sound.unlock();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
-    if (!controller.match) controller.preview(useHud.getState().setup);
+    if (!controller.match) controller.showTitle();
     if (import.meta.env.DEV) installDebug(() => renderer);
     return () => {
       unsubscribe();
@@ -63,25 +83,89 @@ export function App() {
       window.removeEventListener('keydown', unlock);
       controller.detach();
       renderer.dispose();
+      rendererRef.current = null;
     };
   }, []);
 
+  // Escape pauses a match in progress (and the dialog's own Escape resumes it).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const s = useHud.getState();
+      if (e.key !== 'Escape' || s.screen !== 'match' || s.phase !== 'playing') return;
+      if (s.paused || s.settingsOpen) return;
+      e.preventDefault();
+      controller.pause();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+
+  const onBoard = screen === 'match' || screen === 'lesson';
+
   return (
-    <div className="relative h-full w-full">
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 block h-full w-full"
-        data-testid="board"
-      />
-      <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
-      {failed && (
-        <div className="absolute inset-0 grid place-items-center p-8 text-center text-ink-soft">
-          {strings.webglMissing}
-        </div>
-      )}
-      {phase !== 'setup' && <Hud />}
-      {phase === 'setup' && <SetupPanel />}
-      {phase === 'over' && <VictoryPanel />}
-    </div>
+    <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
+      <div className="relative h-full w-full" data-reduced-motion={reduced || undefined}>
+        {/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: the board is a keyboard-operated widget of its own (arrow keys, Enter) */}
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 block h-full w-full"
+          data-testid="board"
+          tabIndex={onBoard ? 0 : -1}
+          role="application"
+          aria-label={strings.boardLabel}
+          aria-description={strings.boardHelp}
+          onFocus={() => {
+            const r = rendererRef.current;
+            if (!r || !onBoard) return;
+            if (r.pointerMarks.cursor < 0) r.setCursor(nextCell(r.cellScreenPoints(), -1, 0, 0));
+          }}
+          onBlur={() => rendererRef.current?.setCursor(-1)}
+          onKeyDown={(e) => {
+            const r = rendererRef.current;
+            if (!r || !onBoard) return;
+            const dirs: Record<string, [number, number]> = {
+              ArrowUp: [0, -1],
+              ArrowDown: [0, 1],
+              ArrowLeft: [-1, 0],
+              ArrowRight: [1, 0],
+            };
+            const d = dirs[e.key];
+            const at = r.pointerMarks.cursor;
+            if (d) {
+              e.preventDefault();
+              r.setCursor(nextCell(r.cellScreenPoints(), at, d[0], d[1]));
+            } else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) {
+              e.preventDefault();
+              void controller.play(at).then(() => r.setCursor(r.pointerMarks.cursor));
+            }
+          }}
+        />
+        <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
+        {failed && (
+          <div className="absolute inset-0 grid place-items-center p-8 text-center text-ink-soft">
+            {strings.webglMissing}
+          </div>
+        )}
+        <AnimatePresence mode="wait">
+          {screen === 'title' && <TitleScreen key="title" />}
+          {screen === 'setup' && <SetupScreen key="setup" />}
+          {screen === 'maps' && <MapBrowser key="maps" />}
+          {screen === 'match' && (
+            <Screen key="match" testId="match-screen">
+              <Hud />
+              {phase === 'over' && <Summary />}
+            </Screen>
+          )}
+          {screen === 'lesson' && (
+            <Screen key="lesson" testId="lesson-screen">
+              <Hud lesson />
+              <LessonPanel />
+            </Screen>
+          )}
+        </AnimatePresence>
+        <PauseDialog />
+        <SettingsDialog />
+      </div>
+    </MotionConfig>
   );
 }

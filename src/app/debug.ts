@@ -11,6 +11,7 @@ import {
   type MatchRules,
   type PositionSpec,
   SPELLS,
+  winReason,
 } from '../engine/index.ts';
 import { curatedIslands, randomMapId, testMaps } from '../maps/index.ts';
 import type {
@@ -21,6 +22,7 @@ import type {
   ShownCell,
 } from '../render/renderer.ts';
 import { controller } from './controller.ts';
+import { showStep } from './lesson.ts';
 import { defaultSetup, type MatchSetup, type SeatKind, useHud } from './store.ts';
 
 /** A match setup for the debug interface: `players` gives that many human seats. */
@@ -33,6 +35,18 @@ export interface DebugApi {
   newMatch(setup: DebugSetup): void;
   /** Shows the setup panel with this setup chosen. */
   showSetup(setup: DebugSetup): void;
+  /** Shows the title screen (with this setup's island, if given). */
+  showTitle(setup?: DebugSetup): void;
+  /** Shows the map browser with this setup chosen. */
+  showMaps(setup: DebugSetup): void;
+  /** Starts the lesson at a step (0 is the first). */
+  lesson(step: number): void;
+  /** The screen on show. */
+  screen(): string;
+  /** The choices of the match so far, as autosaved. */
+  moves(): number[];
+  /** Resolves after the next autosave has been written. */
+  saved(): Promise<void>;
   loadPosition(mapId: string, spec: PositionSpec, seats?: SeatKind[]): void;
   state(): DebugSnapshot | null;
   legalMoves(): number[];
@@ -62,7 +76,7 @@ export interface DebugApi {
   setQuality(tier: QualityTier): void;
   quality(): QualityTier | null;
   /** The cells the terrain marks as hovered and pressed (-1 for none). */
-  pointerMarks(): { hovered: number; pressed: number } | null;
+  pointerMarks(): { hovered: number; pressed: number; cursor: number } | null;
   /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
   setAmbientTime(seconds: number | null): void;
   /** Draw calls and triangles of a frame that also draws the shadows. */
@@ -98,6 +112,9 @@ export interface DebugSnapshot {
   pending: string | null;
   eliminated: boolean[];
   rules: MatchRules;
+  captured: number[];
+  target: number;
+  winReason: string | null;
 }
 
 function setupOf(d: DebugSetup): MatchSetup {
@@ -118,8 +135,26 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     showSetup: (d) => {
       const setup = setupOf(d);
       useHud.setState({ setup });
-      controller.toSetup();
+      controller.showSetup();
     },
+    showTitle: (d) => {
+      if (d) useHud.setState({ setup: setupOf(d) });
+      controller.showTitle();
+    },
+    showMaps: (d) => {
+      useHud.setState({ setup: setupOf(d) });
+      controller.showMaps();
+    },
+    lesson: (step) => showStep(step),
+    screen: () => useHud.getState().screen,
+    moves: () => [...controller.moves],
+    saved: () =>
+      new Promise<void>((resolve) => {
+        controller.onSaved = () => {
+          controller.onSaved = null;
+          resolve();
+        };
+      }),
     loadPosition: (mapId, spec, seats) => controller.load(mapId, spec, seats),
     state: () => {
       const s = controller.match;
@@ -144,6 +179,9 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
         pending: s.pending >= 0 ? (SPELLS[s.pending] as string) : null,
         eliminated: Array.from(s.eliminated, (e) => e === 1),
         rules: { ...s.rules },
+        captured: Array.from(s.captured),
+        target: s.target,
+        winReason: winReason(s),
       };
     },
     legalMoves: () => {

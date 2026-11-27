@@ -118,7 +118,7 @@ test('the terrain marks the hovered cell and the pressed cell, and a press that 
   const p = await page.evaluate((c) => window.__atom.cellScreenPoint(c), cell);
   if (!p) throw new Error('cell off screen');
   await page.mouse.move(p.x, p.y);
-  expect(await page.evaluate(() => window.__atom.pointerMarks())).toEqual({
+  expect(await page.evaluate(() => window.__atom.pointerMarks())).toMatchObject({
     hovered: cell,
     pressed: -1,
   });

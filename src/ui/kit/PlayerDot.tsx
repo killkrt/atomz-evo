@@ -1,7 +1,7 @@
-import { playerColors, playerSymbols } from '../app/palette.ts';
-import { SYMBOL_PATHS } from '../render/symbols.ts';
+import { playerColors, playerSymbols } from '../../app/palette.ts';
+import { SYMBOL_PATHS } from '../../render/symbols.ts';
 
-/** A player's mark: their symbol in their colour, as on the board. */
+/** A player's mark: their symbol in their colour. */
 export function PlayerDot({ player, size = 14 }: { player: number; size?: number }) {
   const colour = playerColors[player] ?? '#888';
   const symbol = playerSymbols[player] ?? 'circle';
@@ -17,7 +17,7 @@ export function PlayerDot({ player, size = 14 }: { player: number; size?: number
       <path
         d={SYMBOL_PATHS[symbol]}
         fill={colour}
-        stroke="rgb(34 48 44 / 0.35)"
+        stroke="rgb(34 48 44 / 0.4)"
         strokeWidth={1.4}
         strokeLinejoin="round"
       />

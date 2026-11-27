@@ -1,0 +1,56 @@
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  FastForward,
+  House,
+  type LucideIcon,
+  Pause,
+  Play,
+  RotateCcw,
+  Shuffle,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { SPELLS, type SpellKind } from '../../engine/index.ts';
+import { spellIconUrl } from '../../render/spellTokens.ts';
+
+const icons = {
+  back: ArrowLeft,
+  check: Check,
+  close: X,
+  forward: ChevronRight,
+  fastForward: FastForward,
+  home: House,
+  pause: Pause,
+  play: Play,
+  restart: RotateCcw,
+  shuffle: Shuffle,
+  settings: SlidersHorizontal,
+  lesson: Sparkles,
+} satisfies Record<string, LucideIcon>;
+
+export type IconName = keyof typeof icons;
+
+/** A line icon of the interface (Lucide). Decorative: the control it sits in carries the name. */
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  const Glyph = icons[name];
+  return <Glyph aria-hidden="true" size={size} strokeWidth={2.1} absoluteStrokeWidth />;
+}
+
+/** The token of a spell, the same picture as on the board. */
+export function SpellIcon({ spell, size = 28 }: { spell: SpellKind; size?: number }) {
+  return (
+    <img
+      src={spellIconUrl(spell)}
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      draggable={false}
+      className="shrink-0"
+      data-spell={SPELLS.includes(spell) ? spell : undefined}
+    />
+  );
+}

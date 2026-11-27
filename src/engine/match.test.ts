@@ -177,7 +177,7 @@ describe('elimination and victory', () => {
     // Cell 1 is now overloaded (3 on capacity 2) but the chain has stopped.
     expect(s.count[1]).toBe(3);
     expect(s.winner).toBe(0);
-    expect(events.at(-1)).toEqual({ type: 'won', player: 0 });
+    expect(events.at(-1)).toMatchObject({ type: 'won', player: 0, reason: 'last' });
     expect(isLegal(s, 2)).toBe(false);
   });
 

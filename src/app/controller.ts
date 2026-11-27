@@ -1,7 +1,8 @@
 /**
  * The match controller owns the engine state, feeds the events of each move
  * to the renderer and accepts the next move only once the animation is over.
- * It also plays the bot seats and runs the turn timer.
+ * It also plays the bot seats, runs the turn timer, pauses, autosaves and
+ * resumes, and moves the interface between its screens.
  */
 
 import { type Bot, type BotKind, botSeed, createBot } from '../bots/index.ts';
@@ -19,6 +20,9 @@ import {
   type MatchState,
   type PositionSpec,
   pendingSpell,
+  SPELLS,
+  type SpellKind,
+  winReason,
 } from '../engine/index.ts';
 import {
   curatedIslands,
@@ -31,9 +35,19 @@ import {
 import type { BoardRenderer } from '../render/renderer.ts';
 import { emptyView, viewOfState } from '../render/viewModel.ts';
 import {
+  clearSavedMatch,
+  loadSavedMatch,
+  type SavedMatch,
+  saveMatch,
+  summaryOf,
+  TIMED_OUT,
+} from './autosave.ts';
+import { MatchRecord } from './record.ts';
+import {
   type MatchSetup,
   RANDOM_CHOICE,
   type SeatKind,
+  type SpellOnMap,
   type SpellSetting,
   useHud,
 } from './store.ts';
@@ -49,15 +63,38 @@ export const SPELL_INTERVALS: Readonly<Record<SpellSetting, number>> = {
 
 /** Bots wait this long before playing (at animation speed 1), so humans can follow. */
 const BOT_DELAY_MS = 650;
+/** Turns of bot play in the position shown behind the title screen. */
+const TITLE_DEMO_TURNS = 26;
 
 export function rulesFor(setup: MatchSetup): MatchRules {
-  return gameRules(setup.seats.length, { spellInterval: SPELL_INTERVALS[setup.spells] });
+  return gameRules(setup.seats.length, {
+    spellInterval: SPELL_INTERVALS[setup.spells],
+    mode: setup.mode,
+  });
 }
 
-/** The island a setup plays on. */
+const randomIslands = new Map<string, MapDefinition>();
+
+/** The island a setup plays on. Random islands are drawn once per seed and player count. */
 export function mapFor(setup: MatchSetup): MapDefinition {
-  if (setup.mapId === RANDOM_CHOICE) return generateIsland(setup.islandSeed, setup.seats.length);
+  if (setup.mapId === RANDOM_CHOICE) {
+    const key = `${setup.islandSeed}/${setup.seats.length}`;
+    let map = randomIslands.get(key);
+    if (!map) {
+      map = generateIsland(setup.islandSeed, setup.seats.length);
+      if (randomIslands.size > 32) randomIslands.clear();
+      randomIslands.set(key, map);
+    }
+    return map;
+  }
   return findMap(setup.mapId) ?? (curatedIslands[0] as MapDefinition);
+}
+
+/** Whether an island takes this many players. */
+export function fits(mapId: string, players: number): boolean {
+  if (mapId === RANDOM_CHOICE) return true;
+  const m = curatedIslands.find((i) => i.id === mapId);
+  return m !== undefined && players >= m.minPlayers && players <= m.maxPlayers;
 }
 
 export class MatchController {
@@ -72,15 +109,30 @@ export class MatchController {
   private turnTimer: ReturnType<typeof setTimeout> | undefined;
   private timerSeconds = 0;
   private speed = 1;
+  private record: MatchRecord | null = null;
+  /** The match as it is autosaved: its setup, seed and choices so far. Null for loaded positions. */
+  private saved: { setup: MatchSetup; seed: number; moves: number[] } | null = null;
+  private paused = false;
+  /** Time left on the turn timer when the match was paused, in ms. */
+  private pausedTimerMs: number | null = null;
+  private handoverKey = 0;
+  private noticeKey = 0;
   /** Debug overrides: bot delay and turn timer length, in ms. */
   botDelayMs = BOT_DELAY_MS;
   timerMsOverride: number | null = null;
   /** Debug: the seed of the next match started without one. */
   nextSeed: number | null = null;
+  /** The lesson: which cells the learner may play now (null lets every legal cell through). */
+  restrict: ((cell: number) => boolean) | null = null;
+  /** The lesson: called once the animation of a move is over. */
+  onMoveShown: ((events: readonly MatchEvent[]) => void) | null = null;
+  /** Called after every autosave (tests wait on it). */
+  onSaved: (() => void) | null = null;
 
   attach(renderer: BoardRenderer): void {
     this.renderer = renderer;
-    this.show();
+    renderer.setAttract(useHud.getState().screen !== 'match', false);
+    this.show(false);
   }
 
   detach(): void {
@@ -107,9 +159,23 @@ export class MatchController {
     return this.seats;
   }
 
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /** The choices of the match so far, as autosaved (tests). */
+  get moves(): readonly number[] {
+    return this.saved?.moves ?? [];
+  }
+
   /** Speeds up the rest of the move being shown. */
   fastForward(): void {
     this.renderer?.fastForward();
+  }
+
+  /** Marks cells on the board for the learner to play (the lesson). */
+  hint(cells: readonly number[] | null): void {
+    this.renderer?.setHints(cells);
   }
 
   /** Eases the camera back to its default view. */
@@ -122,19 +188,73 @@ export class MatchController {
     this.renderer?.setSpeed(speed);
   }
 
-  /** Shows the island of a setup with no match running, behind the setup panel. */
+  // ------------------------------------------------------------ screens
+
+  /** The title screen: the island of the current setup, mid-match, turning slowly. */
+  showTitle(): void {
+    this.leaveMatch();
+    const { setup } = useHud.getState();
+    const map = mapFor(setup);
+    this.island = loadIsland(map);
+    this.state = demoPosition(this.island, setup);
+    this.renderer?.setAttract(true);
+    this.show(true);
+    useHud.setState({ screen: 'title', islandName: map.name });
+    void this.refreshSaved();
+  }
+
+  /** The match setup, with its island shown empty behind it. */
+  showSetup(): void {
+    this.leaveMatch();
+    useHud.setState({ screen: 'setup' });
+    this.preview(useHud.getState().setup);
+  }
+
+  /** The map browser, which shows each island it is asked to as it is browsed. */
+  showMaps(): void {
+    this.leaveMatch();
+    useHud.setState({ screen: 'maps' });
+    this.preview(useHud.getState().setup);
+  }
+
+  /** Shows the island of a setup with no match running, behind a menu. */
   preview(setup: MatchSetup): void {
     this.stopTimers();
     const map = mapFor(setup);
+    if (this.state === null && this.island?.map.id === map.id) return;
     this.island = loadIsland(map);
     this.state = null;
     this.busy = false;
-    this.renderer?.setIsland(this.island, emptyView(this.island.board.capacity), 'over');
+    this.renderer?.setAttract(true);
+    this.show(true);
     useHud.setState({ islandName: map.name });
   }
 
-  start(setup: MatchSetup, seed?: number): void {
+  /** Leaves the match on show without ending it: it stays saved and can be resumed. */
+  private leaveMatch(): void {
     this.stopTimers();
+    this.setPaused(false);
+    this.restrict = null;
+    this.onMoveShown = null;
+    this.record = null;
+    this.saved = null;
+    this.busy = false;
+    this.notify(null);
+    useHud.setState({
+      phase: 'playing',
+      busy: false,
+      chain: false,
+      thinking: false,
+      deadline: null,
+      pending: null,
+      handover: null,
+      paused: false,
+    });
+  }
+
+  // ------------------------------------------------------------ matches
+
+  start(setup: MatchSetup, seed?: number): void {
     if (seed === undefined) {
       seed = this.nextSeed ?? randomSeed();
       this.nextSeed = null;
@@ -144,8 +264,23 @@ export class MatchController {
     if (players < map.minPlayers || players > map.maxPlayers) {
       throw new Error(`${map.name} is for ${map.minPlayers} to ${map.maxPlayers} players`);
     }
-    this.island = loadIsland(map);
-    this.state = createMatch(this.island.board, players, seed, rulesFor(setup));
+    this.leaveMatch();
+    const sameIsland = this.island?.map.id === map.id;
+    this.island = sameIsland && this.island ? this.island : loadIsland(map);
+    this.begin(setup, seed);
+    useHud.setState({ setup });
+    this.show(true);
+    this.renderer?.setAttract(false);
+    this.publish();
+    this.autosave();
+    this.next();
+  }
+
+  /** Creates the match of a setup, its bots and its record, without showing it. */
+  private begin(setup: MatchSetup, seed: number): void {
+    const island = this.island as Island;
+    const players = setup.seats.length;
+    this.state = createMatch(island.board, players, seed, rulesFor(setup));
     this.seats = [...setup.seats];
     this.bots = this.seats.map((k, seat) =>
       k === 'human' ? null : createBot(k as BotKind, botSeed(seed, seat)),
@@ -153,19 +288,60 @@ export class MatchController {
     this.timerSeconds = setup.timer;
     this.busy = false;
     this.lastEvents = [];
-    this.show();
-    this.notify(null);
-    useHud.setState({ phase: 'playing', setup, seats: this.seats, islandName: map.name });
-    this.publish();
-    this.next();
+    this.record = new MatchRecord(players);
+    this.saved = { setup, seed, moves: [] };
+    useHud.setState({
+      screen: 'match',
+      seats: this.seats,
+      islandName: island.map.name,
+      timerSeconds: setup.timer,
+    });
   }
 
-  /** Ends the match in progress and returns to the setup panel. */
-  toSetup(): void {
-    const { setup } = useHud.getState();
-    this.preview(setup);
-    this.notify(null);
-    useHud.setState({ phase: 'setup', busy: false, chain: false, thinking: false, deadline: null });
+  /** Resumes the saved match, if there is one. Returns whether it did. */
+  async resume(): Promise<boolean> {
+    const save = await loadSavedMatch();
+    if (!save) return false;
+    return this.resumeFrom(save);
+  }
+
+  /** Replays a saved match to where it was left, then carries on from there. */
+  resumeFrom(save: SavedMatch): boolean {
+    const map = mapFor(save.setup);
+    this.leaveMatch();
+    this.island = loadIsland(map);
+    this.begin(save.setup, save.seed);
+    const s = this.state as MatchState;
+    try {
+      for (const move of save.moves) {
+        const bot = this.bots[s.current];
+        // A bot's own dice move on as they did in the match, so it goes on to play the same.
+        if (bot && move !== TIMED_OUT) bot.choose(s);
+        const events: MatchEvent[] = [];
+        if (move === TIMED_OUT) applyTimeout(s, events);
+        else applyMove(s, move, events);
+        this.record?.apply(events, s.turn);
+        this.saved?.moves.push(move);
+        if (s.winner >= 0) break;
+      }
+    } catch {
+      // A save that no longer replays (an island that changed): it is dropped.
+      void clearSavedMatch();
+      useHud.setState({ saved: null });
+      this.showTitle();
+      return false;
+    }
+    useHud.setState({ setup: save.setup });
+    this.show(true);
+    this.renderer?.setAttract(false);
+    this.publish();
+    this.next();
+    return true;
+  }
+
+  /** Back to the title screen. A match in progress stays saved. */
+  quit(): void {
+    this.showTitle();
   }
 
   /** A new match with the same setup, on the same island. */
@@ -173,22 +349,38 @@ export class MatchController {
     this.start(useHud.getState().setup);
   }
 
-  /** Loads an arbitrary position (debug interface). Every seat is human unless given. */
+  /** Loads an arbitrary position (debug interface, lesson). Every seat is human unless given. */
   load(mapId: string, spec: PositionSpec, seats?: readonly SeatKind[]): void {
-    this.stopTimers();
     const map = findMap(mapId);
     if (!map) throw new Error(`Unknown map ${mapId}`);
-    this.island = loadIsland(map);
-    this.state = createPosition(this.island.board, { rules: defaultRules, ...spec });
+    const lesson = this.restrict !== null || this.onMoveShown !== null;
+    const { restrict, onMoveShown } = this;
+    this.leaveMatch();
+    this.restrict = restrict;
+    this.onMoveShown = onMoveShown;
+    const sameIsland = this.island?.map.id === map.id;
+    this.island = sameIsland && this.island ? this.island : loadIsland(map);
+    const s = createPosition(this.island.board, { rules: defaultRules, ...spec });
+    this.state = s;
     this.seats = seats ?? new Array<SeatKind>(spec.playerCount).fill('human');
     this.bots = this.seats.map((k, seat) =>
       k === 'human' ? null : createBot(k as BotKind, botSeed(spec.seed ?? 1, seat)),
     );
     this.timerSeconds = 0;
-    this.busy = false;
     this.lastEvents = [];
-    this.show();
-    useHud.setState({ seats: this.seats, islandName: map.name });
+    this.record = new MatchRecord(spec.playerCount);
+    for (let p = 0; p < spec.playerCount; p++) this.record.captured[p] = s.captured[p] as number;
+    this.record.history[0] = this.record.captured.slice();
+    if (s.turn > 0) this.record.apply([], s.turn);
+    useHud.setState({
+      screen: lesson ? 'lesson' : 'match',
+      seats: this.seats,
+      islandName: map.name,
+      timerSeconds: 0,
+    });
+    // Positions are shown at once, in the default view, so tests can click straight away.
+    this.renderer?.setAttract(false, false);
+    this.show(lesson);
     this.publish();
     this.next();
   }
@@ -196,18 +388,27 @@ export class MatchController {
   /** Whether a human may play this cell now. */
   isPlayable(cell: number): boolean {
     const s = this.state;
-    return !this.busy && s !== null && this.seats[s.current] === 'human' && isLegal(s, cell);
+    return (
+      !this.busy &&
+      !this.paused &&
+      s !== null &&
+      useHud.getState().screen !== 'title' &&
+      this.seats[s.current] === 'human' &&
+      isLegal(s, cell) &&
+      (this.restrict?.(cell) ?? true)
+    );
   }
 
   /** A human chose a cell. Ignored while animating or on a bot's turn; illegal cells flash. */
   async play(cell: number): Promise<boolean> {
     const s = this.state;
-    if (!s || this.busy || this.seats[s.current] !== 'human') return false;
-    if (!isLegal(s, cell)) {
+    if (!s || this.busy || this.paused || this.seats[s.current] !== 'human') return false;
+    if (useHud.getState().screen === 'title') return false;
+    if (!isLegal(s, cell) || !(this.restrict?.(cell) ?? true)) {
       this.renderer?.flashCell(cell);
       return false;
     }
-    await this.commit((events) => applyMove(s, cell, events));
+    await this.commit(cell, (events) => applyMove(s, cell, events));
     return true;
   }
 
@@ -215,17 +416,20 @@ export class MatchController {
   async force(cell: number): Promise<boolean> {
     const s = this.state;
     if (!s || this.busy || !isLegal(s, cell)) return false;
-    await this.commit((events) => applyMove(s, cell, events));
+    await this.commit(cell, (events) => applyMove(s, cell, events));
     return true;
   }
 
-  private async commit(apply: (events: MatchEvent[]) => void): Promise<void> {
+  private async commit(move: number, apply: (events: MatchEvent[]) => void): Promise<void> {
     const s = this.state;
     if (!s) return;
     this.stopTimers();
+    const mover = s.current;
     const events: MatchEvent[] = [];
     apply(events);
     this.lastEvents = events;
+    this.record?.apply(events, s.turn);
+    this.saved?.moves.push(move);
     this.busy = true;
     useHud.setState({
       busy: true,
@@ -233,37 +437,41 @@ export class MatchController {
       deadline: null,
       chain: events.some((e) => e.type === 'wave'),
       pending: null,
+      handover: null,
     });
     await this.renderer?.play(events);
     // The state may have been replaced while animating (restart, new match).
     if (this.state !== s) return;
     this.busy = false;
-    this.publish();
+    this.publish(mover);
     this.notify(noticeFor(events));
-    this.next();
+    this.autosave();
+    this.onMoveShown?.(events);
+    if (this.state === s) this.next();
   }
 
   /** Starts what comes next: a bot's move, or the turn timer of a human. */
-  private next(): void {
+  private next(timerMs?: number): void {
     const s = this.state;
-    if (!s || s.winner >= 0 || this.busy) return;
+    if (!s || s.winner >= 0 || this.busy || this.paused) return;
+    if (useHud.getState().screen === 'title') return;
     const bot = this.bots[s.current];
     if (bot) {
       useHud.setState({ thinking: true });
       const delay = this.speed === 0 ? 0 : this.botDelayMs / this.speed;
       this.botTimer = setTimeout(() => {
-        if (this.state !== s || this.busy) return;
+        if (this.state !== s || this.busy || this.paused) return;
         const cell = bot.choose(s);
-        void this.commit((events) => applyMove(s, cell, events));
+        void this.commit(cell, (events) => applyMove(s, cell, events));
       }, delay);
       return;
     }
-    const ms = this.timerMsOverride ?? this.timerSeconds * 1000;
+    const ms = timerMs ?? this.timerMsOverride ?? this.timerSeconds * 1000;
     if (ms > 0) {
       useHud.setState({ deadline: performance.now() + ms });
       this.turnTimer = setTimeout(() => {
-        if (this.state !== s || this.busy) return;
-        void this.commit((events) => applyTimeout(s, events));
+        if (this.state !== s || this.busy || this.paused) return;
+        void this.commit(TIMED_OUT, (events) => applyTimeout(s, events));
       }, ms);
     }
   }
@@ -275,14 +483,74 @@ export class MatchController {
     this.turnTimer = undefined;
   }
 
-  /** Shows the current position at once. */
-  private show(): void {
+  // -------------------------------------------------------------- pause
+
+  /** Pauses the match: the timers stop and the animation waits. */
+  pause(): void {
+    const s = this.state;
+    if (this.paused || !s || s.winner >= 0) return;
+    const { deadline } = useHud.getState();
+    this.pausedTimerMs = deadline !== null ? Math.max(0, deadline - performance.now()) : null;
+    this.stopTimers();
+    this.setPaused(true);
+    useHud.setState({ paused: true, deadline: null, thinking: false });
+  }
+
+  /** Carries on where the pause left off: the turn timer keeps the time it had left. */
+  unpause(): void {
+    if (!this.paused) return;
+    this.setPaused(false);
+    useHud.setState({ paused: false });
+    const left = this.pausedTimerMs;
+    this.pausedTimerMs = null;
+    this.next(left ?? undefined);
+  }
+
+  private setPaused(on: boolean): void {
+    this.paused = on;
+    this.renderer?.setPaused(on);
+  }
+
+  // ------------------------------------------------------------ autosave
+
+  private autosave(): void {
+    const s = this.state;
+    const saved = this.saved;
+    if (!s || !saved || !this.island) return;
+    if (s.winner >= 0) {
+      void clearSavedMatch().then(() => this.onSaved?.());
+      useHud.setState({ saved: null });
+      return;
+    }
+    const match: SavedMatch = {
+      version: 1,
+      setup: saved.setup,
+      seed: saved.seed,
+      moves: [...saved.moves],
+      islandName: this.island.map.name,
+      turn: s.turn,
+      savedAt: Date.now(),
+    };
+    useHud.setState({ saved: summaryOf(match) });
+    void saveMatch(match).then(() => this.onSaved?.());
+  }
+
+  /** Reads what the title screen can offer to resume. */
+  async refreshSaved(): Promise<void> {
+    const save = await loadSavedMatch();
+    useHud.setState({ saved: save ? summaryOf(save) : null });
+  }
+
+  // ------------------------------------------------------------- display
+
+  /** Shows the current position at once; `keepCamera` keeps the view where it is. */
+  private show(keepCamera: boolean): void {
     const r = this.renderer;
     const island = this.island;
     if (!r || !island) return;
     const s = this.state;
     if (!s) {
-      r.setIsland(island, emptyView(island.board.capacity), 'over');
+      r.setIsland(island, emptyView(island.board.capacity), 'over', null, keepCamera);
       return;
     }
     let targets: number[] | null = null;
@@ -290,33 +558,87 @@ export class MatchController {
       const buf = new Int32Array(island.board.cellCount);
       targets = Array.from(buf.subarray(0, legalMoves(s, buf)));
     }
-    r.setIsland(island, viewOfState(s), s.rules.threshold, targets);
+    r.setIsland(island, viewOfState(s), s.rules.threshold, targets, keepCamera);
   }
-
-  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   private notify(text: string | null): void {
-    clearTimeout(this.noticeTimer);
-    useHud.setState({ notice: text });
-    if (text) this.noticeTimer = setTimeout(() => useHud.setState({ notice: null }), 4500);
+    useHud.setState({ notice: text ? { text, key: ++this.noticeKey } : null });
   }
 
-  private publish(): void {
+  /** Hands the state of the match to the interface. `mover` is who just played. */
+  private publish(mover = -1): void {
     const s = this.state;
     if (!s) return;
+    const record = this.record;
+    const humans = this.seats.filter((k) => k === 'human').length;
+    const handover =
+      mover >= 0 &&
+      s.winner < 0 &&
+      s.pending < 0 &&
+      humans >= 2 &&
+      mover !== s.current &&
+      this.seats[mover] === 'human' &&
+      this.seats[s.current] === 'human'
+        ? { player: s.current, key: ++this.handoverKey }
+        : null;
     useHud.setState({
       phase: s.winner >= 0 ? 'over' : 'playing',
+      mode: s.rules.mode,
       current: s.current,
       eliminated: Array.from(s.eliminated, (e) => e === 1),
+      outOnTurn: record ? [...record.outOnTurn] : [],
       winner: s.winner,
+      winReason: winReason(s),
       turn: s.turn,
       busy: this.busy,
       chain: false,
       thinking: false,
       pending: pendingSpell(s),
       deadline: null,
+      points: Array.from(s.captured),
+      target: s.target,
+      history: record ? record.history.map((h) => [...h]) : [],
+      pawns: Array.from(s.pawns),
+      claims: record ? [...record.claims] : [],
+      spells: spellsOf(s),
+      handover,
     });
   }
+}
+
+/** The spells on the map, with the turns each has left. */
+function spellsOf(s: MatchState): SpellOnMap[] {
+  const out: SpellOnMap[] = [];
+  const life = s.rules.spellLifetime;
+  for (let c = 0; c < s.board.cellCount; c++) {
+    const k = s.spell[c] as number;
+    if (k < 0) continue;
+    out.push({
+      cell: c,
+      spell: SPELLS[k] as SpellKind,
+      turnsLeft: life > 0 ? Math.max(0, life - (s.turn - (s.spellTurn[c] as number))) : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * The position behind the title screen: greedy bots have played a few rounds,
+ * so the island already glows with orbs. Seeded, so it is the same every time.
+ */
+function demoPosition(island: Island, setup: MatchSetup): MatchState {
+  const players = Math.min(3, island.map.maxPlayers);
+  const rules = gameRules(players, { spellInterval: SPELL_INTERVALS[setup.spells] });
+  const s = createMatch(island.board, players, 7, rules);
+  const bots = Array.from({ length: players }, (_, seat) => createBot('greedy', botSeed(7, seat)));
+  const copy = createMatch(island.board, players, 7, rules);
+  while (s.turn < TITLE_DEMO_TURNS && s.winner < 0) {
+    const cell = (bots[s.current] as Bot).choose(s);
+    applyMove(copy, cell, null);
+    if (copy.winner >= 0) break;
+    applyMove(s, cell, null);
+  }
+  return s;
 }
 
 /** The one-line notice that sums up what a move did, if anything deserves one. */
