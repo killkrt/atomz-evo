@@ -144,22 +144,23 @@ test('pause stops the turn timer and the bots, and resume carries on with the ti
 }) => {
   await open(page);
   await page.evaluate(() => {
-    window.__atom.setTimerMs(2500);
+    window.__atom.setTimerMs(7000);
     window.__atom.newMatch({ mapId: 'terraces', seats: ['human', 'greedy'], timer: 15, seed: 4 });
   });
   await expect(page.getByTestId('countdown')).toBeVisible();
   await page.getByTestId('pause').click();
   await expect(page.getByTestId('pause-menu')).toBeVisible();
   await expect(page.getByTestId('resume')).toBeFocused();
-  // Far longer than the timer: nothing happens while paused.
-  await page.waitForTimeout(3500);
+  expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
+  // Longer than the whole timer: nothing happens while paused.
+  await page.waitForTimeout(7500);
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
   // Escape closes the menu and resumes; the rest of the time then runs out.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('pause-menu')).toBeHidden();
   await expect(page.getByTestId('countdown')).toBeVisible();
   await page.waitForFunction(() => (window.__atom.state()?.turn ?? 0) >= 1, undefined, {
-    timeout: 8000,
+    timeout: 9000,
   });
   await expect(page.getByTestId('notice')).toContainText('Time ran out');
   await page.evaluate(() => window.__atom.setTimerMs(null));

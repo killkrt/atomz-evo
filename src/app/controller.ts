@@ -504,7 +504,8 @@ export class MatchController {
     useHud.setState({ paused: false });
     const left = this.pausedTimerMs;
     this.pausedTimerMs = null;
-    this.next(left ?? undefined);
+    // A timer that was about to run out still leaves a moment to see the board again.
+    this.next(left === null ? undefined : Math.max(left, 600));
   }
 
   private setPaused(on: boolean): void {

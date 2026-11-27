@@ -14,6 +14,13 @@ export async function open(page: Page): Promise<void> {
 export async function toSetup(page: Page): Promise<void> {
   await page.getByTestId('new-match').click();
   await expect(page.getByTestId('setup')).toBeVisible();
+  await settled(page);
+}
+
+/** Waits for the screen transition to end: one screen on show, its panel at rest. */
+export async function settled(page: Page): Promise<void> {
+  await expect(page.locator('[data-testid$="-screen"]')).toHaveCount(1);
+  await page.waitForTimeout(400);
 }
 
 /** Chooses an island in the map browser and comes back to the setup. */
@@ -23,6 +30,7 @@ export async function chooseIsland(page: Page, mapId: string): Promise<void> {
   await page.getByTestId(`map-${mapId}`).click();
   await page.getByTestId('use-island').click();
   await expect(page.getByTestId('setup')).toBeVisible();
+  await settled(page);
 }
 
 /** Starts a hot-seat match of human seats through the debug interface. */
