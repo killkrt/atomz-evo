@@ -401,6 +401,30 @@ async function main(): Promise<void> {
         });
         await settle(page);
         await shoot(page, vp, '10-turn-timer');
+        if (!vp.touch) {
+          // Hover, then press, shown on the terrain (no pawn is placed: the press ends in a drag).
+          await page.evaluate(() =>
+            window.__atom.newMatch({ mapId: 'citadel', players: 2, seed: 1 }),
+          );
+          await settle(page);
+          const p = await page.evaluate(() => {
+            const s = window.__atom.state();
+            if (!s) throw new Error('no match');
+            const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+            return window.__atom.cellScreenPoint(at(5, 4));
+          });
+          if (p) {
+            await page.mouse.move(p.x, p.y);
+            await settle(page);
+            await shoot(page, vp, '10-hover');
+            await page.mouse.down();
+            await settle(page);
+            await shoot(page, vp, '10-press');
+            await page.mouse.move(p.x + 200, p.y + 40, { steps: 4 });
+            await page.mouse.up();
+            await page.mouse.move(5, 5);
+          }
+        }
       }
 
       if (want('players')) {

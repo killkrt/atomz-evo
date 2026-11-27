@@ -177,43 +177,61 @@ export function buildTerrain(
       (hash(b.x, b.z, seed, 4) - 0.5) * 0.04,
     );
 
-    // Occlusion on the top from higher neighbours (sides and corners).
+    // Occlusion on the top from higher neighbours (sides and corners), fading inwards.
     const higher = (dx: number, dz: number) => {
       const j = layout.index(b.x + dx, b.z + dz);
       return alive(j) && layout.solidTop(j) > top + 0.01;
     };
+    const near = { px: higher(1, 0), nx: higher(-1, 0), pz: higher(0, 1), nz: higher(0, -1) };
     const ao = (u: number, v: number): number => {
       let k = 1;
-      if (u !== 0 && higher(u, 0)) k *= 0.74;
-      if (v !== 0 && higher(0, v)) k *= 0.74;
-      if (u !== 0 && v !== 0 && higher(u, v) && !higher(u, 0) && !higher(0, v)) k *= 0.84;
+      const e = (t: number) => Math.max(0, t) ** 2;
+      if (near.px) k *= 1 - 0.26 * e(u);
+      if (near.nx) k *= 1 - 0.26 * e(-u);
+      if (near.pz) k *= 1 - 0.26 * e(v);
+      if (near.nz) k *= 1 - 0.26 * e(-v);
+      for (const [su, sv] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ] as const) {
+        if (higher(su, sv) && !higher(su, 0) && !higher(0, sv))
+          k *= 1 - 0.18 * e(u * su) * e(v * sv);
+      }
       return Math.max(0.6, k);
     };
-    // Painted light across the tile: a little lighter towards the sun.
+    // Painted light across the tile, lighter towards the sun, with a few brush strokes.
     const sheen = (u: number, v: number) => 1 + 0.035 * (-u * 0.6 + v * 0.8);
+    const stroke = (iu: number, iv: number) =>
+      1 + (hash(b.x * 5 + iu, b.z * 5 + iv, seed, 21) - 0.5) * (water ? 0 : 0.07);
     const h = 0.5 - BEVEL;
-    const topAt = (u: number, v: number): V3 => [b.x + u * h, top, b.z + v * h];
-    const colAt = (u: number, v: number): RGB => scale(surface, ao(u, v) * sheen(u, v));
+    const grid = [-1, -1 / 3, 1 / 3, 1];
+    const topAt = (iu: number, iv: number): V3 => [
+      b.x + (grid[iu] as number) * h,
+      top,
+      b.z + (grid[iv] as number) * h,
+    ];
+    const colAt = (iu: number, iv: number): RGB => {
+      const u = grid[iu] as number;
+      const v = grid[iv] as number;
+      return scale(surface, ao(u, v) * sheen(u, v) * stroke(iu, iv));
+    };
     const up: V3 = [0, 1, 0];
-    for (const [u0, v0] of [
-      [-1, -1],
-      [0, -1],
-      [0, 0],
-      [-1, 0],
-    ] as const) {
-      const u1 = u0 + 1;
-      const v1 = v0 + 1;
-      out.quad(
-        topAt(u0, v0),
-        topAt(u1, v0),
-        topAt(u1, v1),
-        topAt(u0, v1),
-        up,
-        colAt(u0, v0),
-        colAt(u1, v0),
-        colAt(u1, v1),
-        colAt(u0, v1),
-      );
+    for (let iu = 0; iu < 3; iu++) {
+      for (let iv = 0; iv < 3; iv++) {
+        out.quad(
+          topAt(iu, iv),
+          topAt(iu + 1, iv),
+          topAt(iu + 1, iv + 1),
+          topAt(iu, iv + 1),
+          up,
+          colAt(iu, iv),
+          colAt(iu + 1, iv),
+          colAt(iu + 1, iv + 1),
+          colAt(iu, iv + 1),
+        );
+      }
     }
 
     // ---- bevel around the top
@@ -337,6 +355,33 @@ export function buildTerrain(
             );
             y = yb;
           }
+          // Now and then a stone juts out of an outer cliff face.
+          const outer = !alive(j);
+          const room = top2 - lo;
+          if (outer && room > 0.5 && hash(b.x, b.z, side * 2 + half, seed + 5) < 0.3) {
+            const w = 0.14 + 0.12 * hash(b.x, b.z, side, seed + 6);
+            const hgt = 0.1 + 0.08 * hash(b.x, b.z, half, seed + 7);
+            const out2 = 0.05 + 0.05 * hash(b.x, b.z, side + half, seed + 8);
+            const cy = lo + 0.2 + (room - 0.5) * hash(b.x, b.z, side * 3 + half, seed + 9);
+            const mx = (ax + bx) / 2;
+            const mz = (az + bz) / 2;
+            const along: V3 = [Math.abs(dz), 0, Math.abs(dx)];
+            const tone = vary(cliffColour(P, b.x, b.z, 99, side, half, cy, seed), 0.06);
+            out.bevelBox(
+              [
+                mx - along[0] * w - (dx < 0 ? out2 : 0),
+                cy - hgt / 2,
+                mz - along[2] * w - (dz < 0 ? out2 : 0),
+              ],
+              [
+                mx + along[0] * w + (dx > 0 ? out2 : 0),
+                cy + hgt / 2,
+                mz + along[2] * w + (dz > 0 ? out2 : 0),
+              ],
+              0.025,
+              (nrm) => scale(tone, nrm[1] > 0.5 ? 1.08 : nrm[1] < -0.5 ? 0.75 : 0.95),
+            );
+          }
         }
       }
     });
@@ -414,7 +459,7 @@ function cliffColour(
   seed: number,
 ): RGB {
   const v = hash(x * 2 + half, z * 2 + half, course + 64, seed + side);
-  const base = mix(P.cliffLight, P.cliffDark, 0.15 + 0.6 * v);
+  const base = mix(P.cliffLight, P.cliffDark, 0.05 + 0.8 * v);
   const deep = Math.min(1, Math.max(0, -y / 2.8));
   return vary(mix(base, P.under, deep * 0.85), (hash(x, z, course, 77) - 0.5) * 0.05);
 }

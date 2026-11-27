@@ -103,7 +103,13 @@ describe('architecture', () => {
     } catch {
       // No public folder.
     }
-    expect(files.filter((f) => banned.test(f)).map((f) => relative(ROOT, f))).toEqual([]);
+    // Visual regression baselines are test records, not game assets.
+    const baselines = join(ROOT, 'tests', 'e2e', '__screenshots__');
+    expect(
+      files
+        .filter((f) => banned.test(f) && !(f.startsWith(baselines) && f.endsWith('.png')))
+        .map((f) => relative(ROOT, f)),
+    ).toEqual([]);
   });
 
   it('keeps interface text in the strings module', () => {

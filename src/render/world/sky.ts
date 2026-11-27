@@ -225,9 +225,12 @@ export function buildIslets(
     const props = buildScenery(layout, palette);
     props.deleteAttribute('sway');
     // Alternate left and right of the island, from beside it to behind it.
+    // Each side gets its islets spread from beside the island to behind it.
     const side = k % 2 === 0 ? 1 : -1;
-    const angle = behind + side * (1.0 + 0.9 * dice.next());
-    const dist = radius + 3 + dice.next() * 6;
+    const rank = Math.floor(k / 2);
+    const perSide = Math.ceil(count / 2);
+    const angle = behind + side * (1.05 + (0.85 * (rank + dice.next() * 0.5)) / perSide);
+    const dist = radius + 3.5 + rank * 2.5 + dice.next() * 2;
     const s = dice.range(0.5, 0.75);
     const m = new THREE.Matrix4()
       .makeTranslation(Math.cos(angle) * dist, dice.range(-3.5, -0.5), Math.sin(angle) * dist)

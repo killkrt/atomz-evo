@@ -584,7 +584,7 @@ export class BoardRenderer {
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.95, 1);
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.35 + 0.35 * pulse, 2);
-      else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.7, 1);
+      else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
       else overlay.glow(c, null, 0);
     }
     overlay.commit();
