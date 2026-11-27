@@ -64,6 +64,76 @@ void main() {
   gl_FragColor = vec4( texel.rgb * ( excess / max( m, 1e-3 ) ), 1.0 );
 }`;
 
+/**
+ * The look of a long chain reaction, drawn by the output pass itself (HDR
+ * tiers only, no extra pass): each wave sends a ring of refraction out from
+ * where it burst, the colours split a little towards the edges as the chain
+ * charges, and the chain's colour creeps in from the edges. While nothing is
+ * charged the pass reads its input as before.
+ */
+const CHAIN_UNIFORMS = {
+  uChain: { value: 0 },
+  uHeat: { value: 0 },
+  uPulse: { value: 0 },
+  uAge: { value: 1 },
+  uCentre: { value: new THREE.Vector2(0.5, 0.5) },
+  uTint: { value: new THREE.Color(1, 1, 1) },
+  uAspect: { value: 1 },
+  uRipple: { value: 1 },
+};
+
+const CHAIN_PARS = /* glsl */ `
+uniform float uChain;
+uniform float uHeat;
+uniform float uPulse;
+uniform float uAge;
+uniform vec2 uCentre;
+uniform vec3 uTint;
+uniform float uAspect;
+uniform float uRipple;
+vec4 chainSample() {
+  if (uChain < 0.5) return texture2D(tDiffuse, vUv);
+  vec2 d = vUv - uCentre;
+  d.x *= uAspect;
+  float r = length(d);
+  vec2 dir = r > 1e-4 ? d / r : vec2(0.0);
+  // The ring of the last wave: it widens and fades as it travels out.
+  float radius = 0.04 + uAge * 0.6;
+  float width = 0.035 + uAge * 0.05;
+  float fade = (1.0 - uAge) * (1.0 - uAge);
+  float ring = exp(-pow((r - radius) / width, 2.0)) * fade * uPulse * uRipple;
+  vec2 offs = dir * ring * 0.022;
+  offs.x /= uAspect;
+  vec2 uv = vUv - offs;
+  // Colours split towards the edges with the charge, and across the ring.
+  vec2 e = vUv - 0.5;
+  float split = uRipple * (uHeat * 0.011 + ring * 0.02);
+  vec3 col;
+  col.r = texture2D(tDiffuse, uv + e * split).r;
+  col.g = texture2D(tDiffuse, uv).g;
+  col.b = texture2D(tDiffuse, uv - e * split).b;
+  // The chain's colour glows in from the edges, and lights the ring a little.
+  float edge = smoothstep(0.3, 1.0, length(e) * 1.414);
+  col += uTint * (edge * uHeat * 0.3 + ring * 0.12);
+  return vec4(col, 1.0);
+}
+`;
+
+/** What the output pass shows of a long chain: see `CHAIN_PARS`. */
+export interface ChainLook {
+  /** How charged the chain is, 0–1. */
+  readonly heat: number;
+  /** Strength of the last wave's ring, 0–1, and how far it has gone (0–1). */
+  readonly pulse: number;
+  readonly age: number;
+  /** Where the last wave burst, in view coordinates (0–1, origin bottom left). */
+  readonly centre: { readonly x: number; readonly y: number };
+  /** The chain's colour (linear). */
+  readonly tint: THREE.Color;
+  /** Reduced motion: no ring and no split, only the colour from the edges. */
+  readonly calm: boolean;
+}
+
 export interface BloomSettings {
   readonly enabled: boolean;
   readonly strength: number;
@@ -76,6 +146,7 @@ export class PostPipeline {
   private readonly renderPass: RenderPass;
   private readonly bloom: UnrealBloomPass;
   private readonly vignette = new Vignette();
+  private readonly output = new OutputPass();
   private enabled = true;
   private strength = 0.9;
   private glow = 1;
@@ -105,7 +176,14 @@ export class PostPipeline {
       1.0, 0.6, 0.22, 0.06, 0.0,
     ];
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    // The output pass draws the look of a long chain as it reads the frame.
+    Object.assign(this.output.uniforms, THREE.UniformsUtils.clone(CHAIN_UNIFORMS));
+    const shader = this.output.material.fragmentShader;
+    this.output.material.fragmentShader = shader
+      .replace('varying vec2 vUv;', `varying vec2 vUv;\n${CHAIN_PARS}`)
+      .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = chainSample();');
+    if (this.output.material.fragmentShader === shader) throw new Error('output shader changed');
+    this.composer.addPass(this.output);
   }
 
   set camera(camera: THREE.Camera) {
@@ -127,6 +205,22 @@ export class PostPipeline {
     this.bloom.strength = this.strength * glow;
   }
 
+  /** The look of a long chain reaction (nothing is drawn while it is not charged). */
+  setChain(look: ChainLook): void {
+    const u = this.output.uniforms as Record<string, THREE.IUniform>;
+    const active = look.heat > 0.001 || (look.pulse > 0.001 && look.age < 1);
+    (u.uChain as THREE.IUniform).value = active ? 1 : 0;
+    if (!active) return;
+    (u.uHeat as THREE.IUniform).value = look.heat;
+    (u.uPulse as THREE.IUniform).value = look.pulse;
+    (u.uAge as THREE.IUniform).value = Math.min(1, look.age);
+    ((u.uCentre as THREE.IUniform).value as THREE.Vector2).set(look.centre.x, look.centre.y);
+    ((u.uTint as THREE.IUniform).value as THREE.Color).copy(look.tint);
+    const size = this.renderer.getDrawingBufferSize(TMP_SIZE);
+    (u.uAspect as THREE.IUniform).value = size.x / Math.max(1, size.y);
+    (u.uRipple as THREE.IUniform).value = look.calm ? 0 : 1;
+  }
+
   /** Size in CSS pixels; the composer applies the renderer's pixel ratio. */
   setSize(width: number, height: number): void {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
@@ -140,7 +234,10 @@ export class PostPipeline {
 
   dispose(): void {
     this.bloom.dispose();
+    this.output.dispose();
     this.vignette.dispose();
     this.composer.dispose();
   }
 }
+
+const TMP_SIZE = new THREE.Vector2();

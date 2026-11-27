@@ -567,6 +567,11 @@ async function main(): Promise<void> {
               await page.evaluate(() => window.__atom.stepAnimation(170));
               await shoot(page, vp, `16-chain-frame${f}`, true);
             }
+            // Late in the chain, closer together: the ring each wave sends out, the charge.
+            for (let f = 0; f < 6; f++) {
+              await page.evaluate(() => window.__atom.stepAnimation(60));
+              await shoot(page, vp, `16-chain-ripple${f}`, true);
+            }
           }
           await page.evaluate(() => {
             window.__atom.setManualClock(false);

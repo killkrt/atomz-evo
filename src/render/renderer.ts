@@ -258,6 +258,11 @@ export class BoardRenderer {
   private gradeMask: THREE.DataTexture | null = null;
   /** How charged a long chain reaction is (0–1): the world's colour and the glow rise with it. */
   private heat = 0;
+  /** The ring of the last wave of a long chain: strength, age (0–1), where, and in what colour. */
+  private pulse = 0;
+  private pulseAge = 1;
+  private readonly pulseCentre = new THREE.Vector2(0.5, 0.5);
+  private readonly chainTint = new THREE.Color(1, 1, 1);
   /** The shake of the view in a long chain reaction (0–1), set by each wave and dying away. */
   private trauma = 0;
   /** The cell whose outlet notches are drawn large (hovered or pressed), or -1. */
@@ -382,6 +387,8 @@ export class BoardRenderer {
     this.emphasised = -1;
     this.heat = 0;
     this.trauma = 0;
+    this.pulse = 0;
+    this.pulseAge = 1;
     if (targets) this.setTargets(targets);
     // A position loaded with a spell to aim is shown muted at once.
     this.aimMute = targets ? 1 : 0;
@@ -986,7 +993,7 @@ export class BoardRenderer {
               this.burstEffect(b.cell, b.player, wave);
             }
             this.cue({ kind: 'burst', wave, cells: bursts.length, player });
-            this.chargeChain(wave, bursts.length);
+            this.chargeChain(wave, bursts, player);
           },
           flights,
           end: () => {
@@ -1205,12 +1212,22 @@ export class BoardRenderer {
    * view a short shake, stronger the longer the chain and the more cells burst
    * at once. Short chains are left as they are.
    */
-  private chargeChain(wave: number, cells: number): void {
-    if (!this.showEffects) return;
+  private chargeChain(wave: number, bursts: readonly MatchEvent[], player: number): void {
+    if (!this.showEffects || !this.board) return;
     const long = smoothstep(3, 12, wave);
     if (long <= 0) return;
+    const cells = bursts.length;
     this.heat = Math.max(this.heat, long);
     this.trauma = Math.max(this.trauma, long * Math.min(1, 0.45 + cells / 10));
+    // The wave's ring leaves from the middle of its bursts, on screen.
+    const mid = new THREE.Vector3();
+    for (const b of bursts) if (b.type === 'burst') mid.add(this.orbCentre(b.cell));
+    mid.multiplyScalar(1 / Math.max(1, cells)).project(this.rig.camera);
+    this.pulseCentre.set((mid.x + 1) / 2, (mid.y + 1) / 2);
+    this.pulse = long * Math.min(1, 0.55 + cells / 8);
+    this.pulseAge = 0;
+    const colour = this.playerColors[player];
+    if (colour) this.chainTint.copy(normalised(colour));
   }
 
   /** A burst: a flash of the player's light, a shockwave on the ground and sparks. */
@@ -1576,6 +1593,8 @@ export class BoardRenderer {
     this.frozen.fill(0);
     this.heat = 0;
     this.trauma = 0;
+    this.pulse = 0;
+    this.pulseAge = 1;
   }
 
   // ---------------------------------------------------------------- clock
@@ -1673,6 +1692,8 @@ export class BoardRenderer {
     // The charge holds through a chain (each wave raises it again) and fades once it ends.
     this.heat = Math.max(0, this.heat - ms / 1500);
     this.trauma = Math.max(0, this.trauma - ms / 420);
+    this.pulseAge = Math.min(1, this.pulseAge + ms / 700);
+    if (this.pulseAge >= 1) this.pulse = 0;
     for (const l of this.leaving) l.age += s;
     this.leaving = this.leaving.filter((l) => l.age < 0.6);
     this.fxAir.update(s);
@@ -1762,6 +1783,14 @@ export class BoardRenderer {
     const heat = smoothstep(0, 1, this.heat);
     worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.22 * heat), 1);
     this.post.setGlow(1 + 0.3 * heat);
+    this.post.setChain({
+      heat,
+      pulse: this.pulse,
+      age: this.pulseAge,
+      centre: this.pulseCentre,
+      tint: this.chainTint,
+      calm: this.reducedMotion,
+    });
   }
 
   /**
@@ -1782,7 +1811,7 @@ export class BoardRenderer {
       return null;
     }
     if (this.reducedMotion || this.paused || this.trauma <= 0.001) return null;
-    const amp = 7 * this.trauma * this.trauma;
+    const amp = 8.4 * this.trauma * this.trauma;
     const t = this.animTime;
     const px = amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 97 + 1.3) * 0.4);
     const py = amp * (Math.sin(t * 73 + 2.1) * 0.6 + Math.sin(t * 89 + 0.4) * 0.4);
