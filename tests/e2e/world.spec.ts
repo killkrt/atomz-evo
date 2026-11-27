@@ -105,3 +105,29 @@ test('the camera keeps its tilt and zoom within limits @desktop', async ({ page 
   expect(low?.pitch).toBeGreaterThan(0.6);
   expect(low?.zoom).toBeGreaterThanOrEqual(0.8);
 });
+
+test('the terrain marks the hovered cell and the pressed cell, and a press that drags away places nothing @desktop', async ({
+  page,
+}) => {
+  await open(page);
+  await island(page, 'citadel');
+  const cell = await page.evaluate(() => {
+    const s = window.__atom.state();
+    return s ? s.x.findIndex((x, i) => x === 5 && s.z[i] === 4) : -1;
+  });
+  const p = await page.evaluate((c) => window.__atom.cellScreenPoint(c), cell);
+  if (!p) throw new Error('cell off screen');
+  await page.mouse.move(p.x, p.y);
+  expect(await page.evaluate(() => window.__atom.pointerMarks())).toEqual({
+    hovered: cell,
+    pressed: -1,
+  });
+  await page.mouse.down();
+  expect((await page.evaluate(() => window.__atom.pointerMarks()))?.pressed).toBe(cell);
+  await page.mouse.move(p.x + 200, p.y + 40, { steps: 4 });
+  expect((await page.evaluate(() => window.__atom.pointerMarks()))?.pressed).toBe(-1);
+  await page.mouse.up();
+  await page.evaluate(() => window.__atom.idle());
+  const count = await page.evaluate((c) => window.__atom.state()?.count[c], cell);
+  expect(count).toBe(0);
+});

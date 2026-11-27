@@ -54,6 +54,8 @@ export interface DebugApi {
   /** Fixes a quality tier (no automatic step-down). */
   setQuality(tier: QualityTier): void;
   quality(): QualityTier | null;
+  /** The cells the terrain marks as hovered and pressed (-1 for none). */
+  pointerMarks(): { hovered: number; pressed: number } | null;
   /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
   setAmbientTime(seconds: number | null): void;
   /** Draw calls and triangles of a frame that also draws the shadows. */
@@ -169,6 +171,7 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     resetCamera: () => getRenderer()?.resetCamera(true),
     setQuality: (tier) => getRenderer()?.setQuality(tier),
     quality: () => getRenderer()?.quality ?? null,
+    pointerMarks: () => getRenderer()?.pointerMarks ?? null,
     setAmbientTime: (seconds) => getRenderer()?.setAmbientTime(seconds),
     frameStats: async () => (await getRenderer()?.measureFrame()) ?? null,
     lastEvents: () => [...controller.events],

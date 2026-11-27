@@ -376,6 +376,11 @@ export class BoardRenderer {
     this.rig.resetView(animated);
   }
 
+  /** The cells marked on the terrain as hovered and pressed, or -1 (debug, tests). */
+  get pointerMarks(): { hovered: number; pressed: number } {
+    return { hovered: this.hovered, pressed: this.pressed };
+  }
+
   get quality(): QualityTier {
     return this.tier;
   }
