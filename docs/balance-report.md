@@ -10,7 +10,7 @@
 
 ## Findings that shaped every test
 
-- **Islands with more than one summit stall.** A summit is a group of cells at one height with only lower cells around it: no burst can reach it. A player who holds a whole summit can never be eliminated by a burst. With two summits, two players settle on one each and never meet. On the first versions of Long Ridge (two peaks) and Archipelago (five isles with a peak each), 52% and 82% of two-player matches without spells never ended; on random islands, 79%. Every curated island now has exactly one summit, and the random island generator guarantees it. Without spells, the curated islands now resolve in 93–100% of matches.
+- **Islands with more than one summit stall.** A summit is a group of cells at one height with only lower cells around it: no burst can reach it. A player who holds a whole summit can never be eliminated by a burst. With two summits, two players settle on one each and never meet. On the first versions of Long Ridge (two peaks) and Archipelago (five isles with a peak each), 52% and 82% of two-player matches without spells never ended; on random islands, 79%. Every curated island now has exactly one summit, and the random island generator guarantees it. Without spells, the curated islands now resolve in 93–100% of matches; random islands without spells still leave 23–27% unresolved, so spells stay the way out of long stand-offs.
 - **Spells that stay until claimed pile up.** A spell that lands on a cell nobody wants to play (an opponent's cell, a full cell that would burst) stays there, and once three such spells sit on the map no new spell can appear. The fortresses that only spells can crack then hold forever.
 
 ## Recommendations

@@ -78,9 +78,9 @@ export function SetupPanel() {
       <section
         ref={panelRef}
         aria-labelledby="setup-heading"
-        className="pointer-events-auto mx-auto flex max-h-[62vh] w-full max-w-[640px] flex-col rounded-[28px] bg-panel-strong shadow-[0_12px_40px_rgb(31_38_44/0.12)] ring-1 ring-line backdrop-blur-xl lg:mx-0 lg:max-h-[calc(100vh-48px)] lg:max-w-[560px]"
+        className="pointer-events-auto mx-auto flex max-h-[70vh] w-full max-w-[640px] flex-col rounded-[28px] bg-panel-strong shadow-[0_12px_40px_rgb(31_38_44/0.12)] ring-1 ring-line backdrop-blur-xl lg:mx-0 lg:max-h-[calc(100vh-48px)] lg:max-w-[560px]"
       >
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-2">
+        <div className="setup-scroll min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-7">
           <h2 id="setup-heading" className="mb-3 text-[20px] font-semibold">
             {strings.setupHeading}
           </h2>
@@ -129,7 +129,7 @@ export function SetupPanel() {
           </Field>
 
           <Field label={strings.mapLabel}>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {[
                 ...curatedIslands.map((m) => ({ id: m.id, name: m.name })),
                 { id: RANDOM_CHOICE, name: strings.randomIsland },
@@ -175,24 +175,44 @@ export function SetupPanel() {
             </div>
           </Field>
 
-          <Field label={strings.burstLabel}>
-            <Segmented<BurstThreshold>
-              label={strings.burstLabel}
-              value={setup.threshold}
-              onChange={(threshold) => choose({ threshold })}
-              options={[
-                { value: 'over', label: strings.thresholdOver, testId: 'threshold-over' },
-                { value: 'at', label: strings.thresholdAt, testId: 'threshold-at' },
-              ]}
-            />
-            <p className="mt-1.5 text-[13px] text-ink-soft">
-              {setup.threshold === 'over' ? strings.thresholdOverHint : strings.thresholdAtHint}
-            </p>
-          </Field>
-
           <div className="grid gap-x-3 sm:grid-cols-2">
+            <Field label={strings.burstLabel}>
+              <Segmented<BurstThreshold>
+                compact
+                label={strings.burstLabel}
+                value={setup.threshold}
+                onChange={(threshold) => choose({ threshold })}
+                options={[
+                  { value: 'over', label: strings.thresholdOver, testId: 'threshold-over' },
+                  { value: 'at', label: strings.thresholdAt, testId: 'threshold-at' },
+                ]}
+              />
+            </Field>
+            <Field label={strings.pacingLabel}>
+              <Segmented<SpellPacing>
+                compact
+                label={strings.pacingLabel}
+                value={setup.pacing}
+                onChange={(pacing) => choose({ pacing })}
+                options={[
+                  {
+                    value: 'stay',
+                    label: strings.pacingStay,
+                    testId: 'pacing-stay',
+                    disabled: setup.spells === 'off',
+                  },
+                  {
+                    value: 'expire',
+                    label: strings.pacingExpire,
+                    testId: 'pacing-expire',
+                    disabled: setup.spells === 'off',
+                  },
+                ]}
+              />
+            </Field>
             <Field label={strings.timerLabel}>
               <Segmented
+                compact
                 label={strings.timerLabel}
                 value={setup.timer}
                 onChange={(timer) => choose({ timer })}
@@ -203,9 +223,9 @@ export function SetupPanel() {
                 }))}
               />
             </Field>
-
             <Field label={strings.spellsLabel}>
               <Segmented
+                compact
                 label={strings.spellsLabel}
                 value={setup.spells}
                 onChange={(spells) => choose({ spells })}
@@ -217,32 +237,16 @@ export function SetupPanel() {
               />
             </Field>
           </div>
-          <Field label={strings.pacingLabel}>
-            <Segmented<SpellPacing>
-              label={strings.pacingLabel}
-              value={setup.pacing}
-              onChange={(pacing) => choose({ pacing })}
-              options={[
-                {
-                  value: 'stay',
-                  label: strings.pacingStay,
-                  testId: 'pacing-stay',
-                  disabled: setup.spells === 'off',
-                },
-                {
-                  value: 'expire',
-                  label: strings.pacingExpire,
-                  testId: 'pacing-expire',
-                  disabled: setup.spells === 'off',
-                },
-              ]}
-            />
-            <p className="mt-1.5 text-[13px] text-ink-soft">
-              {setup.pacing === 'stay' ? strings.pacingStayHint : strings.pacingExpireHint}
-            </p>
-          </Field>
+          <p className="-mt-1 mb-2 text-[13px] leading-snug text-ink-soft" data-testid="rules-hint">
+            {setup.threshold === 'over' ? strings.thresholdOverHint : strings.thresholdAtHint}{' '}
+            {setup.spells === 'off'
+              ? strings.spellsOffHint
+              : setup.pacing === 'stay'
+                ? strings.pacingStayHint
+                : strings.pacingExpireHint}
+          </p>
         </div>
-        <div className="px-5 pt-2 pb-5">
+        <div className="px-5 pt-0 pb-5">
           <Button
             variant="primary"
             className="h-12 w-full text-[16px]"

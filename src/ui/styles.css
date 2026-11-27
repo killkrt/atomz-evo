@@ -63,3 +63,8 @@ body,
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
   pointer-events: none;
 }
+
+/* The setup panel scrolls when it does not fit: its last lines fade out, so the cut reads as more to come. */
+.setup-scroll {
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+}

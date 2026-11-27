@@ -319,11 +319,11 @@ async function main(): Promise<void> {
         window.__atom.loadPosition('lattice', {
           playerCount: 3,
           cells: [
-            { cell: at(0, 0), owner: 0, count: 1 },
+            { cell: at(1, 0), owner: 0, count: 1 },
             { cell: at(1, 1), owner: 0, count: 2 },
-            { cell: at(8, 8), owner: 1, count: 1 },
+            { cell: at(7, 8), owner: 1, count: 1 },
             { cell: at(7, 7), owner: 1, count: 2 },
-            { cell: at(8, 0), owner: 2, count: 1 },
+            { cell: at(7, 0), owner: 2, count: 1 },
             { cell: at(4, 4), owner: 2, count: 3 },
           ],
           removed: [at(4, 1), at(2, 4), at(6, 4), at(4, 7), at(3, 4)],

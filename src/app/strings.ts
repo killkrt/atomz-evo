@@ -26,7 +26,8 @@ export const strings = {
   spellsLabel: 'Spells',
   pacingLabel: 'Spells last',
   pacingStay: 'Until claimed',
-  pacingExpire: 'Three rounds',
+  pacingExpire: '3 rounds',
+  spellsOffHint: 'No spells appear.',
   pacingStayHint: 'A spell waits on its cell until someone claims it.',
   pacingExpireHint:
     'A spell vanishes after three rounds, and spells come more often as the match goes on.',
@@ -50,8 +51,8 @@ export const strings = {
   botTag: 'Bot',
   timerOff: 'Off',
   timerSeconds: (s: number) => `${s} s`,
-  thresholdOver: 'Above its outlets',
-  thresholdAt: 'At its outlets',
+  thresholdOver: 'Above outlets',
+  thresholdAt: 'At outlets',
   thresholdOverHint: 'A cell with 4 outlets bursts at 5 pawns and keeps 1.',
   thresholdAtHint: 'A cell with 4 outlets bursts at 4 pawns and empties.',
   spellSettings: { off: 'Off', rare: 'Rare', normal: 'Normal', frequent: 'Frequent' } as Record<
