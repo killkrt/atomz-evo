@@ -62,53 +62,87 @@ test('a scripted hot-seat match is played to victory through the interface', asy
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
 });
 
-// One match against a bot on every curated island, from the setup panel to the victory.
-// The desktop runs them all; the tablet runs Lattice with touch (the others are tagged @desktop).
-for (const island of curatedIslands) {
-  const tag = island.id === 'lattice' ? '' : ' @desktop';
-  test(`a match against a bot is played from setup to victory on ${island.name}${tag}`, async ({
-    page,
-  }, info) => {
-    const touch = info.project.name === 'tablet';
-    const { seed } = quickBotMatchSeed(island.id);
-    await open(page);
-    await page.getByTestId('players-2').click();
-    await page.getByTestId('seat-0-human').click();
-    await page.getByTestId('seat-1-random').click();
-    await page.getByTestId(`map-${island.id}`).click();
-    await page.getByTestId('spells-normal').click();
-    await page.evaluate((seed) => {
-      window.__atom.setNextSeed(seed);
-      window.__atom.setSpeed(20);
-      window.__atom.setBotDelay(0);
-    }, seed);
-    await page.getByTestId('start').click();
-    await expect(page.getByTestId('seat-1')).toHaveAttribute('data-bot', 'true');
-    let humanMoves = 0;
-    for (let guard = 0; guard < 800; guard++) {
-      await page.evaluate(() => window.__atom.idle());
-      const s = await page.evaluate(() => window.__atom.state());
-      if (!s || s.winner >= 0) break;
-      if (s.current === 1) {
-        // The bot plays on its own.
-        await page.waitForFunction((turn) => {
-          const t = window.__atom.state();
-          return !t || t.turn !== turn || t.winner >= 0 || t.current !== 1;
-        }, s.turn);
-        continue;
-      }
-      if (s.pending) await expect(page.getByTestId('aim')).toBeVisible();
-      const cell = await page.evaluate(() => window.__atom.suggest());
-      await placeByPointer(page, cell, touch);
-      humanMoves++;
+// A whole match against a bot through the real interface, from the setup panel to the victory,
+// on one island (mouse on desktop, touch on tablet). The interface path is the same on every
+// island, so the others get a short start-and-play test below, and the unit tests play whole
+// bot matches on every curated island without a browser (src/bots/bots.test.ts).
+const island = curatedIslands.find((m) => m.id === 'lattice') as (typeof curatedIslands)[number];
+
+test('a match against a bot is played from setup to victory', async ({ page }, info) => {
+  const touch = info.project.name === 'tablet';
+  const { seed } = quickBotMatchSeed(island.id);
+  await open(page);
+  await page.getByTestId('players-2').click();
+  await page.getByTestId('seat-0-human').click();
+  await page.getByTestId('seat-1-random').click();
+  await page.getByTestId(`map-${island.id}`).click();
+  await page.getByTestId('spells-normal').click();
+  await page.evaluate((seed) => {
+    window.__atom.setNextSeed(seed);
+    window.__atom.setSpeed(20);
+    window.__atom.setBotDelay(0);
+  }, seed);
+  await page.getByTestId('start').click();
+  await expect(page.getByTestId('seat-1')).toHaveAttribute('data-bot', 'true');
+  let humanMoves = 0;
+  for (let guard = 0; guard < 800; guard++) {
+    await page.evaluate(() => window.__atom.idle());
+    const s = await page.evaluate(() => window.__atom.state());
+    if (!s || s.winner >= 0) break;
+    if (s.current === 1) {
+      // The bot plays on its own.
+      await page.waitForFunction((turn) => {
+        const t = window.__atom.state();
+        return !t || t.turn !== turn || t.winner >= 0 || t.current !== 1;
+      }, s.turn);
+      continue;
     }
-    await expect(page.getByTestId('victory')).toBeVisible();
-    const end = await page.evaluate(() => window.__atom.state());
-    expect(humanMoves).toBeGreaterThan(5);
-    // The bot played every other turn (a Skip can give a player two turns in a row).
-    expect((end?.turn ?? 0) - humanMoves).toBeGreaterThan(5);
-  });
-}
+    if (s.pending) await expect(page.getByTestId('aim')).toBeVisible();
+    const cell = await page.evaluate(() => window.__atom.suggest());
+    await placeByPointer(page, cell, touch);
+    humanMoves++;
+  }
+  await expect(page.getByTestId('victory')).toBeVisible();
+  const end = await page.evaluate(() => window.__atom.state());
+  expect(humanMoves).toBeGreaterThan(5);
+  // The bot played every other turn (a Skip can give a player two turns in a row).
+  expect((end?.turn ?? 0) - humanMoves).toBeGreaterThan(5);
+});
+
+test('every curated island starts from the setup and takes moves by pointer @desktop', async ({
+  page,
+}) => {
+  for (const other of curatedIslands) {
+    if (other.id === island.id) continue;
+    await test.step(other.name, async () => {
+      await open(page);
+      await page.getByTestId('players-2').click();
+      await page.getByTestId('seat-0-human').click();
+      await page.getByTestId('seat-1-random').click();
+      await page.getByTestId(`map-${other.id}`).click();
+      await page.evaluate(() => {
+        window.__atom.setNextSeed(1);
+        window.__atom.setSpeed(20);
+        window.__atom.setBotDelay(0);
+      });
+      await page.getByTestId('start').click();
+      await expect(page.getByTestId('turn')).toBeVisible();
+      expect(await page.evaluate(() => window.__atom.state()?.mapId)).toBe(other.id);
+      // Three human moves, each answered by the bot.
+      for (let move = 0; move < 3; move++) {
+        await page.waitForFunction(() => {
+          const s = window.__atom.state();
+          return !!s && s.current === 0 && !window.__atom.busy();
+        });
+        const before = await page.evaluate(() => window.__atom.state()?.turn ?? 0);
+        const cell = await page.evaluate(() => window.__atom.suggest());
+        await placeByPointer(page, cell, false);
+        const after = await page.evaluate(() => window.__atom.state()?.turn ?? 0);
+        expect(after, `move on cell ${cell} was not accepted`).toBeGreaterThan(before);
+      }
+    });
+  }
+});
 
 test('a spell is claimed by placing on it and aimed by choosing a cell', async ({ page }, info) => {
   const touch = info.project.name === 'tablet';

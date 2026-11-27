@@ -6,6 +6,7 @@ import {
   createMatch,
   createPosition,
   defaultRules,
+  gameRules,
   isLegal,
 } from '../engine/index.ts';
 import { board } from '../engine/test-helpers.ts';
@@ -103,5 +104,23 @@ describe('reference bots', () => {
     }
     expect(decided).toBeGreaterThan(18);
     expect(greedyWins / decided).toBeGreaterThan(0.75);
+  });
+
+  // The interface plays one whole bot match in the end-to-end tests; the other islands are
+  // played here, with the game's own rules and no browser.
+  it('a match against a bot ends in a victory on every curated island', () => {
+    for (const map of curatedIslands) {
+      const b = boardFromMap(map);
+      for (let seed = 1; seed <= 8; seed++) {
+        const s = createMatch(b, 2, seed, gameRules(2));
+        const bots = [createBot('greedy', botSeed(seed, 0)), createBot('random', botSeed(seed, 1))];
+        while (s.winner < 0 && s.turn < 1500) {
+          const cell = (bots[s.current] as ReturnType<typeof createBot>).choose(s);
+          expect(isLegal(s, cell)).toBe(true);
+          applyMove(s, cell, null);
+        }
+        expect(s.winner, `${map.name}, seed ${seed}: no winner after ${s.turn} turns`).not.toBe(-1);
+      }
+    }
   });
 });
