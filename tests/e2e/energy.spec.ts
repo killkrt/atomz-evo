@@ -5,7 +5,7 @@
  */
 
 import { expect, type Page, test } from '@playwright/test';
-import { open } from './helpers.ts';
+import { open, slow } from './helpers.ts';
 import { longChain, scriptedMatch } from './scripted.ts';
 
 /** Compares what the board shows with the engine state; returns the differences found. */
@@ -53,7 +53,7 @@ async function mismatches(page: Page): Promise<string[]> {
 test('what the board shows after every animation matches the engine state @desktop', async ({
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(slow(240_000));
   await open(page);
   // Spells often, three players: bursts, captures, cuts, every spell and Pulverize come up.
   await page.evaluate(() => {
@@ -126,7 +126,7 @@ test('moves are heard: a placement, a burst and a capture each play their sound 
 });
 
 test('fast-forward appears during a chain reaction and shortens it @desktop', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(slow(180_000));
   const chain = longChain('flat', 3, 9);
   await open(page);
   const timeChain = async (fastForward: boolean): Promise<number> => {
@@ -146,7 +146,7 @@ test('fast-forward appears during a chain reaction and shortens it @desktop', as
     if (!fastForward) {
       // A long chain charges the scene: richer colour and a shake, gone once it ends.
       await expect
-        .poll(() => page.evaluate(() => window.__atom.look()?.heat ?? 0), { timeout: 10_000 })
+        .poll(() => page.evaluate(() => window.__atom.look()?.heat ?? 0), { timeout: slow(10_000) })
         .toBeGreaterThan(0.3);
       expect(await page.evaluate(() => window.__atom.look()?.saturation ?? 1)).toBeGreaterThan(1);
     }
@@ -214,7 +214,7 @@ test('each of six players has a symbol of their own in the HUD', async ({ page }
 test('a big stack shows its number, and the board matches the engine after a victory @desktop', async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(slow(180_000));
   await open(page);
   // A cell left without outlets holds nine pawns: five orbs and the number.
   await page.evaluate(() => {

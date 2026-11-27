@@ -62,7 +62,11 @@ for (const map of curatedIslands) {
   test(`${map.name} looks as approved @desktop`, async ({ page }) => {
     await open(page);
     await island(page, map.id);
-    await expect(page).toHaveScreenshot(`${map.id}.png`, { maxDiffPixelRatio: 0.01 });
+    await expect(page).toHaveScreenshot(`${map.id}.png`, {
+      maxDiffPixelRatio: 0.01,
+      // Each capture of the full scene takes seconds in the pipeline's software renderer.
+      timeout: process.env.CI ? 90_000 : 5_000,
+    });
   });
 }
 

@@ -5,22 +5,12 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { animationsDone, open } from './helpers.ts';
+import { faded, open, slow } from './helpers.ts';
 
 async function axe(page: Page, screen: string): Promise<void> {
   // Let the screen's entrance finish, so colours are checked at their final opacity: a fixed
   // wait is too short on a slow machine, where axe then reads text still fading in.
-  await animationsDone(page);
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('[style*="opacity"]')].every((el) => {
-          const o = el.style.opacity;
-          return o === '' || o === '0' || o === '1';
-        }),
-      ),
-    )
-    .toBe(true);
+  await faded(page);
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
     .analyze();
@@ -54,7 +44,7 @@ async function check(page: Page, screen: string): Promise<void> {
 test('every screen passes the automated accessibility checks and has 44 px targets', async ({
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(slow(240_000));
   await open(page);
   await check(page, 'title');
 

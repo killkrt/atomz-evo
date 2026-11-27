@@ -7,27 +7,45 @@ export function slow(ms: number): number {
   return process.env.CI ? ms * 3 : ms;
 }
 
-/** Waits until every finite animation on the page has finished (looping ones are left). */
-export async function animationsDone(page: Page): Promise<void> {
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document
-            .getAnimations()
-            .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
-            .filter((a) => a.playState === 'running' || a.pending).length,
-      ),
-    )
-    .toBe(0);
+/**
+ * Waits until the interface has stopped fading: no finite animation running and every
+ * element's opacity unchanged over three reads. On a slow machine a fixed wait ends while
+ * text is still fading in.
+ */
+export async function faded(page: Page): Promise<void> {
+  const opacities = () =>
+    page.evaluate(() => {
+      const running = document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+        .some((a) => a.playState === 'running' || a.pending);
+      if (running) return null;
+      return [...document.querySelectorAll('body *')]
+        .map((el) => getComputedStyle(el).opacity)
+        .join(',');
+    });
+  let before: string | null = null;
+  let same = 0;
+  for (let i = 0; i < 100 && same < 2; i++) {
+    await page.waitForTimeout(200);
+    const now = await opacities();
+    same = now !== null && now === before ? same + 1 : 0;
+    before = now;
+  }
+  expect(same, 'the interface kept fading').toBe(2);
 }
 
-/** Opens the game on the title screen, with its font loaded. */
+/**
+ * Opens the game on the title screen, with its font loaded and its panels at rest. The
+ * low quality tier draws the scene several times faster in a software-rendered browser:
+ * these tests check behaviour, while the look is checked at the top tier in world.spec.ts.
+ */
 export async function open(page: Page): Promise<void> {
-  await page.goto('/');
+  await page.goto('/?quality=low');
   await page.waitForFunction(() => window.__atom !== undefined);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(page.getByTestId('title-screen')).toBeVisible();
+  await settled(page);
 }
 
 /** From the title screen to the match setup, by the interface. */

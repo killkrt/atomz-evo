@@ -22,7 +22,7 @@ import { quickPointsMatchSeed } from './scripted.ts';
 test('a points-mode match is played from setup to a victory on points, and the summary matches the engine', async ({
   page,
 }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(slow(240_000));
   const touch = info.project.name === 'tablet';
   const { seed } = quickPointsMatchSeed('lattice');
   await open(page);
@@ -144,17 +144,17 @@ test('pause stops the turn timer and the bots, and resume carries on with the ti
   page,
 }) => {
   await open(page);
-  await page.evaluate(() => {
-    window.__atom.setTimerMs(7000);
+  await page.evaluate((ms) => {
+    window.__atom.setTimerMs(ms);
     window.__atom.newMatch({ mapId: 'terraces', seats: ['human', 'greedy'], timer: 15, seed: 4 });
-  });
+  }, slow(7000));
   await expect(page.getByTestId('countdown')).toBeVisible();
   await page.getByTestId('pause').click();
   await expect(page.getByTestId('pause-menu')).toBeVisible();
   await expect(page.getByTestId('resume')).toBeFocused();
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
   // Longer than the whole timer: nothing happens while paused.
-  await page.waitForTimeout(7500);
+  await page.waitForTimeout(slow(7500));
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
   // Escape closes the menu and resumes; the rest of the time then runs out.
   await page.keyboard.press('Escape');
@@ -204,7 +204,7 @@ test('two humans on one device get a hand-over cue; a bot turn gives none', asyn
 });
 
 test('the lesson teaches every rule on a tiny island, by playing it', async ({ page }, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(slow(180_000));
   const touch = info.project.name === 'tablet';
   await open(page);
   await page.getByTestId('how-to-play').click();
