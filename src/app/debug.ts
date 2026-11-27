@@ -4,7 +4,13 @@
  */
 
 import { botSeed, createBot } from '../bots/index.ts';
-import { cloneMatch, legalMoves, type PositionSpec, SPELLS } from '../engine/index.ts';
+import {
+  cloneMatch,
+  legalMoves,
+  type MatchRules,
+  type PositionSpec,
+  SPELLS,
+} from '../engine/index.ts';
 import { curatedIslands, randomMapId, testMaps } from '../maps/index.ts';
 import type { CameraPose, GreyboxRenderer } from '../render/greybox.ts';
 import { controller } from './controller.ts';
@@ -64,6 +70,7 @@ export interface DebugSnapshot {
   winner: number;
   pending: string | null;
   eliminated: boolean[];
+  rules: MatchRules;
 }
 
 function setupOf(d: DebugSetup): MatchSetup {
@@ -109,6 +116,7 @@ export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
         winner: s.winner,
         pending: s.pending >= 0 ? (SPELLS[s.pending] as string) : null,
         eliminated: Array.from(s.eliminated, (e) => e === 1),
+        rules: { ...s.rules },
       };
     },
     legalMoves: () => {

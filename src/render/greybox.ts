@@ -1333,8 +1333,12 @@ export class GreyboxRenderer {
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hit = this.raycaster.intersectObject(this.columns, false)[0];
-    return hit?.instanceId ?? -1;
+    // Pulverized cells are gone: never picked, even while their column still crumbles.
+    for (const hit of this.raycaster.intersectObject(this.columns, false)) {
+      const c = hit.instanceId ?? -1;
+      if (c >= 0 && this.view.alive[c]) return c;
+    }
+    return -1;
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {

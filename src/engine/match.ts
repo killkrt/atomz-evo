@@ -335,7 +335,9 @@ export function applyMove(s: MatchState, cell: number, events: MatchEvent[] | nu
   }
   if (s.winner === NO_PLAYER && needsTarget(spell)) {
     const kind = SPELLS[spell] as SpellKind;
-    if (hasTarget(s, spell)) {
+    // A player whose own move left them without pawns (a cut chain under the `at`
+    // threshold) is out of the match and cannot aim: the spell is lost.
+    if (!s.eliminated[me] && hasTarget(s, spell)) {
       s.pending = spell;
       if (events) {
         const buf = scratchFor(s.board).moves;

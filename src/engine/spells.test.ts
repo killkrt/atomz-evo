@@ -341,6 +341,27 @@ describe('claiming a spell', () => {
   });
 });
 
+describe('a spell claimed by a player who knocks themselves out', () => {
+  it('after a cut chain under the at threshold', () => {
+    const b = board('11.1');
+    const s = createPosition(b, {
+      playerCount: 3,
+      rules: { ...coreRules, threshold: 'at' },
+      cells: [],
+      played: [],
+      spells: [{ cell: 1, spell: 'remove' }],
+    });
+    // Player 1 places on cell 1: it bursts into cell 0, which bursts back: an endless
+    // chain, cut to nothing. Player 1 is out; the Remove they claimed is lost.
+    const events = play(s, 1);
+    expect(events.some((e) => e.type === 'chainCut')).toBe(true);
+    expect(s.eliminated[0]).toBe(1);
+    expect(s.pending).toBe(NO_SPELL);
+    expect(events).toContainEqual({ type: 'spellFizzled', player: 0, spell: 'remove' });
+    expect(s.eliminated[s.current]).toBe(0);
+  });
+});
+
 describe('Skip', () => {
   it('makes the next player in turn order lose their turn', () => {
     const b = board('111111');

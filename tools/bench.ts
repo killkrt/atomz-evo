@@ -1,5 +1,6 @@
 /**
- * Engine benchmark: random moves on a 6×6 flat map with events off.
+ * Engine benchmark: random moves on a 6×6 flat map with events off, under the
+ * default rules (spells on, so spell targets count as moves too).
  * Budget (development plan §2): at least 100,000 moves per second on one core.
  * Exits with an error when the budget is not met.
  */

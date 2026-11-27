@@ -187,11 +187,17 @@ test('the setup offers random islands and keeps the island fit for the players',
   await page.getByTestId('players-6').click();
   await expect(page.getByTestId('map-citadel')).toBeDisabled();
   await expect(page.getByTestId('map-terraces')).toHaveAttribute('aria-pressed', 'true');
+  // Spell pacing only means something with spells on.
+  await page.getByTestId('spells-off').click();
+  await expect(page.getByTestId('pacing-expire')).toBeDisabled();
+  await page.getByTestId('spells-frequent').click();
+  await page.getByTestId('pacing-expire').click();
   await page.getByTestId('map-random').click();
   await page.getByTestId('start').click();
   const s = await page.evaluate(() => window.__atom.state());
   expect(s?.playerCount).toBe(6);
   expect(s?.mapId).toMatch(/^random-6-/);
+  expect(s?.rules).toMatchObject({ spellInterval: 4, spellLifetime: 18, spellRamp: 60 });
 });
 
 test('an opponent cell cannot be chosen and the turn passes in order', async ({ page }, info) => {

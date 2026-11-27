@@ -43,8 +43,8 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 - A match starts on an **empty map**. From the very first turn each player places freely, so the opening is already part of the strategy. Known risk: whoever plays first can claim the best high ground.
 - Players act in a fixed order, and seat 1 always plays first, also when a match is restarted.
 - On their turn, a player places **one pawn** on a cell that is either empty or already owned by them. Cells owned by an opponent cannot be chosen.
-- Passing is not allowed.
-- By default there is no time limit. A **turn timer** can be switched on when setting up a match; when it runs out, a pawn is placed at random for that player.
+- Passing is not allowed. The one exception is forced: a player who has no cell left to play on (every cell still on the map is owned by someone else, which only spells or a player's first turn can bring about) loses that turn.
+- By default there is no time limit. A **turn timer** can be switched on when setting up a match; when it runs out, a pawn is placed at random for that player. Aiming a spell (§4) is a decision of its own with a fresh timer; if that one runs out, the target is drawn at random too.
 
 ### 3.4 Overload and chain reaction
 
@@ -65,14 +65,19 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 
 Every few turns, at irregular intervals, a spell appears on a random cell, **empty or occupied**, so spells stay in play even when the map is full. Spells are **visible to all players** as soon as they appear, so they become objectives to race and fight for.
 
+- How often spells appear is set for each match: on average every 16, 8 or 4 turns (rare, normal, frequent), or never. Each gap is drawn between half and one and a half times the average. At most three spells are on the map at once. Which spell appears is drawn with equal chances.
+- A spell appears on a cell still in play: never on scenery or on a pulverized cell.
 - A spell is activated **only by a player placing a pawn** on its cell during their turn. Pawns thrown by a burst do not activate it.
 - A burst can still change who owns the spell's cell, and therefore who is able to place a pawn there and claim the spell.
-- A spell stays on its cell until someone activates it **(assumption)**.
-- Spells that need a target can be aimed at **any cell on the map**, including the fortified high ground.
+- A spell stays on its cell until someone activates it **(assumption)**. The balance lab tested spells that vanish after a few rounds instead; the match setup offers both (see [Open questions](#open-questions)).
+- The placement that claims a spell, and any chain reaction it starts, resolve first. Then, if the match is not over, the same player aims the spell, still in the same turn.
+- Spells that need a target can be aimed at **any cell on the map**, including the fortified high ground: Remove at any cell holding pawns, the player's own included; Convert at any cell of an opponent; Pulverize at any cell still on the map, empty or own included. Scenery cannot be aimed at.
+- A spell that has no possible target when it is claimed (Convert before any opponent owns a cell) is lost without effect.
+- A player left without pawns by a spell is eliminated, under the same rule as in §3.5: never before their first turn.
 
 | Spell         | Effect                                                                                 |
 | ------------- | -------------------------------------------------------------------------------------- |
-| **Skip**      | The next player in turn order loses their turn.                                        |
+| **Skip**      | The next player in turn order still in the match loses their turn.                     |
 | **Remove**    | Remove one pawn from a cell chosen by the player.                                      |
 | **Pulverize** | A cell chosen by the player is removed from the map for good, together with its pawns. |
 | **Convert**   | All pawns on a cell chosen by the player become the player's own.                      |
@@ -81,6 +86,8 @@ Consequences of Pulverize:
 
 - Cells that had the pulverized cell as an outlet lose one point of capacity, and burst at once if they are now over it.
 - The map changes shape and shrinks during the match; it can even be split into separate pieces.
+- When cells of several players burst at once after a Pulverize, they burst in turn order, starting from the player who aimed it.
+- A spell waiting on the pulverized cell is lost with it. A cell left with no neighbours to send to never bursts again (§3.1).
 
 The list of spells is expected to grow.
 
@@ -90,6 +97,19 @@ The list of spells is expected to grow.
 - The map shape is part of the strategy: plateaus, terraces, basins and narrow ridges produce cells with very different capacities, and height decides which way pawns can flow.
 - Maps come from two sources: a **curated set of hand-made islands**, each with its own name and character, and a **random island** mode that generates a new map for every match. Generated maps also give the AI endless variety to train on.
 - **Scenery is an obstacle.** A cell taken up by trees, ruins or water is not playable: no pawn can be placed on it and it receives no pawns, so it does not count as an outlet for the cells around it. Scenery adds no rules of its own; it only shapes the map. Playable and blocked cells must be told apart at a glance.
+- **One summit per island.** A summit is a group of cells at one height that every other cell beside it is lower than: no burst can reach it, so a player who owns all of it can never be eliminated by a burst. An island with two summits lets two players settle on one each and never meet; only spells can then end the match. Every curated island, and every random island, therefore has exactly one summit (the balance lab found islands with several summits stalling in most matches without spells).
+- **The curated islands**, each built around one idea:
+
+  | Island        | Idea                                                                 | Players |
+  | ------------- | -------------------------------------------------------------------- | ------- |
+  | Citadel       | A walled plateau in the middle rules the plain (plateau fortress).   | 2–4     |
+  | Terraces      | Broad steps down a hillside, each pouring onto the one below.        | 2–6     |
+  | Sunken Garden | High ground rings a sunken floor that nothing climbs out of (basin). | 2–4     |
+  | Long Ridge    | A narrow ridge with one peak splits a high plain from a low one.     | 2–4     |
+  | Archipelago   | Small isles joined by single-file causeways: every link a chokepoint. | 2–6     |
+  | Lattice       | Thin paths hold the island together: fragile to Pulverize.           | 2–4     |
+
+- **Random islands** are drawn from a seed for a given number of players, with guarantees: the island and its playable cells are each one piece; there are at least six playable cells per player plus twelve; there are at least three height levels and no level holds more than 60% of the cells; there is one summit.
 
 ## 6. Players and AI
 
@@ -122,11 +142,11 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 ## Open questions
 
-No design question is open at the moment. Still to be confirmed or tuned:
+No design question is open at the moment. Still to be confirmed or tuned, at the M2 review; the balance lab's evidence and recommendation for each is in the [balance report](balance-report.md):
 
-- **Burst threshold** — a cell bursts at its number of outlets plus one (current rule), or at its number of outlets. With the second rule a cell that bursts with exactly that many pawns empties and becomes free, so high ground is no longer a closed fortress (§3.2), a cell with a single outlet bursts as soon as a pawn is placed on it, and an endless chain that is cut leaves each cell one pawn below its number of outlets. In a first greedy-bot test without spells it shortened matches on open ground by about a third and lengthened them on Basin and Ridge. To be decided at the M2 review with balance data: one rule or the other, or both as a match option (an AI would then need training for each).
-- **Long matches on maps with closed areas** — on the Basin and Ridge test map, greedy bots need about 500 moves per match, against about 100 to 130 on the other test maps, and human matches have no turn limit. To be decided at the M2 review with balance data, spells included.
-- **Spells stay until activated** — the point marked **(assumption)** in §4.
-- **Spell frequency** — how often spells appear. It decides how long a fortress can hold and how long matches last (see [High ground as a fortress](#32-high-ground-as-a-fortress)).
-- **First-player advantage** — whether free placement on an empty map needs a counterweight once the game is played (for instance rotating who starts).
-- **Skip with two players** — in a two-player match Skip amounts to an extra turn for whoever activates it; to be checked for balance.
+- **Burst threshold** — a cell bursts at its number of outlets plus one (current rule), or at its number of outlets. With the second rule a cell that bursts with exactly that many pawns empties and becomes free, so high ground is no longer a closed fortress (§3.2), a cell with a single outlet bursts as soon as a pawn is placed on it, and an endless chain that is cut leaves each cell one pawn below its number of outlets. Lab: the second rule ends many matches on the second player's first move; keep the current rule.
+- **Long matches** — with the rules as written, many bot matches never end, on every island. Lab: make spells vanish after three rounds and come twice as often every 60 turns; together they end every match.
+- **Spells stay until activated** — the point marked **(assumption)** in §4. Lab: no, they vanish after three rounds (see the previous point).
+- **Spell frequency** — how often spells appear. It decides how long a fortress can hold and how long matches last (see [High ground as a fortress](#32-high-ground-as-a-fortress)). Lab: on average every 8 turns.
+- **First-player advantage** — whether free placement on an empty map needs a counterweight (for instance rotating who starts). Lab: no counterweight needed.
+- **Skip with two players** — in a two-player match Skip amounts to an extra turn for whoever activates it. Lab: keep it; it is the least decisive of the four spells.
