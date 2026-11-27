@@ -73,7 +73,6 @@ export const strings = {
   playersInMatch: 'Players in this match',
   webglMissing: 'This browser cannot display the 3D board (WebGL 2 is not available).',
   spellName: (spell: SpellKind) => spellNames[spell],
-  spellLabels: spellNames,
   spellEffect: {
     skip: 'The next player loses their turn.',
     remove: 'Choose a cell: one pawn is taken off it.',

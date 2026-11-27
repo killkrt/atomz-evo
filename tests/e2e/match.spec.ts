@@ -176,7 +176,7 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
       }),
     { own, enemy, spellCell, target },
   );
-  await expect(page.locator(`.spell-label[data-cell="${spellCell}"]`)).toHaveText('Pulverize');
+  expect((await page.evaluate(() => window.__atom.shown()))[spellCell]?.spell).toBe('pulverize');
   await placeByPointer(page, spellCell, touch);
   await expect(page.getByTestId('aim')).toHaveText('Aim Pulverize');
   expect(await page.evaluate(() => window.__atom.state()?.pending)).toBe('pulverize');
@@ -189,7 +189,7 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
   expect(s?.current).toBe(1);
   // The cell beside it lost an outlet.
   expect(s?.capacity[enemy]).toBe(1);
-  await expect(page.locator(`.spell-label[data-cell="${spellCell}"]`)).toBeHidden();
+  expect((await page.evaluate(() => window.__atom.shown()))[spellCell]?.spell).toBeNull();
 });
 
 test('the turn timer plays a random pawn when it runs out', async ({ page }) => {

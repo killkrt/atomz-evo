@@ -4,14 +4,14 @@
  *   away from bursting;
  * - a glow for hover, the pressed cell, cells a spell can be aimed at and
  *   refused taps;
- * - the owner's mark: a soft pool of their colour under the orbs and their
- *   symbol, turned to face the viewer (the second cue besides colour);
+ * - the owner's border: a thin line just inside the edge in the owner's
+ *   colour, thicker on a cell one pawn away from bursting (user decision at
+ *   the M4 review: a border, not a symbol, on the board);
  * - the sigil of a spell waiting on the cell, a slowly turning ring.
  * None of them is brighter than its colour: only the orbs glow.
  */
 
 import * as THREE from 'three';
-import { SYMBOL_SDF_GLSL } from './symbols.ts';
 
 const SLOTS = 4;
 const FRAME = 0;
@@ -69,7 +69,6 @@ uniform float uTime;
 varying vec2 vUv;
 varying vec4 vColour;
 varying vec3 vStyle;
-${SYMBOL_SDF_GLSL}
 float roundedSquare(vec2 p, float half_, float r) {
   vec2 q = abs(p) - vec2(half_ - r);
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -91,17 +90,11 @@ void main() {
     // Flat fill (pressed, targets, refusals).
     alpha = inside * 0.85;
   } else if (style < 3.5) {
-    // Owner's mark: a pool of colour and the symbol, upright for the viewer.
-    vec2 fwd = vec2(-sin(uYaw), -cos(uYaw));
-    vec2 right = vec2(cos(uYaw), -sin(uYaw));
-    vec2 p = vec2(dot(vUv, right), dot(vUv, fwd)) / 0.33;
-    float s = symbolSdf(p, vStyle.y) * 0.33;
-    float saa = fwidth(s) * 1.3;
-    float line = 1.0 - smoothstep(0.012, 0.012 + saa, abs(s) - 0.011);
-    float fill = 1.0 - smoothstep(-saa, saa, s);
-    float pool = inside * (1.0 - smoothstep(0.0, 0.5, length(vUv))) ;
-    // vStyle.z: 0 at rest, 1 on a full cell (stronger fill).
-    alpha = max(line, max(fill * mix(0.06, 0.1, vStyle.z), pool * 0.06));
+    // Owner's border just inside the edge; vStyle.z is 1 on a full cell (a thicker band
+    // and a faint wash of the colour).
+    float width = mix(0.028, 0.055, vStyle.z);
+    float band = smoothstep(-width - aa, -width, d) * inside;
+    alpha = max(band, inside * 0.1 * vStyle.z);
   } else {
     // Spell sigil: a ring of dashes turning slowly, with a soft inner disc.
     float r = length(vUv);
@@ -149,7 +142,7 @@ void main() {
     this.set(cell * SLOTS + GLOW, colour, colour ? strength : 0, style, 0, 0);
   }
 
-  /** The owner's mark: colour, symbol index, and how full the cell is (0 or 1). */
+  /** The owner's border: colour, owner (unused by the shader), and how full the cell is (0 or 1). */
   emblem(
     cell: number,
     colour: THREE.Color | null,

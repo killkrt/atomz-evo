@@ -31,7 +31,6 @@ export function App() {
         players: playerColors,
         onCellTap: (cell) => void controller.play(cell),
         isPlayable: (cell) => controller.isPlayable(cell),
-        spellLabels: strings.spellLabels,
         onCue: (cue) => sound.cue(cue),
       });
     } catch {

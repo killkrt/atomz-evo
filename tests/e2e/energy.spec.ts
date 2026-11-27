@@ -191,9 +191,7 @@ test('settings change animation, motion and sound, and are kept after a reload',
   await expect(page.getByTestId('settings-panel')).toBeHidden();
 });
 
-test('each of six players has a symbol of their own, in the HUD as on the board', async ({
-  page,
-}) => {
+test('each of six players has a symbol of their own in the HUD', async ({ page }) => {
   await open(page);
   await page.evaluate(() => window.__atom.newMatch({ mapId: 'flat', players: 6, seed: 1 }));
   const symbols: string[] = [];

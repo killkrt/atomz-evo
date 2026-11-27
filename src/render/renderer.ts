@@ -41,8 +41,6 @@ export interface RendererOptions {
   readonly onCellTap: (cell: number) => void;
   /** Whether a cell can be played now (hover and press marks show only on those). */
   readonly isPlayable: (cell: number) => boolean;
-  /** Short label of each spell for its marker on the board (interface text). */
-  readonly spellLabels: Readonly<Record<SpellKind, string>>;
   /** Called as each part of a move starts to be shown. */
   readonly onCue?: (cue: Cue) => void;
 }
@@ -188,7 +186,6 @@ export class BoardRenderer {
   /** Source and target cell of each chevron (one per outlet of the board). */
   private chevronLinks: Int32Array = new Int32Array(0);
   private chevronMatrices: THREE.Matrix4[] = [];
-  private spellLabels: (HTMLDivElement | null)[] = [];
   /** Spell markers growing in (1 → 0). */
   private spellPops: Float32Array = new Float32Array(0);
   private leaving: LeavingToken[] = [];
@@ -365,8 +362,6 @@ export class BoardRenderer {
     this.buildBoard();
     for (const l of this.labels) l?.remove();
     this.labels = new Array(n).fill(null);
-    for (const l of this.spellLabels) l?.remove();
-    this.spellLabels = new Array(n).fill(null);
     this.rig.frame(this.world.centre, this.world.radius, this.world.outline);
     this.rig.resetView(false);
   }
@@ -528,7 +523,6 @@ export class BoardRenderer {
     canvas.removeEventListener('wheel', this.onWheel);
     canvas.removeEventListener('contextmenu', this.onContextMenu);
     for (const l of this.labels) l?.remove();
-    for (const l of this.spellLabels) l?.remove();
     this.world.dispose();
     this.orbs.dispose();
     this.flightOrbs.dispose();
@@ -699,8 +693,8 @@ export class BoardRenderer {
       this.shownFull[c] = full ? 1 : 0;
       if (o >= 0) {
         this.ownerColour(c, o, colour);
-        overlay.emblem(c, colour, o, full ? 1 : 0, 0.95);
-        overlay.frame(c, full ? colour : null, 1);
+        overlay.emblem(c, colour, o, full ? 1 : 0, 1);
+        overlay.frame(c, null);
       } else {
         overlay.emblem(c, null, 0, 0);
         overlay.frame(c, null);
@@ -1567,7 +1561,6 @@ export class BoardRenderer {
       for (const w of waiters) w(this.stats);
     }
     this.updateLabels();
-    this.updateSpellLabels(this.ambient);
     if (!this.tierLocked) {
       const next = this.watch.sample(dt, this.tier, this.animating || shadows);
       if (next) this.setQuality(next, false);
@@ -1752,40 +1745,6 @@ export class BoardRenderer {
       this.tokens.add(p.x, p.y, p.z, size, l.spell, Math.max(0, fade));
     }
     this.tokens.end();
-  }
-
-  /** A small label naming the spell, just above each token. */
-  private updateSpellLabels(seconds: number): void {
-    const board = this.board;
-    if (!board) return;
-    const layer = this.opts.labelLayer;
-    const width = layer.clientWidth;
-    const height = layer.clientHeight;
-    for (let c = 0; c < board.cellCount; c++) {
-      const k = this.view.spell[c] as number;
-      let label = this.spellLabels[c] ?? null;
-      if (k < 0 || !this.view.alive[c]) {
-        if (label) label.style.display = 'none';
-        continue;
-      }
-      if (!label) {
-        label = document.createElement('div');
-        label.className = 'spell-label';
-        label.dataset.cell = String(c);
-        layer.appendChild(label);
-        this.spellLabels[c] = label;
-      }
-      const spell = SPELLS[k] as SpellKind;
-      const text = this.opts.spellLabels[spell];
-      if (label.textContent !== text) label.textContent = text;
-      if (label.dataset.spell !== spell) label.dataset.spell = spell;
-      const p = this.spellTop(c, seconds)
-        .add(new THREE.Vector3(0, 0.38, 0))
-        .project(this.rig.camera);
-      label.style.display = 'block';
-      label.style.opacity = String(1 - (this.spellPops[c] as number));
-      label.style.transform = `translate(${((p.x + 1) / 2) * width}px, ${((1 - p.y) / 2) * height}px) translate(-50%, -100%)`;
-    }
   }
 
   private updateLabels(): void {
