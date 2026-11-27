@@ -41,7 +41,7 @@ Every question to the user must be:
 - **TypeScript only**, strict. Lint and format with Biome (`typescript-eslint` does not support TypeScript 7).
 - **The engine is pure and deterministic**: no DOM, no clock, no dependencies, all randomness from the seeded generator in the match state. `engine/`, `maps/`, `bots/` and `ai/` never import from `render/`, `ui/`, `audio/` or `app/`.
 - **Rendering, sound and animation are driven only by engine events**, never by reading or guessing state changes.
-- **All assets are procedural**: geometry, textures and sounds are generated in code. Do not add model, texture or audio files.
+- **All assets are procedural**: geometry, textures and sound effects are generated in code. Do not add model, texture or audio files. The one exception is the music tracks in `audio/music/`: the user adds them; never add, change or remove them yourself.
 - **Desktop and tablet, mouse and touch**: use Pointer Events, keep touch targets at 44 px or more, never depend on hover.
 - **Interface text is English** and lives in the single strings module.
 - **Client only**: no server, no network calls at run time.

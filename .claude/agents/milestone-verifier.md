@@ -24,7 +24,7 @@ You did not write this code. Do not take the developer's word, commit messages o
    - Where a criterion is about behaviour in the game, find the end-to-end test that exercises it and read that test to confirm it really does; it runs on the pipeline. If no test covers the behaviour, report the criterion as *could not verify* and name the missing test. Write a script of your own only when a criterion can be settled no other way: one script at most, in your scratch directory, run in the foreground with a two-minute limit.
    - Compare the implemented rules with the concept, rule by rule, for the rules in this milestone's scope. Report any rule the code implements differently and any case the concept leaves undefined that the code had to decide.
    - Search for stubs and placeholders inside the milestone's scope: unimplemented branches, hard-coded stand-ins, disabled tests, "todo" and "fixme" notes.
-   - Check the import rule (the engine, maps, bots and AI never import rendering, interface, audio or app code), that no model, texture or audio files were added, and that interface text lives in the strings module.
+   - Check the import rule (the engine, maps, bots and AI never import rendering, interface, audio or app code), that no model, texture or audio files were added (the music tracks the user adds in `audio/music/` are allowed), and that interface text lives in the strings module.
    - Check that the concept and the plan reflect what was built, including the plan's status table.
 
 Do not modify any file in the project, and do not fix what you find. Leave the working tree as you found it; stop any process you start.
