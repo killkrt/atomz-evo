@@ -1,20 +1,23 @@
 import { expect, type Page, test } from '@playwright/test';
-import { scriptedMatch } from './scripted.ts';
+import { curatedIslands } from '../../src/maps/index.ts';
+import { quickBotMatchSeed, scriptedMatch } from './scripted.ts';
 
-async function openSetup(page: Page): Promise<void> {
+async function open(page: Page): Promise<void> {
   await page.goto('/');
   await page.waitForFunction(() => window.__atom !== undefined);
 }
 
-async function startFromSetup(page: Page, mapId: string, players: number): Promise<void> {
-  await page.getByTestId(`players-${players}`).click();
-  await page.getByTestId(`map-${mapId}`).click();
-  await page.getByTestId('start').click();
+/** Starts a hot-seat match of human seats through the debug interface. */
+async function hotSeat(page: Page, mapId: string, players: number): Promise<void> {
+  await page.evaluate(({ mapId, players }) => window.__atom.newMatch({ mapId, players, seed: 1 }), {
+    mapId,
+    players,
+  });
   await expect(page.getByTestId('turn')).toBeVisible();
   await page.evaluate(() => window.__atom.idle());
 }
 
-/** Places a pawn by clicking (or tapping) the cell on the canvas, then waits for the animation. */
+/** Clicks (or taps) a cell on the canvas, then waits for the animation. */
 async function placeByPointer(page: Page, cell: number, touch: boolean): Promise<void> {
   await page.evaluate(() => window.__atom.idle());
   const point = await page.evaluate((c) => window.__atom.cellScreenPoint(c), cell);
@@ -24,11 +27,22 @@ async function placeByPointer(page: Page, cell: number, touch: boolean): Promise
   await page.evaluate(() => window.__atom.idle());
 }
 
-test('a scripted match is played to victory through the interface', async ({ page }, info) => {
+const cellAt = (page: Page, x: number, z: number) =>
+  page.evaluate(
+    ({ x, z }) => {
+      const s = window.__atom.state();
+      return s ? s.x.findIndex((cx, i) => cx === x && s.z[i] === z) : -1;
+    },
+    { x, z },
+  );
+
+test('a scripted hot-seat match is played to victory through the interface', async ({
+  page,
+}, info) => {
   const touch = info.project.name === 'tablet';
   const { moves, winner } = scriptedMatch('flat', 2, 3);
-  await openSetup(page);
-  await startFromSetup(page, 'flat', 2);
+  await open(page);
+  await hotSeat(page, 'flat', 2);
   await page.evaluate(() => window.__atom.setSpeed(12));
   for (const [i, cell] of moves.entries()) {
     const before = await page.evaluate(() => window.__atom.state()?.turn);
@@ -48,10 +62,142 @@ test('a scripted match is played to victory through the interface', async ({ pag
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
 });
 
+// One match against a bot on every curated island, from the setup panel to the victory.
+// The tablet runs one island with touch; the desktop runs them all.
+for (const island of curatedIslands) {
+  test(`a match against a bot is played from setup to victory on ${island.name}`, async ({
+    page,
+  }, info) => {
+    const touch = info.project.name === 'tablet';
+    test.skip(touch && island.id !== 'lattice', 'the tablet plays one island');
+    const { seed } = quickBotMatchSeed(island.id);
+    await open(page);
+    await page.getByTestId('players-2').click();
+    await page.getByTestId('seat-0-human').click();
+    await page.getByTestId('seat-1-random').click();
+    await page.getByTestId(`map-${island.id}`).click();
+    await page.getByTestId('spells-normal').click();
+    await page.evaluate((seed) => {
+      window.__atom.setNextSeed(seed);
+      window.__atom.setSpeed(20);
+      window.__atom.setBotDelay(0);
+    }, seed);
+    await page.getByTestId('start').click();
+    await expect(page.getByTestId('seat-1')).toHaveAttribute('data-bot', 'true');
+    let humanMoves = 0;
+    for (let guard = 0; guard < 800; guard++) {
+      await page.evaluate(() => window.__atom.idle());
+      const s = await page.evaluate(() => window.__atom.state());
+      if (!s || s.winner >= 0) break;
+      if (s.current === 1) {
+        // The bot plays on its own.
+        await page.waitForFunction((turn) => {
+          const t = window.__atom.state();
+          return !t || t.turn !== turn || t.winner >= 0 || t.current !== 1;
+        }, s.turn);
+        continue;
+      }
+      if (s.pending) await expect(page.getByTestId('aim')).toBeVisible();
+      const cell = await page.evaluate(() => window.__atom.suggest());
+      await placeByPointer(page, cell, touch);
+      humanMoves++;
+    }
+    await expect(page.getByTestId('victory')).toBeVisible();
+    const end = await page.evaluate(() => window.__atom.state());
+    expect(humanMoves).toBeGreaterThan(5);
+    // The bot played every other turn (a Skip can give a player two turns in a row).
+    expect((end?.turn ?? 0) - humanMoves).toBeGreaterThan(5);
+  });
+}
+
+test('a spell is claimed by placing on it and aimed by choosing a cell', async ({ page }, info) => {
+  const touch = info.project.name === 'tablet';
+  await open(page);
+  await hotSeat(page, 'citadel', 2);
+  await page.evaluate(() => window.__atom.setSpeed(8));
+  const [own, enemy, spellCell, target] = await Promise.all([
+    cellAt(page, 1, 1),
+    cellAt(page, 6, 6),
+    cellAt(page, 2, 1),
+    cellAt(page, 5, 6),
+  ]);
+  await page.evaluate(
+    ({ own, enemy, spellCell, target }) =>
+      window.__atom.loadPosition('citadel', {
+        playerCount: 2,
+        cells: [
+          { cell: own, owner: 0, count: 1 },
+          { cell: enemy, owner: 1, count: 1 },
+          { cell: target, owner: 1, count: 2 },
+        ],
+        spells: [{ cell: spellCell, spell: 'pulverize' }],
+        rules: {
+          threshold: 'over',
+          spellInterval: 0,
+          spellLifetime: 0,
+          maxSpells: 3,
+          skipWithTwo: true,
+          spellRamp: 0,
+        },
+      }),
+    { own, enemy, spellCell, target },
+  );
+  await expect(page.locator(`.spell-label[data-cell="${spellCell}"]`)).toHaveText('Pulverize');
+  await placeByPointer(page, spellCell, touch);
+  await expect(page.getByTestId('aim')).toHaveText('Aim Pulverize');
+  expect(await page.evaluate(() => window.__atom.state()?.pending)).toBe('pulverize');
+  // The turn is still player 1's until the target is chosen.
+  expect(await page.evaluate(() => window.__atom.state()?.current)).toBe(0);
+  await placeByPointer(page, target, touch);
+  const s = await page.evaluate(() => window.__atom.state());
+  expect(s?.alive[target]).toBe(false);
+  expect(s?.pending).toBeNull();
+  expect(s?.current).toBe(1);
+  // The cell beside it lost an outlet.
+  expect(s?.capacity[enemy]).toBe(1);
+  await expect(page.locator(`.spell-label[data-cell="${spellCell}"]`)).toBeHidden();
+});
+
+test('the turn timer plays a random pawn when it runs out', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    window.__atom.setTimerMs(1200);
+    window.__atom.newMatch({ mapId: 'terraces', players: 2, timer: 15, seed: 4 });
+  });
+  await expect(page.getByTestId('countdown')).toBeVisible();
+  await page.waitForFunction(() => window.__atom.state()?.turn === 1, undefined, {
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId('notice')).toContainText('Time ran out');
+  const s = await page.evaluate(() => window.__atom.state());
+  expect(s?.owner.filter((o) => o === 0)).toHaveLength(1);
+  await page.evaluate(() => window.__atom.setTimerMs(null));
+});
+
+test('the setup offers random islands and keeps the island fit for the players', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('map-random').click();
+  const first = await page.getByTestId('random-name').textContent();
+  await page.getByTestId('new-island').click();
+  await expect(page.getByTestId('random-name')).not.toHaveText(first ?? '');
+  // Six players: the islands made for four give way.
+  await page.getByTestId('map-citadel').click();
+  await page.getByTestId('players-6').click();
+  await expect(page.getByTestId('map-citadel')).toBeDisabled();
+  await expect(page.getByTestId('map-terraces')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('map-random').click();
+  await page.getByTestId('start').click();
+  const s = await page.evaluate(() => window.__atom.state());
+  expect(s?.playerCount).toBe(6);
+  expect(s?.mapId).toMatch(/^random-6-/);
+});
+
 test('an opponent cell cannot be chosen and the turn passes in order', async ({ page }, info) => {
   const touch = info.project.name === 'tablet';
-  await openSetup(page);
-  await startFromSetup(page, 'two-levels', 3);
+  await open(page);
+  await hotSeat(page, 'two-levels', 3);
   await page.evaluate(() => window.__atom.setSpeed(0));
   await placeByPointer(page, 10, touch);
   await expect(page.getByTestId('turn')).toContainText('Player 2');
@@ -65,8 +211,8 @@ test('an opponent cell cannot be chosen and the turn passes in order', async ({ 
 });
 
 test('dragging rotates the camera without placing a pawn @mouse', async ({ page }) => {
-  await openSetup(page);
-  await startFromSetup(page, 'basin-ridge', 2);
+  await open(page);
+  await hotSeat(page, 'basin-ridge', 2);
   const before = await page.evaluate(() => window.__atom.camera());
   const point = await page.evaluate(() => window.__atom.cellScreenPoint(20));
   if (!point || !before) throw new Error('No board');
@@ -81,8 +227,11 @@ test('dragging rotates the camera without placing a pawn @mouse', async ({ page 
 });
 
 test('restart and new match return to a fresh game', async ({ page }) => {
-  await openSetup(page);
-  await startFromSetup(page, 'flat', 4);
+  await open(page);
+  await page.getByTestId('players-4').click();
+  for (const seat of [0, 1, 2, 3]) await page.getByTestId(`seat-${seat}-human`).click();
+  await page.getByTestId('map-terraces').click();
+  await page.getByTestId('start').click();
   await page.evaluate(() => window.__atom.setSpeed(0));
   await page.evaluate(() => window.__atom.play(0));
   await page.getByRole('button', { name: 'Restart' }).click();
@@ -109,82 +258,76 @@ test('restart and new match return to a fresh game', async ({ page }) => {
 });
 
 test('touch targets are at least 44 px', async ({ page }) => {
-  await openSetup(page);
-  const sizes = await page.locator('button').evaluateAll((els) =>
-    els.map((el) => {
-      const r = el.getBoundingClientRect();
-      return { text: el.textContent, w: r.width, h: r.height };
-    }),
-  );
-  for (const s of sizes) {
-    expect(s.h, `${s.text}`).toBeGreaterThanOrEqual(44);
-    expect(s.w, `${s.text}`).toBeGreaterThanOrEqual(44);
-  }
-  await startFromSetup(page, 'flat', 2);
-  for (const b of await page.locator('button').all()) {
-    const r = await b.boundingBox();
-    expect(r?.height ?? 0).toBeGreaterThanOrEqual(44);
-  }
+  await open(page);
+  const check = async () => {
+    const sizes = await page.locator('button:visible').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { text: el.textContent, w: r.width, h: r.height };
+      }),
+    );
+    expect(sizes.length).toBeGreaterThan(0);
+    for (const s of sizes) {
+      expect(s.h, `${s.text}`).toBeGreaterThanOrEqual(44);
+      expect(s.w, `${s.text}`).toBeGreaterThanOrEqual(44);
+    }
+  };
+  await page.getByTestId('players-6').click();
+  await check();
+  await page.getByTestId('map-random').click();
+  await check();
+  await page.getByTestId('start').click();
+  await check();
 });
 
 test('touch: one finger rotates, two fingers zoom, neither places a pawn @touch', async ({
   page,
 }) => {
-  await openSetup(page);
-  await startFromSetup(page, 'two-levels', 2);
+  await open(page);
+  await hotSeat(page, 'two-levels', 2);
   const before = await page.evaluate(() => window.__atom.camera());
   const p = await page.evaluate(() => window.__atom.cellScreenPoint(15));
   if (!p || !before) throw new Error('No board');
   // Pointer Events as a touch screen sends them.
-  await page.evaluate(({ x, y }) => {
-    const canvas = document.querySelector('canvas') as HTMLCanvasElement;
-    const send = (type: string, id: number, cx: number, cy: number) =>
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: id,
-          pointerType: 'touch',
-          clientX: cx,
-          clientY: cy,
-          bubbles: true,
-          isPrimary: id === 1,
-        }),
-      );
-    send('pointerdown', 1, x, y);
-    for (let i = 1; i <= 10; i++) send('pointermove', 1, x + i * 12, y + i * 3);
-    send('pointerup', 1, x + 120, y + 30);
-  }, p);
+  const send = (moves: [string, number, number, number][]) =>
+    page.evaluate((moves) => {
+      const canvas = document.querySelector('canvas') as HTMLCanvasElement;
+      for (const [type, id, x, y] of moves)
+        canvas.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: id,
+            pointerType: 'touch',
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            isPrimary: id === 1,
+          }),
+        );
+    }, moves);
+  const rotate: [string, number, number, number][] = [['pointerdown', 1, p.x, p.y]];
+  for (let i = 1; i <= 10; i++) rotate.push(['pointermove', 1, p.x + i * 12, p.y + i * 3]);
+  rotate.push(['pointerup', 1, p.x + 120, p.y + 30]);
+  await send(rotate);
   const rotated = await page.evaluate(() => window.__atom.camera());
   expect(rotated?.yaw).not.toBeCloseTo(before.yaw, 2);
-  await page.evaluate(({ x, y }) => {
-    const canvas = document.querySelector('canvas') as HTMLCanvasElement;
-    const send = (type: string, id: number, cx: number, cy: number) =>
-      canvas.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: id,
-          pointerType: 'touch',
-          clientX: cx,
-          clientY: cy,
-          bubbles: true,
-          isPrimary: id === 1,
-        }),
-      );
-    send('pointerdown', 1, x - 40, y);
-    send('pointerdown', 2, x + 40, y);
-    for (let i = 1; i <= 10; i++) {
-      send('pointermove', 1, x - 40 - i * 8, y);
-      send('pointermove', 2, x + 40 + i * 8, y);
-    }
-    send('pointerup', 1, x - 120, y);
-    send('pointerup', 2, x + 120, y);
-  }, p);
+  const pinch: [string, number, number, number][] = [
+    ['pointerdown', 1, p.x - 40, p.y],
+    ['pointerdown', 2, p.x + 40, p.y],
+  ];
+  for (let i = 1; i <= 10; i++) {
+    pinch.push(['pointermove', 1, p.x - 40 - i * 8, p.y]);
+    pinch.push(['pointermove', 2, p.x + 40 + i * 8, p.y]);
+  }
+  pinch.push(['pointerup', 1, p.x - 120, p.y], ['pointerup', 2, p.x + 120, p.y]);
+  await send(pinch);
   const zoomed = await page.evaluate(() => window.__atom.camera());
   expect(zoomed?.zoom ?? 0).toBeGreaterThan((rotated?.zoom ?? 1) * 1.5);
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
 });
 
 test('an endless chain in the basin is cut and the player is told', async ({ page }) => {
-  await openSetup(page);
-  await startFromSetup(page, 'basin-ridge', 2);
+  await open(page);
+  await hotSeat(page, 'basin-ridge', 2);
   // Fill the closed basin floor of player 1 to capacity; player 2 sits on the far plain.
   await page.evaluate(() => {
     const s = window.__atom.state();
@@ -200,10 +343,7 @@ test('an endless chain in the basin is cut and the player is told', async ({ pag
     });
   });
   await page.evaluate(() => window.__atom.setSpeed(8));
-  const cell = await page.evaluate(() => {
-    const s = window.__atom.state();
-    return s ? s.x.findIndex((x, i) => x === 6 && s.z[i] === 2) : -1;
-  });
+  const cell = await cellAt(page, 6, 2);
   await page.evaluate((c) => window.__atom.play(c), cell);
   await page.evaluate(() => window.__atom.idle());
   await expect(page.getByTestId('notice')).toContainText('Endless chain stopped');

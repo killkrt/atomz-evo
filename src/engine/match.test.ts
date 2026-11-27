@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cellAt, outletsOf } from './board.ts';
 import type { MatchEvent } from './events.ts';
 import { applyMove, createMatch, createPosition, isLegal, legalMoves } from './match.ts';
+import { coreRules } from './rules.ts';
 import { board, totalPawns } from './test-helpers.ts';
 
 describe('board', () => {
@@ -33,7 +34,7 @@ describe('board', () => {
 describe('placement', () => {
   it('allows empty and own cells only', () => {
     const b = board('111');
-    const s = createMatch(b, 2, 1);
+    const s = createMatch(b, 2, 1, coreRules);
     applyMove(s, 0, null);
     expect(s.current).toBe(1);
     expect(isLegal(s, 0)).toBe(false);
@@ -46,7 +47,7 @@ describe('placement', () => {
   });
 
   it('rejects cells that do not exist', () => {
-    const s = createMatch(board('11'), 2, 1);
+    const s = createMatch(board('11'), 2, 1, coreRules);
     expect(() => applyMove(s, 2, null)).toThrow();
     expect(() => applyMove(s, -1, null)).toThrow();
     expect(() => applyMove(s, 0.5, null)).toThrow();
@@ -151,7 +152,7 @@ describe('bursts', () => {
 
   it('never bursts a cell without outlets', () => {
     const b = board('1.1');
-    const s = createMatch(b, 2, 1);
+    const s = createMatch(b, 2, 1, coreRules);
     let waves = 0;
     for (let i = 0; i < 20; i++) waves += applyMove(s, s.current === 0 ? 0 : 1, null);
     expect(waves).toBe(0);

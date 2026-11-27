@@ -28,6 +28,7 @@ export function App() {
         colors: { players: playerColors, ...greybox },
         onCellTap: (cell) => void controller.play(cell),
         isPlayable: (cell) => controller.isPlayable(cell),
+        spellLabels: strings.spellLabels,
       });
     } catch {
       setFailed(true);
@@ -36,7 +37,7 @@ export function App() {
     controller.attach(renderer);
     renderer.setInsets(useInsets.getState(), true);
     const unsubscribe = useInsets.subscribe((insets) => renderer.setInsets(insets));
-    if (!controller.match) controller.preview(useHud.getState().setup.mapId);
+    if (!controller.match) controller.preview(useHud.getState().setup);
     if (import.meta.env.DEV) installDebug(() => renderer);
     return () => {
       unsubscribe();

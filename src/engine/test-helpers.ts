@@ -43,3 +43,18 @@ export function playRandom(
   }
   return moves;
 }
+
+/**
+ * Change in the number of pawns on the map that the events of one move account
+ * for: +1 for a placement, minus the pawns a cut, a Remove or a Pulverize take away.
+ */
+export function pawnDelta(events: readonly MatchEvent[]): number {
+  let d = 0;
+  for (const e of events) {
+    if (e.type === 'placed') d++;
+    else if (e.type === 'chainCut') for (const c of e.cells) d -= c.removed;
+    else if (e.type === 'pawnRemoved') d--;
+    else if (e.type === 'pulverized') d -= e.pawns;
+  }
+  return d;
+}

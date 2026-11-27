@@ -3,23 +3,41 @@
  * tests and the screenshot script use it to reach a situation deterministically.
  */
 
-import { legalMoves, type PositionSpec } from '../engine/index.ts';
-import { testMaps } from '../maps/index.ts';
+import { botSeed, createBot } from '../bots/index.ts';
+import { cloneMatch, legalMoves, type PositionSpec, SPELLS } from '../engine/index.ts';
+import { curatedIslands, randomMapId, testMaps } from '../maps/index.ts';
 import type { CameraPose, GreyboxRenderer } from '../render/greybox.ts';
 import { controller } from './controller.ts';
-import { type MatchSetup, useHud } from './store.ts';
+import { defaultSetup, type MatchSetup, type SeatKind, useHud } from './store.ts';
+
+/** A match setup for the debug interface: `players` gives that many human seats. */
+export type DebugSetup = Partial<MatchSetup> & { players?: number; seed?: number };
 
 export interface DebugApi {
   readonly maps: readonly string[];
-  newMatch(setup: MatchSetup & { seed?: number }): void;
-  loadPosition(mapId: string, spec: PositionSpec): void;
+  /** The id of a random island, to pass to `loadPosition`. */
+  randomMapId(seed: number, players: number): string;
+  newMatch(setup: DebugSetup): void;
+  /** Shows the setup panel with this setup chosen. */
+  showSetup(setup: DebugSetup): void;
+  loadPosition(mapId: string, spec: PositionSpec, seats?: SeatKind[]): void;
   state(): DebugSnapshot | null;
   legalMoves(): number[];
+  /** A human's choice on the current cell (ignored on a bot's turn). */
   play(cell: number): Promise<boolean>;
+  /** A choice for whoever is to play, bots included. */
+  force(cell: number): Promise<boolean>;
+  /** What the greedy bot would play now. */
+  suggest(): number;
   idle(): Promise<void>;
   busy(): boolean;
   cellScreenPoint(cell: number): { x: number; y: number } | null;
   setSpeed(speed: number): void;
+  setBotDelay(ms: number): void;
+  /** The seed of the next match started from the setup panel. */
+  setNextSeed(seed: number): void;
+  /** Overrides the turn timer length (ms), or restores the setup's with null. */
+  setTimerMs(ms: number | null): void;
   /** Stops the animation clock (true) so that `stepAnimation` alone moves it. */
   setManualClock(manual: boolean): void;
   stepAnimation(ms: number): Promise<void>;
@@ -31,41 +49,65 @@ export interface DebugApi {
 export interface DebugSnapshot {
   mapId: string;
   playerCount: number;
+  seats: SeatKind[];
   owner: number[];
   count: number[];
   capacity: number[];
+  limit: number[];
+  alive: boolean[];
+  spell: (string | null)[];
   height: number[];
   x: number[];
   z: number[];
   current: number;
   turn: number;
   winner: number;
+  pending: string | null;
   eliminated: boolean[];
+}
+
+function setupOf(d: DebugSetup): MatchSetup {
+  const { players, seed: _seed, ...rest } = d;
+  const seats = rest.seats ?? new Array<SeatKind>(players ?? 2).fill('human');
+  return { ...defaultSetup, spells: 'off', ...rest, seats };
 }
 
 export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
   const api: DebugApi = {
-    maps: testMaps.map((m) => m.id),
-    newMatch: ({ seed, ...setup }) => {
+    maps: [...curatedIslands, ...testMaps].map((m) => m.id),
+    randomMapId: (seed, players) => randomMapId(seed, players),
+    newMatch: (d) => {
+      const setup = setupOf(d);
       useHud.setState({ setup });
-      controller.start(setup, seed);
+      controller.start(setup, d.seed);
     },
-    loadPosition: (mapId, spec) => controller.load(mapId, spec),
+    showSetup: (d) => {
+      const setup = setupOf(d);
+      useHud.setState({ setup });
+      controller.toSetup();
+    },
+    loadPosition: (mapId, spec, seats) => controller.load(mapId, spec, seats),
     state: () => {
       const s = controller.match;
-      if (!s) return null;
+      const island = controller.currentIsland;
+      if (!s || !island) return null;
       return {
-        mapId: useHud.getState().setup.mapId,
+        mapId: island.map.id,
         playerCount: s.playerCount,
+        seats: [...controller.seatKinds],
         owner: Array.from(s.owner),
         count: Array.from(s.count),
-        capacity: Array.from(s.board.capacity),
+        capacity: Array.from(s.capacity),
+        limit: Array.from(s.limit),
+        alive: Array.from(s.alive, (a) => a === 1),
+        spell: Array.from(s.spell, (k) => (k >= 0 ? (SPELLS[k] as string) : null)),
         height: Array.from(s.board.height),
         x: Array.from(s.board.x),
         z: Array.from(s.board.z),
         current: s.current,
         turn: s.turn,
         winner: s.winner,
+        pending: s.pending >= 0 ? (SPELLS[s.pending] as string) : null,
         eliminated: Array.from(s.eliminated, (e) => e === 1),
       };
     },
@@ -76,6 +118,12 @@ export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
       return Array.from(buf.subarray(0, legalMoves(s, buf)));
     },
     play: (cell) => controller.play(cell),
+    force: (cell) => controller.force(cell),
+    suggest: () => {
+      const s = controller.match;
+      if (!s) return -1;
+      return createBot('greedy', botSeed(s.turn, s.current)).choose(cloneMatch(s));
+    },
     idle: async () => {
       const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
       while (controller.isBusy) await (getRenderer()?.idle() ?? Promise.resolve());
@@ -84,7 +132,16 @@ export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
     },
     busy: () => controller.isBusy,
     cellScreenPoint: (cell) => getRenderer()?.cellScreenPoint(cell) ?? null,
-    setSpeed: (speed) => getRenderer()?.setSpeed(speed),
+    setSpeed: (speed) => controller.setSpeed(speed),
+    setBotDelay: (ms) => {
+      controller.botDelayMs = ms;
+    },
+    setNextSeed: (seed) => {
+      controller.nextSeed = seed;
+    },
+    setTimerMs: (ms) => {
+      controller.timerMsOverride = ms;
+    },
     setManualClock: (manual) => getRenderer()?.setManualClock(manual),
     stepAnimation: async (ms) => {
       getRenderer()?.stepAnimation(ms);
