@@ -8,7 +8,7 @@ import { Segmented } from './Segmented.tsx';
 const speeds: readonly AnimationSpeed[] = ['slow', 'normal', 'fast'];
 
 /** A button that opens a small panel of settings: animation, motion and sound. */
-export function SettingsMenu() {
+export function SettingsMenu({ align = 'right' }: { align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -48,7 +48,7 @@ export function SettingsMenu() {
           id={panelId}
           aria-label={strings.settings}
           data-testid="settings-panel"
-          className="absolute top-full right-0 z-20 mt-2 w-[300px] rounded-[22px] bg-panel-strong p-4 shadow-[0_12px_40px_rgb(31_38_44/0.14)] ring-1 ring-line backdrop-blur-xl"
+          className={`absolute top-full ${align === 'left' ? 'left-0' : 'right-0'} z-20 mt-2 w-[300px] rounded-[22px] bg-panel-strong p-4 shadow-[0_12px_40px_rgb(31_38_44/0.14)] ring-1 ring-line backdrop-blur-xl`}
         >
           <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-ink-soft">
             {strings.animationLabel}

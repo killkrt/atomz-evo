@@ -431,6 +431,11 @@ async function main(): Promise<void> {
         });
         await settle(page);
         await shoot(page, vp, '10-turn-timer');
+        // The settings panel, open.
+        await page.getByTestId('settings').click();
+        await settle(page);
+        await shoot(page, vp, '10-settings');
+        await page.keyboard.press('Escape');
         if (!vp.touch) {
           // Hover, then press, shown on the terrain (no pawn is placed: the press ends in a drag).
           await page.evaluate(() =>
@@ -556,6 +561,10 @@ async function main(): Promise<void> {
             window.__atom.setSpeed(1);
             window.__atom.setManualClock(true);
           });
+          // Closer in, so the orbs in flight and the shockwaves read.
+          await page.evaluate(() =>
+            window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 0.95, zoom: 1.6 }),
+          );
           await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
           for (const [i, ms] of [450, 403, 371].entries()) {
             await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
@@ -572,6 +581,9 @@ async function main(): Promise<void> {
             window.__atom.setSpeed(0);
           });
           await page.evaluate(() => window.__atom.idle());
+          await page.evaluate(() =>
+            window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
+          );
         } else console.error('  no chain found for the chain shots');
       }
 

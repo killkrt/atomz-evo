@@ -76,15 +76,15 @@ export class Debris {
     for (let i = 0; i < count && this.chunks.length < this.capacity; i++) {
       const h = rand();
       const upper = i < Math.ceil(count * 0.3);
-      const y = upper ? topY - 0.08 : bottomY + (topY - bottomY) * (0.15 + 0.7 * h);
+      const y = upper ? topY + 0.05 : bottomY + (topY - bottomY) * (0.45 + 0.5 * h);
       const a = rand() * Math.PI * 2;
-      const out = 0.6 + rand() * 1.2;
+      const out = 0.9 + rand() * 1.4;
       this.chunks.push({
         x: x + (rand() - 0.5) * 0.7,
         y,
         z: z + (rand() - 0.5) * 0.7,
         vx: Math.cos(a) * out,
-        vy: (upper ? 1.6 : 0.4) + rand() * 1.2,
+        vy: (upper ? 2.8 : 1.4) + rand() * 1.4,
         vz: Math.sin(a) * out,
         rx: rand() * 6,
         ry: rand() * 6,
@@ -92,7 +92,7 @@ export class Debris {
         wx: (rand() - 0.5) * 9,
         wy: (rand() - 0.5) * 9,
         wz: (rand() - 0.5) * 9,
-        size: 0.16 + rand() * 0.2,
+        size: 0.24 + rand() * 0.2,
         age: 0,
         life: 1.5 + rand() * 0.5,
         delay: upper ? 0 : rand() * 0.12,
@@ -123,7 +123,7 @@ export class Debris {
       c.age += dt;
       if (c.age >= c.life) continue;
       this.chunks[w++] = c;
-      c.vy -= 9 * dt;
+      c.vy -= 7 * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
       c.z += c.vz * dt;

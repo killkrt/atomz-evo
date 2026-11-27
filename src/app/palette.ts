@@ -58,7 +58,7 @@ export const world: WorldPalette = {
   },
   marks: {
     hover: '#fffbea',
-    target: '#f4d27a',
+    target: '#f7f4ea',
     refuse: '#8a8f94',
     spell: '#fff6e2',
     frost: '#a9b8c6',

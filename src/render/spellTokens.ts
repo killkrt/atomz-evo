@@ -102,8 +102,8 @@ function atlasTexture(): THREE.Texture {
       g.translate((i % 2) * TILE, Math.floor(i / 2) * TILE);
       // The disc: ivory, a little darker towards its lower rim, with a thin edge.
       const grad = g.createLinearGradient(0, 8, 0, 120);
-      grad.addColorStop(0, '#fffaf0');
-      grad.addColorStop(1, '#e8dcc6');
+      grad.addColorStop(0, '#f1e8d6');
+      grad.addColorStop(1, '#d9cab0');
       g.fillStyle = grad;
       g.beginPath();
       g.arc(64, 64, 56, 0, Math.PI * 2);

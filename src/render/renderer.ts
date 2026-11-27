@@ -72,7 +72,7 @@ export interface ShownCell {
 
 const ORB_RADIUS = 0.16;
 /** Width of a spell token. */
-const TOKEN_SIZE = 0.78;
+const TOKEN_SIZE = 0.66;
 /** How far above the cell top an orb's lowest point floats. */
 const HOVER = 0.07;
 const MAX_ORBS = 4096;
@@ -672,8 +672,9 @@ export class BoardRenderer {
       // From the old colour through a flash of white to the new one.
       const t = 1 - f;
       const old = this.playerColors[from] as THREE.Color;
-      TMP.copy(old).lerp(out, smoothstep(0.1, 0.5, t));
-      out.copy(TMP).lerp(WHITE, 0.25 * Math.sin(Math.PI * t));
+      // A quick, clean change of hue: never through white or a pastel that could be read
+      // as another player's colour.
+      out.copy(TMP.copy(old).lerp(out, smoothstep(0.0, 0.3, t)));
     }
     const frost = this.frozen[owner] ?? 0;
     if (frost > 0) out.lerp(this.marks.frost, 0.75 * Math.min(1, frost * 1.6));
@@ -699,7 +700,7 @@ export class BoardRenderer {
       if (o >= 0) {
         this.ownerColour(c, o, colour);
         overlay.emblem(c, colour, o, full ? 1 : 0, 0.95);
-        overlay.frame(c, full ? colour : null, 0.95);
+        overlay.frame(c, full ? colour : null, 0.8);
       } else {
         overlay.emblem(c, null, 0, 0);
         overlay.frame(c, null);
@@ -707,9 +708,9 @@ export class BoardRenderer {
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
-      else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.8, 2);
+      else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.7, 2);
       // Targets glow at the rim, so a board where every cell is a target stays readable.
-      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.45 + 0.35 * pulse, 1);
+      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.3 + 0.25 * pulse, 1);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
       else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
@@ -1063,12 +1064,12 @@ export class BoardRenderer {
       x: c.x,
       y: c.y,
       z: c.z,
-      size: 0.6,
-      sizeEnd: 1.2,
+      size: 0.55,
+      sizeEnd: 1.1,
       colour: hue,
-      intensity: 1.4,
-      alpha: 0.7,
-      life: 0.26,
+      intensity: 1.1,
+      alpha: 0.55,
+      life: 0.24,
     });
     this.fxGround.spawn({
       kind: 'ring',
@@ -1076,11 +1077,11 @@ export class BoardRenderer {
       y: top + 0.012,
       z: c.z,
       size: 0.35,
-      sizeEnd: 1.25,
+      sizeEnd: 1.6,
       colour: hue,
-      intensity: 1.6,
-      alpha: 0.95,
-      life: 0.42,
+      intensity: 1.5,
+      alpha: 1,
+      life: 0.5,
     });
     if (this.reducedMotion) return;
     const sparks = wave > 12 ? 4 : 7;
@@ -1262,11 +1263,11 @@ export class BoardRenderer {
     // Every owned cell flares at once.
     for (const c of cells) this.burstEffect(c, player, 99);
     if (this.reducedMotion) return;
-    const rockets = 7;
+    const rockets = 10;
     for (let k = 0; k < rockets; k++) {
       const cell = cells[Math.floor(this.rand() * cells.length)] as number;
       const p = this.orbCentre(cell);
-      const delay = 0.12 + k * 0.26;
+      const delay = 0.1 + k * 0.2;
       const vy = 4.4 + this.rand() * 0.8;
       const rise = 0.5;
       this.fxAir.spawn({
@@ -1276,8 +1277,8 @@ export class BoardRenderer {
         z: p.z,
         vy,
         gravity: 5,
-        size: 0.22,
-        sizeEnd: 0.12,
+        size: 0.3,
+        sizeEnd: 0.18,
         colour: hue,
         intensity: 2.6,
         alpha: 1,
@@ -1291,18 +1292,18 @@ export class BoardRenderer {
         x: p.x,
         y: apex,
         z: p.z,
-        size: 0.5,
-        sizeEnd: 1.4,
+        size: 0.9,
+        sizeEnd: 2.4,
         colour: hue,
-        intensity: 2.2,
-        alpha: 0.9,
-        life: 0.35,
+        intensity: 1.6,
+        alpha: 0.8,
+        life: 0.45,
         delay: delay + rise,
       });
-      for (let s = 0; s < 22; s++) {
+      for (let s = 0; s < 34; s++) {
         const a = this.rand() * Math.PI * 2;
         const b = Math.acos(2 * this.rand() - 1);
-        const sp = 1.6 + this.rand() * 0.9;
+        const sp = 2.2 + this.rand() * 1.2;
         this.fxAir.spawn({
           kind: 'spark',
           x: p.x,
@@ -1313,12 +1314,13 @@ export class BoardRenderer {
           vz: Math.sin(b) * Math.sin(a) * sp,
           gravity: 1.6,
           drag: 0.35,
-          size: 0.17,
-          sizeEnd: 0.05,
+          size: 0.26,
+          sizeEnd: 0.1,
           colour: hue,
-          intensity: 2.4,
+          intensity: 2,
           alpha: 1,
-          life: 0.9 + this.rand() * 0.4,
+          alphaEnd: 0.25,
+          life: 1.3 + this.rand() * 0.5,
           delay: delay + rise,
         });
       }
@@ -1644,11 +1646,10 @@ export class BoardRenderer {
         const base = this.playerColors[fl.player] as THREE.Color;
         const vanish = fl.vanish ? Math.max(0.001, Math.min(1, (1 - t) / 0.45)) : 1;
         // Lost pawns fade to white as they go, so they never read as a pawn in play.
-        if (fl.vanish) colour.copy(base).lerp(WHITE, 0.25 + 0.6 * t);
-        else colour.copy(base);
-        scale.setScalar(vanish);
+        colour.copy(base);
+        scale.setScalar(fl.vanish ? vanish : 1.12);
         m.compose(pos, q, scale);
-        this.flightOrbs.add(m, colour, fl.vanish ? 0.9 : 1.25);
+        this.flightOrbs.add(m, colour, fl.vanish ? 1 - 0.3 * t : 1.25);
         if (fl.trail && !calm) {
           // A comet's tail of light behind the orb.
           const hue = normalised(base);
@@ -1708,7 +1709,7 @@ export class BoardRenderer {
 
   private spellTop(c: number, seconds: number): THREE.Vector3 {
     const bob = this.reducedMotion ? 0 : 0.05 * Math.sin(seconds * 2.4 + c * 1.7);
-    return this.cellTop(c).add(new THREE.Vector3(0, 1.05 + bob, 0));
+    return this.cellTop(c).add(new THREE.Vector3(0, 0.82 + bob, 0));
   }
 
   private updateSpellTokens(seconds: number): void {
@@ -1779,7 +1780,7 @@ export class BoardRenderer {
       if (label.textContent !== text) label.textContent = text;
       if (label.dataset.spell !== spell) label.dataset.spell = spell;
       const p = this.spellTop(c, seconds)
-        .add(new THREE.Vector3(0, 0.44, 0))
+        .add(new THREE.Vector3(0, 0.38, 0))
         .project(this.rig.camera);
       label.style.display = 'block';
       label.style.opacity = String(1 - (this.spellPops[c] as number));

@@ -31,7 +31,7 @@ vec3 CustomToneMapping( vec3 color ) {
   if ( m <= 1.0 ) return color;
   vec3 hue = color / m;
   float hot = clamp( ( m - 1.0 ) / 3.0, 0.0, 1.0 );
-  return mix( hue, vec3( 1.0 ), hot * 0.4 );
+  return mix( hue, vec3( 1.0 ), hot * 0.25 );
 }`;
 
 let toneInstalled = false;
@@ -90,6 +90,11 @@ export class PostPipeline {
     (this.bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth = { value: 0.25 };
     this.bloom.materialHighPassFilter.fragmentShader = MAX_CHANNEL_HIGH_PASS;
     this.bloom.materialHighPassFilter.needsUpdate = true;
+    // A tight halo: most weight on the smallest blurs, so the glow hugs the orbs instead of
+    // washing the ground around them in their colour.
+    (this.bloom.compositeMaterial.uniforms.bloomFactors as THREE.IUniform).value = [
+      1.0, 0.6, 0.22, 0.06, 0.0,
+    ];
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }

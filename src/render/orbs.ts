@@ -51,6 +51,10 @@ void main() {
   float facing = clamp(n.z, 0.0, 1.0);
   float hueMax = max(max(vColour.r, vColour.g), max(vColour.b, 1e-3));
   vec3 hue = vColour / hueMax;
+  // Light hues (yellow, aqua) are damped so they glow as much as the dark ones and keep
+  // their colour instead of washing out to white.
+  float lum = dot(hue, vec3(0.2126, 0.7152, 0.0722));
+  float damp = mix(1.0, 0.82, smoothstep(0.35, 0.85, lum));
   // Slow churning bands across the surface: energy, not a solid ball.
   float a = atan(vObjN.z, vObjN.x);
   float churn = sin(vObjN.y * 6.0 + a * 2.0 + uTime * 2.4 + vSeed * 6.283)
@@ -63,7 +67,7 @@ void main() {
   // A small hot spot of white, high on the side facing the light.
   float spot = pow(max(dot(n, normalize(vec3(-0.35, 0.6, 0.72))), 0.0), 26.0);
   col += vec3(0.42) * spot + vec3(0.12) * pow(facing, 8.0);
-  gl_FragColor = vec4(col * vGlow, 1.0);
+  gl_FragColor = vec4(col * vGlow * damp, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
