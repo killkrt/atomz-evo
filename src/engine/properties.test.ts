@@ -1,0 +1,153 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { createBoard } from './board.ts';
+import type { MatchEvent } from './events.ts';
+import { applyMove, cloneMatch, createMatch, type MatchState } from './match.ts';
+import { playRandom, totalPawns } from './test-helpers.ts';
+
+/** Random boards: up to 7×7, heights 0–3, some grid positions without a cell. */
+const boardArb = fc
+  .record({
+    width: fc.integer({ min: 1, max: 7 }),
+    depth: fc.integer({ min: 1, max: 7 }),
+  })
+  .chain(({ width, depth }) =>
+    fc
+      .array(fc.option(fc.integer({ min: 0, max: 3 }), { freq: 6 }), {
+        minLength: width * depth,
+        maxLength: width * depth,
+      })
+      .map((heights) => createBoard({ width, depth, heights })),
+  )
+  .filter((b) => b.cellCount >= 2);
+
+const setupArb = boardArb.chain((board) =>
+  fc.record({
+    board: fc.constant(board),
+    players: fc.integer({ min: 2, max: Math.min(6, board.cellCount) }),
+    seed: fc.integer(),
+  }),
+);
+
+function checkRestInvariants(s: MatchState): void {
+  const { board, owner, count, pawns } = s;
+  const byPlayer = new Array<number>(s.playerCount).fill(0);
+  for (let c = 0; c < board.cellCount; c++) {
+    const o = owner[c] as number;
+    const k = count[c] as number;
+    expect(k >= 0).toBe(true);
+    expect(o === -1).toBe(k === 0);
+    if (o >= 0) byPlayer[o] = (byPlayer[o] as number) + k;
+    // At rest no cell with outlets is overloaded (the stop at victory is the exception).
+    const cap = board.capacity[c] as number;
+    if (s.winner < 0 && cap > 0) expect(k <= cap).toBe(true);
+  }
+  expect(Array.from(pawns)).toEqual(byPlayer);
+  let alive = 0;
+  for (let p = 0; p < s.playerCount; p++) {
+    if (s.eliminated[p]) expect(pawns[p]).toBe(0);
+    else alive++;
+  }
+  expect(alive >= 1).toBe(true);
+  if (s.winner >= 0) expect(alive).toBe(1);
+  else expect(s.eliminated[s.current]).toBe(0);
+}
+
+describe('engine properties', () => {
+  it('a move adds exactly one pawn; bursts never create or destroy pawns', () => {
+    fc.assert(
+      fc.property(setupArb, ({ board, players, seed }) => {
+        const s = createMatch(board, players, seed);
+        let total = 0;
+        playRandom(
+          s,
+          400,
+          (_cell, events) => {
+            const cut = (events ?? [])
+              .filter((e) => e.type === 'chainCut')
+              .reduce(
+                (n, e) =>
+                  n + (e.type === 'chainCut' ? e.cells.reduce((m, c) => m + c.removed, 0) : 0),
+                0,
+              );
+            total = total + 1 - cut;
+            expect(totalPawns(s)).toBe(total);
+            checkRestInvariants(s);
+          },
+          true,
+        );
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it('the same seed and moves always give the same result', () => {
+    fc.assert(
+      fc.property(setupArb, ({ board, players, seed }) => {
+        const a = createMatch(board, players, seed);
+        const eventsA: MatchEvent[][] = [];
+        const moves = playRandom(a, 300, (_c, e) => eventsA.push(e ?? []), true);
+        const b = createMatch(board, players, seed);
+        const eventsB: MatchEvent[][] = [];
+        for (const m of moves) {
+          const e: MatchEvent[] = [];
+          applyMove(b, m, e);
+          eventsB.push(e);
+        }
+        expect(stateOf(b)).toEqual(stateOf(a));
+        expect(eventsB).toEqual(eventsA);
+        // Replaying with events switched off reaches the same state too.
+        const c = createMatch(board, players, seed);
+        for (const m of moves) applyMove(c, m, null);
+        expect(stateOf(c)).toEqual(stateOf(a));
+        // And the same seed draws the same random moves.
+        const d = createMatch(board, players, seed);
+        expect(playRandom(d, 300)).toEqual(moves);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it('every chain reaction ends', () => {
+    // Long random matches, including boards with closed basins where a chain could loop forever.
+    fc.assert(
+      fc.property(setupArb, ({ board, players, seed }) => {
+        const s = createMatch(board, players, seed);
+        playRandom(
+          s,
+          2000,
+          (_c, events) => {
+            const waves = (events ?? []).filter((e) => e.type === 'wave').length;
+            expect(waves).toBeLessThan(100_000);
+          },
+          true,
+        );
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it('cloning gives an independent copy', () => {
+    const board = createBoard({ width: 3, depth: 3, heights: new Array(9).fill(1) });
+    const s = createMatch(board, 2, 7);
+    applyMove(s, 4, null);
+    const copy = cloneMatch(s);
+    applyMove(copy, 0, null);
+    expect(s.owner[0]).toBe(-1);
+    expect(copy.owner[0]).toBe(1);
+  });
+});
+
+function stateOf(s: MatchState) {
+  return {
+    owner: Array.from(s.owner),
+    count: Array.from(s.count),
+    pawns: Array.from(s.pawns),
+    played: Array.from(s.played),
+    eliminated: Array.from(s.eliminated),
+    current: s.current,
+    turn: s.turn,
+    winner: s.winner,
+    rng: s.rng,
+  };
+}

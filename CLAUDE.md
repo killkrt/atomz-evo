@@ -16,10 +16,12 @@ Turn-based chain-reaction strategy game on isometric 3D maps.
 
 Two read-only sub-agents in `.claude/agents/` check the work with fresh eyes. Use them; they are the only sub-agents this project needs. Do not split development itself across sub-agents.
 
-- **`milestone-verifier`** — run it once before every milestone handoff. The milestone is not ready until it returns READY.
-- **`visual-critic`** — run it before the handoff of any milestone with visible changes, and after each significant round of graphics or interface work from M3 on. The milestone is not ready until it returns PASS.
+- **`visual-critic`** — from M3 on, run it before the handoff of any milestone with visible changes. It does not run in M1 and M2: the greybox is thrown away in M3 and M4, so there you check readability yourself on the screenshots and do not polish.
+- **`milestone-verifier`** — run it before every milestone handoff, on the final commit, after the visual critic is done.
 
-Fix what they find and run them again. If you disagree with a finding and leave it, say so in the handoff under "what is not as planned".
+Each reviewer runs **at most twice per milestone**: one full review, then, after you have fixed what it found, one re-check limited to those findings (give it the earlier findings, and the verifier the commit it already covered). Never run the two at the same time: both drive a software-rendered browser and slow each other down.
+
+The milestone is ready when the verifier returns READY and the critic returns PASS. Whatever is still open after the second run is not fixed in a third round: it goes into the handoff under "what is not as planned", as does any finding you disagree with and leave.
 
 ## Reporting
 
@@ -48,7 +50,8 @@ Every question to the user must be:
 
 Visual quality is a priority of this project, not a finishing touch.
 
-- Never call visual work done without looking at fresh screenshots of the running game and comparing them with [docs/assets/style-reference.png](docs/assets/style-reference.png).
+- The look of the style reference is built in M3 (the world), M4 (orbs and effects) and M5 (interface). M1 and M2 are a deliberate greybox: it only has to be readable and free of defects that get in the way of play. Do not spend review rounds refining it.
+- From M3 on, never call visual work done without looking at fresh screenshots of the running game and comparing them with [docs/assets/style-reference.png](docs/assets/style-reference.png).
 - The interface is clean and modern: few elements, generous spacing, restrained motion. It frames the diorama and never competes with it.
 - The orbs are the only bright, glowing element on screen.
 
@@ -58,7 +61,7 @@ Available from milestone M1 on:
 
 - `npm run dev` — start the game locally.
 - `npm run check` — types, lint, unit tests, end-to-end tests. Must pass before any handoff.
-- `npm run shots` — capture the screenshot set for visual review.
+- `npm run shots` — capture the screenshot set for visual review: full-size shots in `shots/`, contact sheets in `shots/sheets/`. Look at the sheets first.
 - `npm run sim` — balance lab: bot matches and statistics (from M2).
 - `npm run train` — headless AI training (from M6).
 
