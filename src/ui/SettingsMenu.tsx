@@ -39,10 +39,7 @@ export function SettingsMenu() {
         title={strings.settings}
         data-testid="settings"
         className="!px-0"
-        onClick={() => {
-          sound.ui('click');
-          setOpen(!open);
-        }}
+        onClick={() => setOpen(!open)}
       >
         <GearIcon />
       </Button>
@@ -60,10 +57,7 @@ export function SettingsMenu() {
             compact
             label={strings.animationLabel}
             value={settings.speed}
-            onChange={(speed) => {
-              sound.ui('click');
-              useSettings.setState({ speed });
-            }}
+            onChange={(speed) => useSettings.setState({ speed })}
             options={speeds.map((s) => ({
               value: s,
               label: strings.animationSpeeds[s],

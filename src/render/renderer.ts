@@ -1485,7 +1485,11 @@ export class BoardRenderer {
       }
     }
     this.decay(scaled);
-    if (!this.animating && this.idleResolvers.length > 0) this.resolveIdle();
+    if (!this.animating) {
+      if (this.idleResolvers.length > 0) this.resolveIdle();
+      // Fast-forward lasts for one move only.
+      else this.boost = 1;
+    }
   }
 
   /** Fades the short-lived marks and moves the effects by `ms` of animation time. */

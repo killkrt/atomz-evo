@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { sound } from '../audio/sound.ts';
 
 export interface SegmentOption<T extends string | number> {
   readonly value: T;
@@ -35,7 +36,10 @@ export function Segmented<T extends string | number>({
             aria-pressed={on}
             disabled={o.disabled}
             data-testid={o.testId}
-            onClick={() => onChange(o.value)}
+            onClick={() => {
+              sound.ui('click');
+              onChange(o.value);
+            }}
             className={`flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-xl px-2 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ink disabled:opacity-35 ${
               compact ? 'text-[13px]' : 'text-[14px]'
             } ${on ? 'bg-white text-ink shadow-sm' : 'text-ink-soft hover:text-ink'}`}
