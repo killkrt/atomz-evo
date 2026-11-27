@@ -28,7 +28,8 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
 /**
  * `--only=islands,random` keeps only those sections; `--viewport=desktop` only that viewport.
  * Sections: screens, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
- * players, orbs, burst, chain, effects (one frame sequence per spell), victory.
+ * players, orbs, burst, chain, effects (one frame sequence per spell), victory, reel (the
+ * scene changes of the title reel, desktop only).
  */
 const args = new Map(
   process.argv.slice(2).map((a) => {
@@ -251,17 +252,20 @@ async function main(): Promise<void> {
       page.on('pageerror', (e) => console.error('page error:', e.message));
       await page.goto(url);
       await page.waitForFunction(() => window.__atom !== undefined);
-      // Tablets are shown on the tier they start on; ambient motion is stopped for stills.
+      // Tablets are shown on the tier they start on; ambient motion is stopped for stills,
+      // and so is the title reel (its own section shows it).
       await page.evaluate(
         ({ tier }) => {
           window.__atom.setQuality(tier);
           window.__atom.setAmbientTime(14);
+          window.__atom.setTitleReel(false);
         },
         { tier: vp.touch ? ('medium' as const) : ('high' as const) },
       );
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await settle(page);
       if (want('screens')) await screens(page, vp);
+      if (want('reel') && vp === desktop) await reel(page, vp);
 
       // Every curated island from four angles (desktop), or from the default one (tablets).
       const islands =
@@ -701,6 +705,27 @@ async function main(): Promise<void> {
   }
 }
 
+/**
+ * The scene changes of the title reel, one after the other: three frames of
+ * each on the way in, the swap, and three on the way out.
+ */
+async function reel(page: Page, vp: Viewport): Promise<void> {
+  await page.evaluate(() => {
+    window.__atom.showTitle();
+    window.__atom.setManualClock(true);
+  });
+  await settle(page);
+  for (const look of ['tv', 'glitch', 'mosaic', 'film', 'whirl']) {
+    await page.evaluate(() => void window.__atom.nextTitleScene());
+    for (const [f, ms] of [200, 260, 300, 280, 260, 300].entries()) {
+      await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
+      await shoot(page, vp, `06-reel-${look}-frame${f}`, true);
+    }
+    await page.evaluate(() => window.__atom.stepAnimation(1000));
+  }
+  await page.evaluate(() => window.__atom.setManualClock(false));
+}
+
 /** Every screen of the interface (M5), in the order a player meets them. */
 async function screens(page: Page, vp: Viewport): Promise<void> {
   const quiet = async () => {
@@ -711,6 +736,12 @@ async function screens(page: Page, vp: Viewport): Promise<void> {
   await page.evaluate(() => window.__atom.showTitle());
   await quiet();
   await shoot(page, vp, '00-title');
+  // The sound button's panel: sound on, music and effects.
+  await page.getByTestId('sound-button').click();
+  await page.waitForTimeout(300);
+  await shoot(page, vp, '00-title-sound');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   // A match left in progress is offered to continue.
   await page.evaluate(async () => {
     const a = window.__atom;

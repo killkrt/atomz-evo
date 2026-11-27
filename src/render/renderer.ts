@@ -24,6 +24,7 @@ import { CellOverlay, overlayUniforms } from './overlay.ts';
 import { PostPipeline } from './post.ts';
 import { deviceTier, FrameWatch, QUALITY, type QualityTier, requestedTier } from './quality.ts';
 import { SpellTokens } from './spellTokens.ts';
+import { coverage, type TransitionLook } from './transition.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
 import { AIM_PATTERN, worldUniforms } from './world/materials.ts';
 import type { WorldPalette } from './world/palette.ts';
@@ -32,6 +33,7 @@ import { WorldScene } from './world/world.ts';
 export type { CameraPose, Insets } from './camera.ts';
 export type { Cue } from './cues.ts';
 export type { QualityTier } from './quality.ts';
+export type { TransitionLook } from './transition.ts';
 
 export interface RendererOptions {
   readonly canvas: HTMLCanvasElement;
@@ -143,6 +145,22 @@ interface Step {
   crumbling?: number;
   end: () => void;
 }
+
+/** A scene change of the title reel under way. */
+interface SceneChange {
+  look: TransitionLook;
+  /** Progress, 0–1; the islands are swapped at the half. */
+  t: number;
+  ms: number;
+  /** Seconds since it started (drives its noise). */
+  time: number;
+  /** Puts the next scene in place; dropped once run, or when the change is cancelled. */
+  swap: (() => void) | null;
+  done: () => void;
+}
+
+/** Length of a scene change of the title reel, in ms. */
+const TRANSITION_MS = 1700;
 
 /** A spell token leaving the board: claimed, expired, or falling with its cell. */
 interface LeavingToken {
@@ -285,6 +303,8 @@ export class BoardRenderer {
   private trauma = 0;
   /** The cell whose outlet notches are drawn large (hovered or pressed), or -1. */
   private emphasised = -1;
+  /** The scene change of the title reel under way, or null. */
+  private change: SceneChange | null = null;
 
   constructor(opts: RendererOptions) {
     this.opts = opts;
@@ -311,6 +331,7 @@ export class BoardRenderer {
     this.renderer.info.autoReset = false;
     this.post = new PostPipeline(this.renderer, this.scene, this.rig.camera);
     this.post.configure(QUALITY[this.tier].bloom);
+    this.post.setMist(new THREE.Color(palette.sky.haze));
 
     this.world = new WorldScene(this.scene, palette, QUALITY[this.tier]);
     this.scene.add(this.boardGroup);
@@ -450,6 +471,59 @@ export class BoardRenderer {
     this.attract = on;
     const yaw = this.rig.current.yaw;
     this.rig.easeTo(on ? { ...MENU_POSE, yaw } : DEFAULT_POSE, animated, 1300);
+  }
+
+  /**
+   * A scene change of the title reel: `look` takes over the view, `swap` puts
+   * the next scene in place once nothing of the old one shows, and the effect
+   * clears off the new one. Reduced motion always uses the film fade. Resolves
+   * when the change is over, or cancelled.
+   */
+  transition(look: TransitionLook, swap: () => void, ms = TRANSITION_MS): Promise<void> {
+    // A change still under way gives way to this one, from the same coverage.
+    const prev = this.change;
+    let t = 0;
+    if (prev) {
+      t = prev.t < 0.5 ? prev.t : 1 - prev.t;
+      prev.done();
+    }
+    return new Promise((done) => {
+      this.change = { look: this.reducedMotion ? 'film' : look, t, ms, time: 0, swap, done };
+    });
+  }
+
+  /** Stops a scene change: its swap is dropped and the effect clears from where it is. */
+  cancelTransition(): void {
+    const c = this.change;
+    if (!c) return;
+    c.swap = null;
+    // The same coverage, now on its way out.
+    if (c.t < 0.5) c.t = 1 - c.t;
+  }
+
+  /** Whether a scene change is under way (tests). */
+  get changing(): boolean {
+    return this.change !== null;
+  }
+
+  private stepTransition(dt: number): void {
+    const c = this.change;
+    if (!c) return;
+    // A slow frame (the swap builds a whole island) must not skip the change.
+    const step = Math.min(dt, 40);
+    c.time += step / 1000;
+    const before = c.t;
+    c.t = Math.min(1, c.t + step / c.ms);
+    if (before < 0.5 && c.t >= 0.5) {
+      c.t = 0.5;
+      const swap = c.swap;
+      c.swap = null;
+      swap?.();
+    }
+    if (c.t >= 1) {
+      this.change = null;
+      c.done();
+    }
   }
 
   /** Marks cells to play (the lesson): a clear, slow pulse at their rim. Null clears them. */
@@ -673,6 +747,9 @@ export class BoardRenderer {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    this.cancelTransition();
+    this.change?.done();
+    this.change = null;
     this.resizeObserver.disconnect();
     const { canvas } = this.opts;
     canvas.removeEventListener('pointerdown', this.onPointerDown);
@@ -1727,6 +1804,7 @@ export class BoardRenderer {
   /** Advances the animation by `ms` at the current speed (debug, screenshots). */
   stepAnimation(ms: number): void {
     this.advance(ms);
+    for (let left = ms; left > 0; left -= 40) this.stepTransition(Math.min(40, left));
   }
 
   private resolveIdle(): void {
@@ -1811,6 +1889,7 @@ export class BoardRenderer {
       if (this.animating || this.speed === 0) this.advance(dt);
       else this.decay(dt * Math.max(this.speed, 0.0001));
     }
+    if (running) this.stepTransition(dt);
     if (this.ambientFixed === null && running) this.ambient += dt / 1000;
     // The slow turn behind the menus follows the ambient clock, so a still frame stays still.
     if (this.attract && this.ambientFixed === null && running && !this.reducedMotion)
@@ -1844,6 +1923,12 @@ export class BoardRenderer {
     this.fxAir.draw();
     this.fxGround.draw();
     this.grade(dt);
+    const change = this.change;
+    this.post.setTransition(
+      change?.look ?? null,
+      change ? coverage(change.t) : 0,
+      change?.time ?? 0,
+    );
     const shaken = this.shake(canvas);
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.camera);

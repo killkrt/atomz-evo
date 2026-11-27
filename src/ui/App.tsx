@@ -6,6 +6,7 @@ import { playerColors, world } from '../app/palette.ts';
 import { loadSettings, type Settings, SPEED_FACTOR, useSettings } from '../app/settings.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
+import { music } from '../audio/music.ts';
 import { sound } from '../audio/sound.ts';
 import { deviceTier } from '../render/quality.ts';
 import { BoardRenderer } from '../render/renderer.ts';
@@ -43,7 +44,10 @@ export function App() {
         players: playerColors,
         onCellTap: (cell) => void controller.play(cell),
         isPlayable: (cell) => controller.isPlayable(cell),
-        onCue: (cue) => sound.cue(cue),
+        // The bots playing behind the title make no sound: the music plays there.
+        onCue: (cue) => {
+          if (useHud.getState().screen !== 'title') sound.cue(cue);
+        },
       });
     } catch {
       setFailed(true);
@@ -59,6 +63,8 @@ export function App() {
       renderer.setReducedMotion(s.reducedMotion);
       sound.setVolume(s.volume);
       sound.setMuted(s.muted);
+      music.setVolume(s.musicVolume);
+      music.setMuted(s.muted);
       if (prev && s.quality !== prev.quality) {
         if (s.quality === 'auto') renderer.setQuality(deviceTier(), false);
         else renderer.setQuality(s.quality);
@@ -70,8 +76,11 @@ export function App() {
       const q = useSettings.getState().quality;
       if (q !== 'auto') renderer.setQuality(q);
     });
-    // Browsers keep audio silent until the first gesture.
-    const unlock = () => sound.unlock();
+    // Browsers keep audio silent until the first gesture; the music starts with it.
+    const unlock = () => {
+      sound.unlock();
+      music.start(sound.context);
+    };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     if (!controller.match) controller.showTitle();

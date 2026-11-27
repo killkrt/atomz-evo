@@ -84,6 +84,11 @@ export class SoundBoard {
     this.noise = noise;
   }
 
+  /** The audio context, once a gesture has started it. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
   setVolume(volume: number): void {
     this.volume = Math.min(1, Math.max(0, volume));
     this.applyLevel();

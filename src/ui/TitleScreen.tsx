@@ -7,8 +7,12 @@ import { Button } from './kit/Button.tsx';
 import { Icon } from './kit/Icon.tsx';
 import { useOccupy, useWide } from './occupy.ts';
 import { Rise, Screen } from './Screen.tsx';
+import { SoundButton } from './SoundControls.tsx';
 
-/** The first screen: the name of the game over a turning island, and where to go from here. */
+/**
+ * The first screen: the name of the game over a reel of moments of play, where
+ * to go from here, and the sound controls in the corner.
+ */
 export function TitleScreen() {
   const saved = useHud((s) => s.saved);
   const headRef = useRef<HTMLDivElement>(null);
@@ -80,6 +84,12 @@ export function TitleScreen() {
             </Button>
           </Rise>
         </nav>
+      </div>
+      {/* After the menu, so Tab reaches the menu first. */}
+      <div className="pointer-events-auto absolute top-4 right-4 sm:top-5 sm:right-5">
+        <Rise delay={0.1} from={-8}>
+          <SoundButton />
+        </Rise>
       </div>
     </Screen>
   );

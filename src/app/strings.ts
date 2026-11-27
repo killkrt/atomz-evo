@@ -183,8 +183,10 @@ export const strings = {
   reducedMotion: 'Reduced motion',
   reducedMotionHint: 'No trembling, spinning, trails or fireworks.',
   soundLabel: 'Sound',
-  soundOn: 'Sound effects',
-  volume: 'Volume',
+  soundOn: 'Sound on',
+  musicVolume: 'Music',
+  effectsVolume: 'Effects',
+  soundButton: 'Sound and music',
   graphicsLabel: 'Graphics',
   qualities: { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' } as Record<
     QualitySetting,

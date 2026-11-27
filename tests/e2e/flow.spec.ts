@@ -325,3 +325,70 @@ test('the camera moves from the slow turn behind the menus to the match view', a
     .poll(async () => (await page.evaluate(() => window.__atom.camera()))?.zoom ?? 1)
     .toBeLessThan(0.95);
 });
+
+test('the music streams one track, and only from the first gesture; the sound button sets music and effects', async ({
+  page,
+}) => {
+  const tracks: string[] = [];
+  page.on('request', (r) => {
+    if (/\.(mp3|m4a)$/i.test(decodeURIComponent(new URL(r.url()).pathname))) tracks.push(r.url());
+  });
+  await open(page);
+  await page.waitForTimeout(800);
+  // Nothing is downloaded when the page opens.
+  expect(tracks).toEqual([]);
+  expect((await page.evaluate(() => window.__atom.music())).track).toBeNull();
+  // A gesture anywhere: a tap on the sky.
+  await page.getByTestId('board').click({ position: { x: 12, y: 12 } });
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.music())).playing)
+    .toBe(true);
+  const state = await page.evaluate(() => window.__atom.music());
+  // One track, at half volume.
+  expect(state.requested).toHaveLength(1);
+  await expect.poll(() => new Set(tracks.map((t) => new URL(t).pathname)).size).toBe(1);
+  expect(state.level).toBeCloseTo(0.25, 3);
+  // The sound button: music and effects each have their own volume.
+  await page.getByTestId('sound-button').click();
+  await expect(page.getByTestId('sound-panel')).toBeVisible();
+  const musicVolume = page.getByTestId('quick-music-volume');
+  await expect(musicVolume).toHaveAttribute('aria-valuenow', '50');
+  await musicVolume.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(musicVolume).toHaveAttribute('aria-valuenow', '45');
+  await expect(page.getByTestId('quick-volume')).toHaveAttribute('aria-valuenow', '70');
+  expect((await page.evaluate(() => window.__atom.music())).level).toBeCloseTo(0.45 * 0.45, 3);
+  // Sound off silences the music too, and stops it.
+  await page.getByTestId('quick-sound-on').click();
+  await expect(musicVolume).toBeDisabled();
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.music())).playing)
+    .toBe(false);
+  expect((await page.evaluate(() => window.__atom.music())).level).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sound-panel')).toBeHidden();
+});
+
+test('the title reel moves from island to island through scene changes, and stops when the menu is left', async ({
+  page,
+}) => {
+  await open(page);
+  const first = await page.evaluate(() => window.__atom.titleReel());
+  expect(first.scene).toBe(0);
+  await page.evaluate(() => window.__atom.nextTitleScene());
+  const second = await page.evaluate(() => window.__atom.titleReel());
+  expect(second.scene).toBe(1);
+  expect(second.island).not.toBe(first.island);
+  expect(second.changing).toBe(false);
+  // Leaving the menu during a change: the change clears off the next screen, and the next
+  // island of the reel never replaces the island of the setup (the reel's first one).
+  await page.evaluate(() => void window.__atom.nextTitleScene());
+  await toSetup(page);
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.titleReel())).changing)
+    .toBe(false);
+  const after = await page.evaluate(() => window.__atom.titleReel());
+  expect(after.scene).toBe(1);
+  expect(after.island).toBe(first.island);
+  await expect(page.getByTestId('setup')).toBeVisible();
+});

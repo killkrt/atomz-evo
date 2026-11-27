@@ -11,6 +11,7 @@ import { Icon, SpellIcon } from './kit/Icon.tsx';
 import { PlayerDot } from './kit/PlayerDot.tsx';
 import { Toast } from './kit/Toast.tsx';
 import { useOccupy } from './occupy.ts';
+import { SoundButton } from './SoundControls.tsx';
 
 const NOTICE_MS = 4500;
 
@@ -61,6 +62,7 @@ export function Hud({ lesson = false }: { lesson?: boolean }) {
             >
               <ResetViewIcon />
             </Button>
+            <SoundButton />
             <Button
               icon
               aria-label={strings.pause}

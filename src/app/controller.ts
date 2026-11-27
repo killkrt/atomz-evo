@@ -9,6 +9,7 @@ import { type Bot, type BotKind, botSeed, createBot } from '../bots/index.ts';
 import {
   applyMove,
   applyTimeout,
+  cloneMatch,
   createMatch,
   createPosition,
   defaultRules,
@@ -33,6 +34,7 @@ import {
   type MapDefinition,
 } from '../maps/index.ts';
 import type { Aim, BoardRenderer } from '../render/renderer.ts';
+import { TRANSITION_LOOKS } from '../render/transition.ts';
 import { emptyView, viewOfState } from '../render/viewModel.ts';
 import {
   clearSavedMatch,
@@ -65,6 +67,16 @@ export const SPELL_INTERVALS: Readonly<Record<SpellSetting, number>> = {
 const BOT_DELAY_MS = 650;
 /** Turns of bot play in the position shown behind the title screen. */
 const TITLE_DEMO_TURNS = 26;
+/**
+ * The title reel: each island is on show this long (ms) while bots play on it,
+ * one move this long (ms, at animation speed 1) after the last one is shown.
+ * Later scenes start further into a match, where chains run longer.
+ */
+const REEL_SCENE_MS = 11_000;
+const REEL_MOVE_MS = 1_100;
+const REEL_TURNS = [38, 30, 46, 34, 52, 42];
+/** How far the view turns from one scene of the reel to the next, in radians. */
+const REEL_YAW_STEP = 1.9;
 
 export function rulesFor(setup: MatchSetup): MatchRules {
   return gameRules(setup.seats.length, {
@@ -128,6 +140,12 @@ export class MatchController {
   onMoveShown: ((events: readonly MatchEvent[]) => void) | null = null;
   /** Called after every autosave (tests wait on it). */
   onSaved: (() => void) | null = null;
+  /** The title reel: false holds the scene on show, with no moves and no changes (debug). */
+  reelOn = true;
+  /** Counts the reels started, so one left behind stops. */
+  private reel = 0;
+  private reelScene = 0;
+  private reelBots: Bot[] = [];
 
   attach(renderer: BoardRenderer): void {
     this.renderer = renderer;
@@ -190,17 +208,101 @@ export class MatchController {
 
   // ------------------------------------------------------------ screens
 
-  /** The title screen: the island of the current setup, mid-match, turning slowly. */
+  /**
+   * The title screen: a reel of moments of play. Bots play on the island of
+   * the current setup, turning slowly; every few seconds a scene change takes
+   * the view to another island, further into another match.
+   */
   showTitle(): void {
     this.leaveMatch();
-    const { setup } = useHud.getState();
-    const map = mapFor(setup);
-    this.island = loadIsland(map);
-    this.state = demoPosition(this.island, setup);
     this.renderer?.setAttract(true);
-    this.show(true);
-    useHud.setState({ screen: 'title', islandName: map.name });
+    this.reelScene = 0;
+    this.showScene(0, true);
+    useHud.setState({ screen: 'title' });
     void this.refreshSaved();
+    const token = ++this.reel;
+    void this.runReel(token);
+  }
+
+  /** The scene of the title reel on show (debug, tests). */
+  get titleScene(): number {
+    return this.reelScene;
+  }
+
+  /** Changes the title reel to its next scene now; resolves when the change is over. */
+  nextTitleScene(): Promise<void> {
+    if (useHud.getState().screen !== 'title') return Promise.resolve();
+    return this.changeScene(this.reel);
+  }
+
+  /** Puts a scene of the title reel on show: an island, a position on it and the bots playing it. */
+  private showScene(index: number, keepCamera: boolean): void {
+    const { setup } = useHud.getState();
+    const first = mapFor(setup);
+    const others = curatedIslands.filter((m) => m.id !== first.id);
+    const map = index === 0 || others.length === 0 ? first : others[(index - 1) % others.length];
+    if (!map) return;
+    this.island = loadIsland(map);
+    const turns =
+      index === 0 ? TITLE_DEMO_TURNS : (REEL_TURNS[index % REEL_TURNS.length] as number);
+    const demo = demoPosition(this.island, setup, turns, 7 + index);
+    this.state = demo.state;
+    this.reelBots = demo.bots;
+    this.show(keepCamera);
+    const r = this.renderer;
+    if (r && index > 0) r.setCamera({ yaw: r.getCamera().yaw + index * REEL_YAW_STEP });
+    useHud.setState({ islandName: map.name });
+  }
+
+  private changeScene(token: number): Promise<void> {
+    const r = this.renderer;
+    if (!r) return Promise.resolve();
+    const index = this.reelScene + 1;
+    const look = TRANSITION_LOOKS[(index - 1) % TRANSITION_LOOKS.length] ?? 'film';
+    return r.transition(look, () => {
+      if (token !== this.reel) return;
+      this.reelScene = index;
+      this.showScene(index, false);
+    });
+  }
+
+  /** The title reel: bots play a move now and then, and the scene changes every few seconds. */
+  private async runReel(token: number): Promise<void> {
+    const live = () => token === this.reel && useHud.getState().screen === 'title';
+    let shownAt = performance.now();
+    let over = false;
+    while (live()) {
+      await new Promise((r) => setTimeout(r, REEL_MOVE_MS / Math.max(this.speed, 0.25)));
+      if (!live()) return;
+      const r = this.renderer;
+      const s = this.state;
+      if (!this.reelOn || document.hidden || !r || !s) {
+        shownAt = performance.now();
+        continue;
+      }
+      if (over || performance.now() - shownAt > REEL_SCENE_MS) {
+        await this.changeScene(token);
+        shownAt = performance.now();
+        over = false;
+        continue;
+      }
+      const bot = this.reelBots[s.current];
+      if (!bot || s.winner >= 0) {
+        over = true;
+        continue;
+      }
+      const cell = bot.choose(s);
+      // The reel never shows a match being won: the next scene comes instead.
+      const probe = cloneMatch(s);
+      applyMove(probe, cell, null);
+      if (probe.winner >= 0) {
+        over = true;
+        continue;
+      }
+      const events: MatchEvent[] = [];
+      applyMove(s, cell, events);
+      await r.play(events);
+    }
   }
 
   /** The match setup, with its island shown empty behind it. */
@@ -232,6 +334,9 @@ export class MatchController {
 
   /** Leaves the match on show without ending it: it stays saved and can be resumed. */
   private leaveMatch(): void {
+    // The title reel stops; a scene change under way clears off whatever comes next.
+    this.reel++;
+    this.renderer?.cancelTransition();
     this.stopTimers();
     this.setPaused(false);
     this.restrict = null;
@@ -627,22 +732,31 @@ function spellsOf(s: MatchState): SpellOnMap[] {
 }
 
 /**
- * The position behind the title screen: greedy bots have played a few rounds,
+ * A position behind the title screen: greedy bots have played `turns` turns,
  * so the island already glows with orbs. Seeded, so it is the same every time.
+ * The bots come with it, to play on from there.
  */
-function demoPosition(island: Island, setup: MatchSetup): MatchState {
+function demoPosition(
+  island: Island,
+  setup: MatchSetup,
+  turns: number,
+  seed: number,
+): { state: MatchState; bots: Bot[] } {
   const players = Math.min(3, island.map.maxPlayers);
   const rules = gameRules(players, { spellInterval: SPELL_INTERVALS[setup.spells] });
-  const s = createMatch(island.board, players, 7, rules);
-  const bots = Array.from({ length: players }, (_, seat) => createBot('greedy', botSeed(7, seat)));
-  const copy = createMatch(island.board, players, 7, rules);
-  while (s.turn < TITLE_DEMO_TURNS && s.winner < 0) {
+  const s = createMatch(island.board, players, seed, rules);
+  const bots = Array.from({ length: players }, (_, seat) =>
+    createBot('greedy', botSeed(seed, seat)),
+  );
+  const copy = createMatch(island.board, players, seed, rules);
+  // Never left with a spell waiting for its target: the world would show muted.
+  while ((s.turn < turns || s.pending >= 0) && s.winner < 0) {
     const cell = (bots[s.current] as Bot).choose(s);
     applyMove(copy, cell, null);
     if (copy.winner >= 0) break;
     applyMove(s, cell, null);
   }
-  return s;
+  return { state: s, bots };
 }
 
 /** The one-line notice that sums up what a move did, if anything deserves one. */

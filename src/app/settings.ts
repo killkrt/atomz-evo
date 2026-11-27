@@ -1,5 +1,6 @@
 /**
- * Player settings: animation speed, reduced motion, volume and mute. Kept in
+ * Player settings: animation speed, reduced motion, the volumes of the music
+ * and of the sound effects, and mute (of both). Kept in
  * IndexedDB (development plan: persistence is local, through `idb`), so they
  * survive a reload. Reduced motion starts from the system preference until the
  * player sets it.
@@ -26,8 +27,11 @@ export interface Settings {
   speed: AnimationSpeed;
   quality: QualitySetting;
   reducedMotion: boolean;
-  /** 0 to 1. */
+  /** Volume of the sound effects, 0 to 1. */
   volume: number;
+  /** Volume of the music, 0 to 1. */
+  musicVolume: number;
+  /** Silences the music and the sound effects. */
   muted: boolean;
 }
 
@@ -40,6 +44,7 @@ export const defaultSettings = (): Settings => ({
   quality: 'auto',
   reducedMotion: systemReducedMotion(),
   volume: 0.7,
+  musicVolume: 0.5,
   muted: false,
 });
 
@@ -56,6 +61,8 @@ function valid(v: unknown): Partial<Settings> {
     out.quality = o.quality as QualitySetting;
   if (typeof o.reducedMotion === 'boolean') out.reducedMotion = o.reducedMotion;
   if (typeof o.volume === 'number' && o.volume >= 0 && o.volume <= 1) out.volume = o.volume;
+  if (typeof o.musicVolume === 'number' && o.musicVolume >= 0 && o.musicVolume <= 1)
+    out.musicVolume = o.musicVolume;
   if (typeof o.muted === 'boolean') out.muted = o.muted;
   return out;
 }

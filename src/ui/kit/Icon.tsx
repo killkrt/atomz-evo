@@ -12,6 +12,8 @@ import {
   Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { SPELLS, type SpellKind } from '../../engine/index.ts';
@@ -30,6 +32,8 @@ const icons = {
   restart: RotateCcw,
   shuffle: Shuffle,
   settings: SlidersHorizontal,
+  sound: Volume2,
+  soundOff: VolumeX,
   lesson: Sparkles,
 } satisfies Record<string, LucideIcon>;
 

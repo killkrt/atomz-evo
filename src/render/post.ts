@@ -17,6 +17,14 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Aura } from './aura.ts';
+import {
+  coverColour,
+  lookId,
+  TRANSITION_PARS,
+  TRANSITION_UNIFORMS,
+  TransitionCover,
+  type TransitionLook,
+} from './transition.ts';
 import { Vignette } from './vignette.ts';
 
 /** Values above this (on the brightest channel) bloom. */
@@ -93,9 +101,9 @@ uniform vec2 uCentre;
 uniform vec3 uTint;
 uniform float uAspect;
 uniform float uRipple;
-vec4 chainSample() {
-  if (uChain < 0.5) return texture2D(tDiffuse, vUv);
-  vec2 d = vUv - uCentre;
+vec4 chainSample(vec2 uv) {
+  if (uChain < 0.5) return texture2D(tDiffuse, uv);
+  vec2 d = uv - uCentre;
   d.x *= uAspect;
   float r = length(d);
   vec2 dir = r > 1e-4 ? d / r : vec2(0.0);
@@ -108,9 +116,9 @@ vec4 chainSample() {
   // A gentle bend: more would show the sky through it as a pale bubble.
   vec2 offs = dir * ring * 0.012;
   offs.x /= uAspect;
-  vec3 col = texture2D(tDiffuse, vUv - offs).rgb;
+  vec3 col = texture2D(tDiffuse, uv - offs).rgb;
   // The chain's colour glows in from the edges, and the ring carries it.
-  vec2 e = vUv - 0.5;
+  vec2 e = uv - 0.5;
   float edge = smoothstep(0.3, 1.0, length(e) * 1.414);
   col += uTint * (edge * uHeat * 0.4 + band * (1.0 - uAge) * 0.45);
   return vec4(col, 1.0);
@@ -146,8 +154,12 @@ export class PostPipeline {
   private readonly vignette = new Vignette();
   /** The aura of a spell being aimed, drawn over the vignette. */
   readonly aura = new Aura();
+  /** The scene change of the title reel on the low tier (the HDR tiers draw it in the output pass). */
+  private readonly cover = new TransitionCover();
   private readonly output = new OutputPass();
   private enabled = true;
+  /** The pale of the sky that most scene changes sink into (linear). */
+  private readonly mist = new THREE.Color(0.6, 0.68, 0.64);
   private strength = 0.9;
   private glow = 1;
 
@@ -155,7 +167,7 @@ export class PostPipeline {
     installToneCurve();
     this.renderer = renderer;
     // Drawn last in the scene, so it darkens the corners on every tier.
-    scene.add(this.vignette.mesh, this.aura.mesh);
+    scene.add(this.vignette.mesh, this.aura.mesh, this.cover.mesh);
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = 1;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -177,11 +189,16 @@ export class PostPipeline {
     ];
     this.composer.addPass(this.bloom);
     // The output pass draws the look of a long chain as it reads the frame.
-    Object.assign(this.output.uniforms, THREE.UniformsUtils.clone(CHAIN_UNIFORMS));
+    // So does the scene change of the title reel.
+    Object.assign(
+      this.output.uniforms,
+      THREE.UniformsUtils.clone(CHAIN_UNIFORMS),
+      THREE.UniformsUtils.clone(TRANSITION_UNIFORMS),
+    );
     const shader = this.output.material.fragmentShader;
     this.output.material.fragmentShader = shader
-      .replace('varying vec2 vUv;', `varying vec2 vUv;\n${CHAIN_PARS}`)
-      .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = chainSample();');
+      .replace('varying vec2 vUv;', `varying vec2 vUv;\n${CHAIN_PARS}\n${TRANSITION_PARS}`)
+      .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = transitionSample();');
     if (this.output.material.fragmentShader === shader) throw new Error('output shader changed');
     this.composer.addPass(this.output);
   }
@@ -222,6 +239,29 @@ export class PostPipeline {
     (u.uRipple as THREE.IUniform).value = look.calm ? 0 : 1;
   }
 
+  /**
+   * A scene change of the title reel: `look` at `k` (0–1, 1 hides the view
+   * entirely); null or 0 draws nothing. `time` drives its noise, in seconds.
+   */
+  setTransition(look: TransitionLook | null, k: number, time: number): void {
+    const u = this.output.uniforms as Record<string, THREE.IUniform>;
+    const on = look !== null && k > 0.001;
+    (u.uFx as THREE.IUniform).value = on && this.enabled ? lookId(look) : 0;
+    const size = this.renderer.getDrawingBufferSize(TMP_SIZE);
+    const colour = coverColour(look ?? 'film', this.mist);
+    this.cover.set(on && !this.enabled ? k : 0, time, size.x, size.y, colour, look === 'film');
+    if (!on) return;
+    ((u.uFxCover as THREE.IUniform).value as THREE.Color).copy(colour);
+    (u.uFxK as THREE.IUniform).value = k;
+    (u.uFxTime as THREE.IUniform).value = time;
+    ((u.uFxRes as THREE.IUniform).value as THREE.Vector2).set(size.x, size.y);
+  }
+
+  /** The colour of the sky's haze, that scene changes sink into. */
+  setMist(colour: THREE.Color): void {
+    this.mist.copy(colour);
+  }
+
   /** Size in CSS pixels; the composer applies the renderer's pixel ratio. */
   setSize(width: number, height: number): void {
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
@@ -238,6 +278,7 @@ export class PostPipeline {
     this.output.dispose();
     this.vignette.dispose();
     this.aura.dispose();
+    this.cover.dispose();
     this.composer.dispose();
   }
 }

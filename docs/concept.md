@@ -161,7 +161,8 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 - The interface is in **English only**.
 - A match in progress is **saved on the device** after every move and can be continued later from the title screen.
 - **How to play** is a short interactive lesson on a tiny island: each rule is shown by playing it.
-- The game has **sound effects** — placing, bursting, capturing, spells, elimination, victory — and **no music**. The sound of a chain reaction rises as the chain grows.
+- The game has **sound effects** — placing, bursting, capturing, spells, elimination, victory — and **music** (user decision after M5, which replaces the earlier "no music"). The sound of a chain reaction rises as the chain grows. The music is a set of recorded tracks played one after another in a shuffled order, on every screen, at half volume by default. Music and sound effects have a volume each, and one switch silences both; a sound button on the title screen and in the match bar opens them, and so do the settings.
+- The **title screen** shows moments of play: bots play on one island after another, and each change of island passes through a screen effect — an old television changing channel, a digital glitch, a mosaic, colour draining as on old film, a whirlpool (user request after M5). The bots behind the title make no sound; the music plays there.
 
 ## Open questions
 

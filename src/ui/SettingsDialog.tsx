@@ -1,16 +1,15 @@
 import { type AnimationSpeed, QUALITY_SETTINGS, useSettings } from '../app/settings.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
-import { sound } from '../audio/sound.ts';
 import { Dialog } from './kit/Dialog.tsx';
 import { Label } from './kit/Panel.tsx';
 import { Segmented } from './kit/Segmented.tsx';
-import { Slider } from './kit/Slider.tsx';
 import { Toggle } from './kit/Toggle.tsx';
+import { SoundSettings } from './SoundControls.tsx';
 
 const speeds: readonly AnimationSpeed[] = ['slow', 'normal', 'fast'];
 
-/** Settings: animation, motion, sound and graphics. Kept on the device. */
+/** Settings: animation, motion, music and sound, and graphics. Kept on the device. */
 export function SettingsDialog() {
   const open = useHud((s) => s.settingsOpen);
   const settings = useSettings();
@@ -46,24 +45,7 @@ export function SettingsDialog() {
       </section>
       <section className="mb-5">
         <Label>{strings.soundLabel}</Label>
-        <Toggle
-          label={strings.soundOn}
-          on={!settings.muted}
-          testId="sound-on"
-          onChange={(on) => useSettings.setState({ muted: !on })}
-        />
-        <div className="mt-1 flex min-h-11 items-center gap-4">
-          <span className="w-16 shrink-0 text-body font-medium">{strings.volume}</span>
-          <Slider
-            label={strings.volume}
-            value={Math.round(settings.volume * 100)}
-            step={5}
-            disabled={settings.muted}
-            testId="volume"
-            onChange={(v) => useSettings.setState({ volume: v / 100 })}
-            onCommit={() => sound.ui('click')}
-          />
-        </div>
+        <SoundSettings />
       </section>
       <section>
         <Label>{strings.graphicsLabel}</Label>

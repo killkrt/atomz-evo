@@ -3,6 +3,7 @@
  * tests and the screenshot script use it to reach a situation deterministically.
  */
 
+import { type MusicState, music } from '../audio/music.ts';
 import { sound } from '../audio/sound.ts';
 import { botSeed, createBot } from '../bots/index.ts';
 import {
@@ -39,6 +40,14 @@ export interface DebugApi {
   showTitle(setup?: DebugSetup): void;
   /** Shows the map browser with this setup chosen. */
   showMaps(setup: DebugSetup): void;
+  /** Runs (true) or holds (false) the title reel: its moves and its scene changes. */
+  setTitleReel(on: boolean): void;
+  /** Changes the title reel to its next scene now; resolves when the change is over. */
+  nextTitleScene(): Promise<void>;
+  /** The scene of the title reel on show, and whether a scene change is under way. */
+  titleReel(): { scene: number; island: string | null; changing: boolean };
+  /** What the music is doing. */
+  music(): MusicState;
   /** Starts the lesson at a step (0 is the first). */
   lesson(step: number): void;
   /** The screen on show. */
@@ -157,6 +166,15 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
       useHud.setState({ setup: setupOf(d) });
       controller.showMaps();
     },
+    setTitleReel: (on) => {
+      controller.reelOn = on;
+    },
+    nextTitleScene: () => controller.nextTitleScene(),
+    titleReel: () => ({
+      scene: controller.titleScene,
+      island: controller.currentIsland?.map.id ?? null,
+      changing: getRenderer()?.changing ?? false,
+    }),
     lesson: (step) => showStep(step),
     screen: () => useHud.getState().screen,
     moves: () => [...controller.moves],
@@ -244,6 +262,7 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     lastEvents: () => [...controller.events],
     shown: () => getRenderer()?.shown() ?? [],
     sounds: () => [...sound.log],
+    music: () => music.state,
     fastForward: () => controller.fastForward(),
     setReducedMotion: (on) => getRenderer()?.setReducedMotion(on),
     frameCpu: () => {
