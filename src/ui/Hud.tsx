@@ -5,6 +5,7 @@ import { strings } from '../app/strings.ts';
 import { Button } from './Button.tsx';
 import { useOccupy } from './occupy.ts';
 import { PlayerDot } from './PlayerDot.tsx';
+import { SettingsMenu } from './SettingsMenu.tsx';
 
 export function Hud() {
   const { current, eliminated, phase, seats } = useHud();
@@ -62,6 +63,7 @@ export function Hud() {
         </section>
         {playing && (
           <div className="pointer-events-auto flex gap-2">
+            <SettingsMenu />
             <Button
               aria-label={strings.resetView}
               title={strings.resetView}
@@ -107,7 +109,19 @@ function TurnBar() {
       >
         <PlayerDot player={current} />
         {chain ? (
-          <span>{strings.chainReaction}</span>
+          <>
+            <span>{strings.chainReaction}</span>
+            <button
+              type="button"
+              data-testid="fast-forward"
+              aria-label={strings.fastForward}
+              title={strings.fastForward}
+              onClick={() => controller.fastForward()}
+              className="pointer-events-auto -my-2 -mr-3 ml-1 inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-[14px] font-semibold text-ink-soft hover:bg-ink/8 hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+            >
+              <FastForwardIcon />
+            </button>
+          </>
         ) : (
           <>
             <span>
@@ -162,6 +176,14 @@ function Countdown({ deadline }: { deadline: number }) {
     >
       {strings.secondsLeft(s)}
     </span>
+  );
+}
+
+function FastForwardIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M3 6.5v11l8-5.5zM12 6.5v11l8-5.5z" />
+    </svg>
   );
 }
 

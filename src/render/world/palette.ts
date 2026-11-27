@@ -63,5 +63,9 @@ export interface WorldPalette {
     readonly target: string;
     /** A cell that cannot be played, flashed briefly. */
     readonly refuse: string;
+    /** The sigil of a spell waiting on a cell. */
+    readonly spell: string;
+    /** Orbs of a player who loses a turn, frozen for a moment. */
+    readonly frost: string;
   };
 }

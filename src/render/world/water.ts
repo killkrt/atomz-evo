@@ -48,6 +48,7 @@ void main() {
   col = mix(col, uFoam, smoothstep(0.15, 0.6, bank) * 0.7);
   gl_FragColor = vec4(col, 1.0);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeColor, hazeAmount(vHazeWorld));
+  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
   #include <colorspace_fragment>
 }
 `,
@@ -91,6 +92,7 @@ void main() {
   float alpha = edge * thin * (0.86 + 0.14 * streak);
   float haze = hazeAmount(vHazeWorld);
   gl_FragColor = vec4(mix(col, uHazeColor, haze), alpha * (1.0 - haze * 0.85));
+  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
   #include <colorspace_fragment>
 }
 `,

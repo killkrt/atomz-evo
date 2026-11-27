@@ -66,6 +66,8 @@ float hazeAmount(vec3 w) {
 
 const HAZE_FRAGMENT = /* glsl */ `
 gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeColor, hazeAmount(vHazeWorld));
+// The world never reaches the bloom threshold: only the orbs glow.
+gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
 #include <tonemapping_fragment>
 `;
 

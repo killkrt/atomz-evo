@@ -17,10 +17,20 @@ export interface QualitySettings {
   readonly clouds: number;
   readonly islets: number;
   readonly birds: number;
+  /** The glow around the orbs (an HDR pass); off on the low tier. */
+  readonly bloom: { readonly enabled: boolean; readonly strength: number; readonly radius: number };
 }
 
 export const QUALITY: Readonly<Record<QualityTier, QualitySettings>> = {
-  high: { pixelRatio: 2, shadowMapSize: 2048, shadowRadius: 6, clouds: 22, islets: 6, birds: 7 },
+  high: {
+    pixelRatio: 2,
+    shadowMapSize: 2048,
+    shadowRadius: 6,
+    clouds: 22,
+    islets: 6,
+    birds: 7,
+    bloom: { enabled: true, strength: 0.55, radius: 0.18 },
+  },
   medium: {
     pixelRatio: 1.5,
     shadowMapSize: 1024,
@@ -28,8 +38,17 @@ export const QUALITY: Readonly<Record<QualityTier, QualitySettings>> = {
     clouds: 14,
     islets: 4,
     birds: 5,
+    bloom: { enabled: true, strength: 0.55, radius: 0.15 },
   },
-  low: { pixelRatio: 1, shadowMapSize: 512, shadowRadius: 3, clouds: 7, islets: 2, birds: 3 },
+  low: {
+    pixelRatio: 1,
+    shadowMapSize: 512,
+    shadowRadius: 3,
+    clouds: 7,
+    islets: 2,
+    birds: 3,
+    bloom: { enabled: false, strength: 0, radius: 0 },
+  },
 };
 
 const ORDER: readonly QualityTier[] = ['high', 'medium', 'low'];

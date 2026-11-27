@@ -28,7 +28,7 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
 /**
  * `--only=islands,random` keeps only those sections; `--viewport=desktop` only that viewport.
  * Sections: setup, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
- * players, chain, victory.
+ * players, orbs, burst, chain, effects (one frame sequence per spell), victory.
  */
 const args = new Map(
   process.argv.slice(2).map((a) => {
@@ -101,6 +101,31 @@ async function setup(page: Page, mapId: string, players: number, moves: number[]
     { mapId, players, moves },
   );
   await settle(page);
+}
+
+/**
+ * Plays a cell with the animation clock stopped, then steps the clock and
+ * takes `frames` shots `stepMs` apart: a frame sequence of one move.
+ */
+async function sequence(
+  page: Page,
+  vp: Viewport,
+  name: string,
+  cell: number,
+  frames: number,
+  stepMs: number,
+): Promise<void> {
+  await page.evaluate(() => {
+    window.__atom.setSpeed(1);
+    window.__atom.setManualClock(true);
+  });
+  await page.evaluate((cell) => void window.__atom.play(cell), cell);
+  for (let f = 0; f < frames; f++) {
+    await page.evaluate((ms) => window.__atom.stepAnimation(ms), f === 0 ? 40 : stepMs);
+    await shoot(page, vp, `${name}-frame${f}`, true);
+  }
+  await page.evaluate(() => window.__atom.setManualClock(false));
+  await page.evaluate(() => window.__atom.idle());
 }
 
 async function settle(page: Page): Promise<void> {
@@ -366,17 +391,6 @@ async function main(): Promise<void> {
         }, spellPosition.aim);
         await settle(page);
         await shoot(page, vp, '07-aim-pulverize');
-        if (vp === desktop) {
-          // Pulverize frame by frame: the block crumbles and its pawns go with it.
-          await page.evaluate(() => window.__atom.setManualClock(true));
-          await page.evaluate((cell) => void window.__atom.play(cell), spellPosition.target);
-          for (let f = 0; f < 9; f++) {
-            await page.evaluate(() => window.__atom.stepAnimation(140));
-            await shoot(page, vp, `08-pulverize-frame${f}`, true);
-          }
-          await page.evaluate(() => window.__atom.setManualClock(false));
-          await page.evaluate(() => window.__atom.idle());
-        }
       }
 
       if (want('lattice')) {
@@ -465,33 +479,181 @@ async function main(): Promise<void> {
         await shoot(page, vp, '11-count-badges');
       }
 
-      if (want('chain')) {
-        // A long chain caught mid-flight.
-        {
-          const chain = findChainSetup('flat', 3, 7);
-          if (chain) {
-            await setup(page, 'flat', 3, chain.moves);
-            await page.evaluate(() => {
-              window.__atom.setSpeed(1);
-              window.__atom.setManualClock(true);
-            });
-            await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
-            for (const [i, ms] of [450, 403, 371].entries()) {
-              await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
-              await shoot(page, vp, `12-chain-midflight${i + 1}`);
-            }
-            await page.evaluate(() => {
-              window.__atom.setManualClock(false);
-              window.__atom.setSpeed(0);
-            });
-            await page.evaluate(() => window.__atom.idle());
-          } else console.error('  no chain found for the mid-flight shot');
+      if (want('orbs')) {
+        // Orbs at rest, close up: one to four on a cell, full cells, and a big stack on a cell
+        // left without outlets (its count shown as a number).
+        await page.evaluate(() => {
+          window.__atom.newMatch({ mapId: 'flat', players: 3, seed: 1 });
+          const s = window.__atom.state();
+          if (!s) throw new Error('no match');
+          const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+          window.__atom.loadPosition('flat', {
+            playerCount: 3,
+            cells: [
+              { cell: at(1, 1), owner: 0, count: 1 },
+              { cell: at(2, 1), owner: 1, count: 2 },
+              { cell: at(3, 1), owner: 2, count: 3 },
+              { cell: at(1, 2), owner: 1, count: 3 },
+              { cell: at(2, 2), owner: 0, count: 4 },
+              { cell: at(3, 2), owner: 2, count: 4 },
+              { cell: at(0, 0), owner: 0, count: 2 },
+              { cell: at(5, 0), owner: 2, count: 1 },
+              { cell: at(4, 4), owner: 1, count: 9 },
+              { cell: at(1, 4), owner: 0, count: 1 },
+            ],
+            removed: [at(4, 3), at(3, 4), at(5, 4), at(4, 5)],
+          });
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 0.95, zoom: 1.9 });
+        });
+        await page.evaluate(() => window.__atom.idle());
+        await settle(page);
+        await shoot(page, vp, '14-orbs-closeup');
+        if (vp === desktop) {
+          await page.evaluate(() =>
+            window.__atom.setCamera({ yaw: (Math.PI * 5) / 4, pitch: 0.75, zoom: 1.9 }),
+          );
+          await settle(page);
+          await shoot(page, vp, '14-orbs-closeup-back');
         }
+        await page.evaluate(() =>
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
+        );
+      }
+
+      if (want('burst') && vp === desktop) {
+        // A small burst: a corner cell spills onto its two neighbours, one of them an opponent's.
+        await page.evaluate(() => {
+          window.__atom.newMatch({ mapId: 'flat', players: 2, seed: 1 });
+          const s = window.__atom.state();
+          if (!s) throw new Error('no match');
+          const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+          window.__atom.loadPosition('flat', {
+            playerCount: 2,
+            cells: [
+              { cell: at(2, 2), owner: 0, count: 4 },
+              { cell: at(3, 2), owner: 1, count: 2 },
+              { cell: at(2, 3), owner: 1, count: 1 },
+              { cell: at(4, 4), owner: 1, count: 2 },
+              { cell: at(0, 5), owner: 0, count: 1 },
+            ],
+          });
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 0.95, zoom: 1.9 });
+        });
+        await page.evaluate(() => window.__atom.idle());
+        const cell = await page.evaluate(() => {
+          const s = window.__atom.state();
+          return s ? s.x.findIndex((cx, i) => cx === 2 && s.z[i] === 2) : -1;
+        });
+        await sequence(page, vp, '15-burst', cell, 9, 110);
+      }
+
+      if (want('chain')) {
+        // A long chain: caught mid-flight, then frame by frame.
+        const chain = findChainSetup('flat', 3, 9);
+        if (chain) {
+          await setup(page, 'flat', 3, chain.moves);
+          await page.evaluate(() => {
+            window.__atom.setSpeed(1);
+            window.__atom.setManualClock(true);
+          });
+          await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
+          for (const [i, ms] of [450, 403, 371].entries()) {
+            await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
+            await shoot(page, vp, `12-chain-midflight${i + 1}`);
+          }
+          if (vp === desktop) {
+            for (let f = 0; f < 9; f++) {
+              await page.evaluate(() => window.__atom.stepAnimation(170));
+              await shoot(page, vp, `16-chain-frame${f}`, true);
+            }
+          }
+          await page.evaluate(() => {
+            window.__atom.setManualClock(false);
+            window.__atom.setSpeed(0);
+          });
+          await page.evaluate(() => window.__atom.idle());
+        } else console.error('  no chain found for the chain shots');
+      }
+
+      if (want('effects') && vp === desktop) {
+        // Each spell from the claim to its effect, on a small open board, close up.
+        for (const spell of ['skip', 'remove', 'convert', 'pulverize'] as const) {
+          await page.evaluate((spell) => {
+            window.__atom.newMatch({ mapId: 'flat', players: 2, seed: 1 });
+            const s = window.__atom.state();
+            if (!s) throw new Error('no match');
+            const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+            window.__atom.loadPosition('flat', {
+              playerCount: 2,
+              cells: [
+                { cell: at(1, 1), owner: 0, count: 2 },
+                { cell: at(2, 3), owner: 0, count: 1 },
+                { cell: at(3, 3), owner: 1, count: 3 },
+                { cell: at(4, 2), owner: 1, count: 2 },
+                { cell: at(3, 4), owner: 1, count: 1 },
+              ],
+              spells: [{ cell: at(2, 2), spell }],
+            });
+            window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 0.95, zoom: 1.9 });
+          }, spell);
+          await page.evaluate(() => window.__atom.idle());
+          await settle(page);
+          const cells = await page.evaluate(() => {
+            const s = window.__atom.state();
+            const at = (x: number, z: number) =>
+              s ? s.x.findIndex((cx, i) => cx === x && s.z[i] === z) : -1;
+            return { spell: at(2, 2), target: at(3, 3) };
+          });
+          if (spell === 'skip') {
+            await sequence(page, vp, `17-spell-${spell}`, cells.spell, 9, 150);
+          } else {
+            // Claim at full speed, then show the aim and its effect frame by frame.
+            await page.evaluate(async (cell) => {
+              window.__atom.setSpeed(0);
+              await window.__atom.play(cell);
+              await window.__atom.idle();
+              window.__atom.setSpeed(1);
+            }, cells.spell);
+            await settle(page);
+            await shoot(page, vp, `17-spell-${spell}-aim`);
+            await sequence(page, vp, `17-spell-${spell}`, cells.target, 9, 130);
+          }
+        }
+        await page.evaluate(() =>
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
+        );
       }
 
       if (want('victory')) {
-        // Victory.
-        await setup(page, 'flat', 2, movesToVictory('flat', 2, 11));
+        // Victory: the last move, then the celebration frame by frame (desktop), then at rest.
+        const moves = movesToVictory('flat', 2, 11);
+        const last = moves.pop() as number;
+        await setup(page, 'flat', 2, moves);
+        if (vp === desktop) {
+          // Run the winning chain, then show the celebration frame by frame.
+          await page.evaluate(async (cell) => {
+            window.__atom.setSpeed(1);
+            window.__atom.setManualClock(true);
+            const won = () => window.__atom.sounds().filter((n) => n === 'victory').length;
+            const before = won();
+            void window.__atom.play(cell);
+            for (let i = 0; i < 400 && won() === before; i++) {
+              await window.__atom.stepAnimation(40);
+            }
+          }, last);
+          for (let f = 0; f < 9; f++) {
+            await page.evaluate((ms) => window.__atom.stepAnimation(ms), f === 0 ? 60 : 220);
+            await shoot(page, vp, `18-victory-frame${f}`, true);
+          }
+          await page.evaluate(() => window.__atom.setManualClock(false));
+        } else {
+          await page.evaluate(async (cell) => {
+            await window.__atom.play(cell);
+            await window.__atom.idle();
+          }, last);
+        }
+        await page.evaluate(() => window.__atom.idle());
+        await settle(page);
         await shoot(page, vp, '13-victory');
       }
       await context.close();

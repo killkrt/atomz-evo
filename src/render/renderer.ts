@@ -1,8 +1,8 @@
 /**
- * The board renderer: the diorama (world/), the pawns and marks on it, and the
+ * The board renderer: the diorama (world/), the orbs and marks on it, and the
  * animation of each move. Everything on the board changes only through engine
- * events passed to `play`. Pawns are still placeholder orbs; M4 gives them
- * their final form.
+ * events passed to `play`; each animation step announces a cue (render/cues.ts)
+ * as it starts, which the sound follows.
  */
 
 import * as THREE from 'three';
@@ -16,13 +16,20 @@ import {
 } from '../engine/index.ts';
 import type { Island } from '../maps/index.ts';
 import { type CameraPose, CameraRig, type Insets } from './camera.ts';
-import { CellOverlay } from './overlay.ts';
+import type { Cue } from './cues.ts';
+import { Debris } from './debris.ts';
+import { FxLayer } from './fx.ts';
+import { OrbSet, orbMaterial, orbUniforms } from './orbs.ts';
+import { CellOverlay, overlayUniforms } from './overlay.ts';
+import { PostPipeline } from './post.ts';
 import { deviceTier, FrameWatch, QUALITY, type QualityTier, requestedTier } from './quality.ts';
+import { SpellTokens } from './spellTokens.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
 import type { WorldPalette } from './world/palette.ts';
 import { WorldScene } from './world/world.ts';
 
 export type { CameraPose, Insets } from './camera.ts';
+export type { Cue } from './cues.ts';
 export type { QualityTier } from './quality.ts';
 
 export interface RendererOptions {
@@ -36,6 +43,8 @@ export interface RendererOptions {
   readonly isPlayable: (cell: number) => boolean;
   /** Short label of each spell for its marker on the board (interface text). */
   readonly spellLabels: Readonly<Record<SpellKind, string>>;
+  /** Called as each part of a move starts to be shown. */
+  readonly onCue?: (cue: Cue) => void;
 }
 
 /** Draw calls and triangles of one frame, shadow pass included. */
@@ -45,36 +54,59 @@ export interface FrameStats {
   tier: QualityTier;
 }
 
-const ORB_RADIUS = 0.15;
-const MAX_ORBS = 4096;
-/** Cells with this many pawns or more also show their count as a number. */
-const LABEL_FROM = 5;
+/** What the board shows for one cell once the animation is over (tests). */
+export interface ShownCell {
+  /** Pawns the cell shows: its number label, or else its orbs. */
+  count: number;
+  /** Orbs drawn on the cell. */
+  orbs: number;
+  /** The player whose colour and symbol the cell shows, or -1. */
+  owner: number;
+  alive: boolean;
+  spell: SpellKind | null;
+  /** Outlet notches drawn on the cell. */
+  outlets: number;
+  /** The cell shows the frame of a cell one pawn away from bursting. */
+  full: boolean;
+}
 
-/** Orb offsets on a cell top for 1–5 orbs, in cell units (x, y, z). */
+const ORB_RADIUS = 0.16;
+/** Width of a spell token. */
+const TOKEN_SIZE = 0.78;
+/** How far above the cell top an orb's lowest point floats. */
+const HOVER = 0.07;
+const MAX_ORBS = 4096;
+const MAX_FLIGHT_ORBS = 4096;
+/** Cells with this many pawns or more show their count as a number too. */
+const LABEL_FROM = 5;
+/** The most orbs drawn on one cell; a label gives the count above it. */
+const MAX_SHOWN = 5;
+
+/** Orb offsets on a cell top for 1–5 orbs, in cell units (x, y, z): the faces of a die. */
 const LAYOUTS: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
   [],
   [[0, 0, 0]],
   [
-    [-0.19, 0, 0],
-    [0.19, 0, 0],
+    [-0.15, 0, -0.15],
+    [0.15, 0, 0.15],
   ],
   [
-    [0, 0, -0.2],
-    [-0.19, 0, 0.13],
-    [0.19, 0, 0.13],
-  ],
-  [
-    [-0.19, 0, -0.19],
-    [0.19, 0, -0.19],
-    [-0.19, 0, 0.19],
-    [0.19, 0, 0.19],
+    [0, 0, -0.21],
+    [-0.19, 0, 0.11],
+    [0.19, 0, 0.11],
   ],
   [
     [-0.19, 0, -0.19],
     [0.19, 0, -0.19],
     [-0.19, 0, 0.19],
     [0.19, 0, 0.19],
-    [0, 0.2, 0],
+  ],
+  [
+    [-0.19, 0, -0.19],
+    [0.19, 0, -0.19],
+    [-0.19, 0, 0.19],
+    [0.19, 0, 0.19],
+    [0, 0.24, 0],
   ],
 ];
 
@@ -86,8 +118,12 @@ interface Flight {
   /** Ground height under the start and the end of the flight. */
   groundFrom?: number;
   groundTo?: number;
-  /** Shrinks to nothing on the way (pawns lost when an endless chain is cut). */
+  /** Shrinks to nothing on the way (pawns lost to a cut, a Remove or a Pulverize). */
   vanish?: boolean;
+  /** Falls straight down, speeding up (a placed pawn). */
+  drop?: boolean;
+  /** Leaves a short trail of light. */
+  trail?: boolean;
 }
 
 interface Step {
@@ -95,25 +131,44 @@ interface Step {
   duration: number;
   begin: () => void;
   flights: Flight[];
-  /** Cells that burst in this step; they are lit while it plays. */
-  bursting?: readonly number[];
   /** A cell crumbling away while this step plays (Pulverize). */
   crumbling?: number;
   end: () => void;
 }
 
+/** A spell token leaving the board: claimed, expired, or falling with its cell. */
+interface LeavingToken {
+  cell: number;
+  spell: SpellKind;
+  how: 'claimed' | 'expired' | 'destroyed';
+  age: number;
+}
+
 export class BoardRenderer {
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly post: PostPipeline;
   private readonly scene = new THREE.Scene();
   private readonly rig = new CameraRig();
   private readonly opts: RendererOptions;
   private readonly world: WorldScene;
   private readonly boardGroup = new THREE.Group();
-  private readonly orbMesh: THREE.InstancedMesh;
+  private readonly orbs: OrbSet;
+  private readonly flightOrbs: OrbSet;
+  private readonly fxAir = new FxLayer(4096, false);
+  private readonly fxGround = new FxLayer(1024, true);
+  private readonly debris = new Debris(160);
+  private readonly tokens: SpellTokens;
   private readonly playerColors: THREE.Color[];
   private readonly raycaster = new THREE.Raycaster();
   private readonly resizeObserver: ResizeObserver;
-  private readonly marks: { hover: THREE.Color; target: THREE.Color; refuse: THREE.Color };
+  private readonly marks: {
+    hover: THREE.Color;
+    target: THREE.Color;
+    refuse: THREE.Color;
+    spell: THREE.Color;
+    frost: THREE.Color;
+  };
+  private readonly palette: WorldPalette;
 
   private board: Board | null = null;
   private threshold: BurstThreshold = 'over';
@@ -124,32 +179,45 @@ export class BoardRenderer {
   private labels: (HTMLDivElement | null)[] = [];
   private pops: Float32Array = new Float32Array(0);
   private flash: Float32Array = new Float32Array(0);
-  private burstRings: THREE.InstancedMesh | null = null;
+  /** Cells changing colour (1 → 0) and the owner they change from. */
+  private flip: Float32Array = new Float32Array(0);
+  private flipFrom: Int8Array = new Int8Array(0);
+  /** Players frozen by a lost turn (1 → 0). */
+  private frozen = new Float32Array(6);
   private chevrons: THREE.InstancedMesh | null = null;
   /** Source and target cell of each chevron (one per outlet of the board). */
   private chevronLinks: Int32Array = new Int32Array(0);
   private chevronMatrices: THREE.Matrix4[] = [];
-  private spellMarkers: THREE.InstancedMesh | null = null;
   private spellLabels: (HTMLDivElement | null)[] = [];
   /** Spell markers growing in (1 → 0). */
   private spellPops: Float32Array = new Float32Array(0);
+  private leaving: LeavingToken[] = [];
   /** Cells a spell can be aimed at now, or null outside the targeting step. */
   private targets: Uint8Array | null = null;
   /** A pulverized cell's column, falling away. */
   private crumble: { cell: number; mesh: THREE.Mesh } | null = null;
   /** The match is won: the board stops showing full cells. */
   private over = false;
+  /** The winner while the board celebrates, or -1. */
+  private winner = -1;
   private shadowDirty = true;
   /** When set, the animation clock only moves through `stepAnimation` (debug, screenshots). */
   private manualClock = false;
-  /** Seconds of ambient motion (water, clouds, birds, trees), or a fixed time. */
+  /** Seconds of ambient motion (water, clouds, birds, trees, idle orbs), or a fixed time. */
   private ambient = 0;
   private ambientFixed: number | null = null;
-  private readonly flightMesh: THREE.InstancedMesh;
+  /** Seconds of animation time, for effects that follow the animation clock. */
+  private animTime = 0;
   /** Soft spots on the ground straight below orbs in flight, so their height reads in a still. */
   private readonly dropShadows: THREE.InstancedMesh;
   private hovered = -1;
   private pressed = -1;
+  /** Orbs and owner drawn on each cell in the last frame (tests). */
+  private shownOrbs: Int32Array = new Int32Array(0);
+  private shownOwner: Int8Array = new Int8Array(0);
+  private shownFull: Uint8Array = new Uint8Array(0);
+  /** A seeded stream for effect directions, so frame sequences repeat exactly. */
+  private fxSeed = 1;
 
   private tier: QualityTier;
   private tierLocked: boolean;
@@ -161,6 +229,9 @@ export class BoardRenderer {
   private active: { step: Step; elapsed: number } | null = null;
   private idleResolvers: (() => void)[] = [];
   private speed = 1;
+  /** Fast-forward multiplier for the move being shown; back to 1 when it ends. */
+  private boost = 1;
+  private reducedMotion = false;
   private lastTime = 0;
   private frame = 0;
   private disposed = false;
@@ -177,6 +248,7 @@ export class BoardRenderer {
   constructor(opts: RendererOptions) {
     this.opts = opts;
     const { canvas, palette } = opts;
+    this.palette = palette;
     const asked = requestedTier();
     this.tier = asked ?? deviceTier();
     this.tierLocked = asked !== null;
@@ -194,7 +266,10 @@ export class BoardRenderer {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.info.autoReset = true;
+    // Several passes make one frame; the counters are reset once per frame.
+    this.renderer.info.autoReset = false;
+    this.post = new PostPipeline(this.renderer, this.scene, this.rig.camera);
+    this.post.configure(QUALITY[this.tier].bloom);
 
     this.world = new WorldScene(this.scene, palette, QUALITY[this.tier]);
     this.scene.add(this.boardGroup);
@@ -202,40 +277,20 @@ export class BoardRenderer {
       hover: new THREE.Color(palette.marks.hover),
       target: new THREE.Color(palette.marks.target),
       refuse: new THREE.Color(palette.marks.refuse),
+      spell: new THREE.Color(palette.marks.spell),
+      frost: new THREE.Color(palette.marks.frost),
     };
 
     this.playerColors = opts.players.map((c) => new THREE.Color(c));
     const orbGeometry = new THREE.SphereGeometry(ORB_RADIUS, 20, 14);
-    const orbMaterial = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.35,
-      metalness: 0,
-    });
-    // Orbs glow a little in their own colour, so they read as the brightest things on the board.
-    orbMaterial.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n totalEmissiveRadiance = diffuseColor.rgb * 0.45;',
-      );
-    };
-    orbMaterial.customProgramCacheKey = () => 'placeholder-orb';
-    this.orbMesh = new THREE.InstancedMesh(orbGeometry, orbMaterial, MAX_ORBS);
-    this.orbMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.orbMesh.castShadow = true;
-    this.orbMesh.frustumCulled = false;
-    this.orbMesh.count = 0;
-    this.orbMesh.renderOrder = 20;
-    this.orbMesh.setColorAt(0, new THREE.Color());
-    this.scene.add(this.orbMesh);
-
-    // Orbs in flight cast no shadow, so they never leave stains on the cells below.
-    this.flightMesh = new THREE.InstancedMesh(orbGeometry, orbMaterial, 1024);
-    this.flightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.flightMesh.frustumCulled = false;
-    this.flightMesh.count = 0;
-    this.flightMesh.renderOrder = 20;
-    this.flightMesh.setColorAt(0, new THREE.Color());
-    this.scene.add(this.flightMesh);
+    const material = orbMaterial();
+    this.orbs = new OrbSet(orbGeometry, material, MAX_ORBS);
+    this.flightOrbs = new OrbSet(orbGeometry, material, MAX_FLIGHT_ORBS);
+    orbGeometry.dispose();
+    this.scene.add(this.orbs.mesh, this.flightOrbs.mesh);
+    this.scene.add(this.fxGround.mesh, this.fxAir.mesh, this.debris.mesh);
+    this.tokens = new SpellTokens(64);
+    this.scene.add(this.tokens.mesh);
 
     const spot = new THREE.PlaneGeometry(ORB_RADIUS * 2.6, ORB_RADIUS * 2.6);
     spot.rotateX(-Math.PI / 2);
@@ -244,7 +299,7 @@ export class BoardRenderer {
       new THREE.MeshBasicMaterial({
         color: '#2a2320',
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.26,
         depthWrite: false,
         alphaMap: softSpotTexture(),
       }),
@@ -287,21 +342,31 @@ export class BoardRenderer {
     this.threshold = threshold;
     this.view = copyView(view);
     this.shadowDirty = true;
-    this.pops = new Float32Array(board.cellCount);
-    this.flash = new Float32Array(board.cellCount);
-    this.spellPops = new Float32Array(board.cellCount);
+    const n = board.cellCount;
+    this.pops = new Float32Array(n);
+    this.flash = new Float32Array(n);
+    this.flip = new Float32Array(n);
+    this.flipFrom = new Int8Array(n).fill(-1);
+    this.frozen.fill(0);
+    this.spellPops = new Float32Array(n);
+    this.shownOrbs = new Int32Array(n);
+    this.shownOwner = new Int8Array(n).fill(-1);
+    this.shownFull = new Uint8Array(n);
+    this.leaving = [];
     this.over = false;
+    this.winner = -1;
     this.hovered = -1;
     this.pressed = -1;
     this.targets = null;
     if (targets) this.setTargets(targets);
     this.removeCrumble();
+    this.clearEffects();
     this.world.setIsland(island, this.view.alive);
     this.buildBoard();
     for (const l of this.labels) l?.remove();
-    this.labels = new Array(board.cellCount).fill(null);
+    this.labels = new Array(n).fill(null);
     for (const l of this.spellLabels) l?.remove();
-    this.spellLabels = new Array(board.cellCount).fill(null);
+    this.spellLabels = new Array(n).fill(null);
     this.rig.frame(this.world.centre, this.world.radius, this.world.outline);
     this.rig.resetView(false);
   }
@@ -318,6 +383,16 @@ export class BoardRenderer {
   /** Animation speed multiplier. 0 means instant. */
   setSpeed(speed: number): void {
     this.speed = Math.max(0, speed);
+  }
+
+  /** Speeds up the rest of the move being shown (fast-forward). */
+  fastForward(factor = 4): void {
+    if (this.animating) this.boost = Math.max(this.boost, factor);
+  }
+
+  /** Calmer animation: no trembling, spinning, trails or fireworks. */
+  setReducedMotion(on: boolean): void {
+    this.reducedMotion = on;
   }
 
   /** True once the camera has come to rest. */
@@ -344,6 +419,7 @@ export class BoardRenderer {
   /** Briefly marks a cell that cannot be played. */
   flashCell(cell: number): void {
     if (cell >= 0 && cell < this.flash.length) this.flash[cell] = 1;
+    this.cue({ kind: 'refuse' });
   }
 
   /** Screen position (CSS pixels, viewport) of the top centre of a cell. */
@@ -356,6 +432,35 @@ export class BoardRenderer {
       x: rect.left + ((p.x + 1) / 2) * rect.width,
       y: rect.top + ((1 - p.y) / 2) * rect.height,
     };
+  }
+
+  /** What every cell shows now (tests compare it with the engine state). */
+  shown(): ShownCell[] {
+    const board = this.board;
+    if (!board) return [];
+    const out: ShownCell[] = [];
+    const outlets = new Int32Array(board.cellCount);
+    const alive = this.view.alive;
+    for (let j = 0; j < this.chevronMatrices.length; j++) {
+      const from = this.chevronLinks[j * 2] as number;
+      const to = this.chevronLinks[j * 2 + 1] as number;
+      if (alive[from] === 1 && alive[to] === 1) outlets[from] = (outlets[from] as number) + 1;
+    }
+    for (let c = 0; c < board.cellCount; c++) {
+      const label = this.labels[c];
+      const labelled = label && label.style.display !== 'none' ? Number(label.textContent) : null;
+      const k = this.view.spell[c] as number;
+      out.push({
+        count: labelled ?? (this.shownOrbs[c] as number),
+        orbs: this.shownOrbs[c] as number,
+        owner: this.shownOwner[c] as number,
+        alive: alive[c] === 1,
+        spell: k >= 0 && alive[c] ? (SPELLS[k] as SpellKind) : null,
+        outlets: outlets[c] as number,
+        full: this.shownFull[c] === 1,
+      });
+    }
+    return out;
   }
 
   /** Screen space covered by the interface. The camera eases to the new framing. */
@@ -393,6 +498,7 @@ export class BoardRenderer {
     this.watch.reset();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[tier].pixelRatio));
     this.world.setQuality(QUALITY[tier]);
+    this.post.configure(QUALITY[tier].bloom);
     this.resize();
     this.shadowDirty = true;
   }
@@ -424,6 +530,13 @@ export class BoardRenderer {
     for (const l of this.labels) l?.remove();
     for (const l of this.spellLabels) l?.remove();
     this.world.dispose();
+    this.orbs.dispose();
+    this.flightOrbs.dispose();
+    this.fxAir.dispose();
+    this.fxGround.dispose();
+    this.debris.dispose();
+    this.tokens.dispose();
+    this.post.dispose();
     this.renderer.dispose();
   }
 
@@ -438,7 +551,12 @@ export class BoardRenderer {
     return new THREE.Vector3(board.x[cell] as number, this.cellTopY(cell), board.z[cell] as number);
   }
 
-  /** Pawn-side pieces of the board: picking columns, marks, chevrons, rings, spell markers. */
+  /** Where the orbs of a cell float: the middle of the cell, at orb height. */
+  private orbCentre(cell: number): THREE.Vector3 {
+    return this.cellTop(cell).add(new THREE.Vector3(0, HOVER + ORB_RADIUS, 0));
+  }
+
+  /** Pawn-side pieces of the board: picking columns, marks, chevrons. */
   private buildBoard(): void {
     for (const child of [...this.boardGroup.children]) {
       this.boardGroup.remove(child);
@@ -517,7 +635,7 @@ export class BoardRenderer {
         const dz = (board.z[t] as number) - z;
         q.setFromAxisAngle(up, Math.atan2(-dx, -dz));
         const cm = new THREE.Matrix4().compose(
-          new THREE.Vector3(x + dx * 0.36, top + 0.003, z + dz * 0.36),
+          new THREE.Vector3(x + dx * 0.38, top + 0.003, z + dz * 0.38),
           q,
           new THREE.Vector3(1, 1, 1),
         );
@@ -529,36 +647,6 @@ export class BoardRenderer {
     this.chevrons = chevrons;
     this.paintChevrons();
     this.boardGroup.add(chevrons);
-
-    // A white ring inside the top of each cell bursting in the current wave.
-    const ringShape = new THREE.Shape();
-    ringShape.absarc(0, 0, 0.36, 0, Math.PI * 2, false);
-    const ringHole = new THREE.Path();
-    ringHole.absarc(0, 0, 0.29, 0, Math.PI * 2, true);
-    ringShape.holes.push(ringHole);
-    const ringGeometry = new THREE.ShapeGeometry(ringShape, 40);
-    ringGeometry.rotateX(-Math.PI / 2);
-    this.burstRings = new THREE.InstancedMesh(
-      ringGeometry,
-      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-      Math.max(1, n),
-    );
-    this.burstRings.count = 0;
-    this.boardGroup.add(this.burstRings);
-
-    // Spell markers: a pale crystal floating over the cell (placeholder until M4). Not glowing:
-    // the orbs are the only bright things on the board.
-    const crystal = new THREE.OctahedronGeometry(0.17, 0);
-    crystal.scale(1, 1.35, 1);
-    this.spellMarkers = new THREE.InstancedMesh(
-      crystal,
-      new THREE.MeshStandardMaterial({ color: '#f4efe2', roughness: 0.5, flatShading: true }),
-      Math.max(1, n),
-    );
-    this.spellMarkers.castShadow = true;
-    this.spellMarkers.count = 0;
-    this.spellMarkers.frustumCulled = false;
-    this.boardGroup.add(this.spellMarkers);
   }
 
   /** Hides the chevrons of pulverized cells and those pointing at them. */
@@ -575,13 +663,31 @@ export class BoardRenderer {
     chevrons.instanceMatrix.needsUpdate = true;
   }
 
-  /** Marks on the cell tops: full cells, hover, the pressed cell, spell targets, refusals. */
+  /** The colour a cell's owner shows now: blending through a capture, frosted by a lost turn. */
+  private ownerColour(cell: number, owner: number, out: THREE.Color): THREE.Color {
+    out.copy(this.playerColors[owner] as THREE.Color);
+    const f = this.flip[cell] as number;
+    const from = this.flipFrom[cell] as number;
+    if (f > 0 && from >= 0) {
+      // From the old colour through a flash of white to the new one.
+      const t = 1 - f;
+      const old = this.playerColors[from] as THREE.Color;
+      TMP.copy(old).lerp(out, smoothstep(0.1, 0.5, t));
+      out.copy(TMP).lerp(WHITE, 0.25 * Math.sin(Math.PI * t));
+    }
+    const frost = this.frozen[owner] ?? 0;
+    if (frost > 0) out.lerp(this.marks.frost, 0.75 * Math.min(1, frost * 1.6));
+    return out;
+  }
+
+  /** Marks on the cell tops: owners, full cells, hover, the pressed cell, targets, spells. */
   private paintMarks(now: number): void {
     const board = this.board;
     const overlay = this.overlay;
     if (!board || !overlay) return;
     const { owner } = this.view;
     const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+    const colour = new THREE.Color();
     for (let c = 0; c < board.cellCount; c++) {
       if (!this.view.alive[c]) {
         overlay.hide(c);
@@ -589,13 +695,23 @@ export class BoardRenderer {
       }
       const o = owner[c] as number;
       const full = !this.over && o >= 0 && this.isFull(c);
-      overlay.frame(c, full ? (this.playerColors[o] as THREE.Color) : null, 0.95);
+      this.shownFull[c] = full ? 1 : 0;
+      if (o >= 0) {
+        this.ownerColour(c, o, colour);
+        overlay.emblem(c, colour, o, full ? 1 : 0, 0.95);
+        overlay.frame(c, full ? colour : null, 0.95);
+      } else {
+        overlay.emblem(c, null, 0, 0);
+        overlay.frame(c, null);
+      }
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.35 + 0.35 * pulse, 2);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
       else overlay.glow(c, null, 0);
+      const spell = (this.view.spell[c] as number) >= 0;
+      overlay.sigil(c, spell ? this.marks.spell : null, 0.85 * (1 - (this.spellPops[c] as number)));
     }
     overlay.commit();
     const chevrons = this.chevrons;
@@ -614,34 +730,50 @@ export class BoardRenderer {
 
   // ------------------------------------------------------------- animation
 
+  private cue(cue: Cue): void {
+    this.opts.onCue?.(cue);
+  }
+
+  /** Effects are shown only while animating at a speed a viewer can follow. */
+  private get showEffects(): boolean {
+    return this.speed > 0;
+  }
+
+  private rand(): number {
+    this.fxSeed = (Math.imul(this.fxSeed, 1664525) + 1013904223) >>> 0;
+    return this.fxSeed / 4294967296;
+  }
+
   private buildSteps(events: readonly MatchEvent[]): Step[] {
     const steps: Step[] = [];
-    // Ownership as it will be when each step plays, to colour the lost pawns of a cut.
+    // The view as it will be when each step plays, to know owners and counts in advance.
     const sim = copyView(this.view);
     let i = 0;
     while (i < events.length) {
       const e = events[i] as MatchEvent;
       if (e.type === 'placed') {
         applyEvent(sim, e);
-        const target = this.cellTop(e.cell);
-        const index = Math.min(e.count, 5) - 1;
-        const offset = (
-          LAYOUTS[Math.min(e.count, 5)] as ReadonlyArray<readonly [number, number, number]>
-        )[index];
-        const to = target
-          .clone()
-          .add(
-            new THREE.Vector3(offset?.[0] ?? 0, ORB_RADIUS + (offset?.[1] ?? 0), offset?.[2] ?? 0),
-          );
+        const to = this.orbCentre(e.cell);
+        const offset = (LAYOUTS[Math.min(e.count, MAX_SHOWN)] ?? [])[
+          Math.min(e.count, MAX_SHOWN) - 1
+        ];
+        if (offset) to.add(new THREE.Vector3(offset[0], offset[1], offset[2]));
         steps.push({
-          duration: 240,
-          begin: () => {},
+          duration: 300,
+          begin: () => this.cue({ kind: 'place', player: e.player }),
           flights: [
-            { from: to.clone().add(new THREE.Vector3(0, 2.2, 0)), to, arc: 0, player: e.player },
+            {
+              from: to.clone().add(new THREE.Vector3(0, 1.8, 0)),
+              to,
+              arc: 0,
+              player: e.player,
+              drop: true,
+            },
           ],
           end: () => {
             applyEvent(this.view, e);
             this.pops[e.cell] = 1;
+            this.landing(e.cell, e.player, 0.55);
           },
         });
         i++;
@@ -660,52 +792,81 @@ export class BoardRenderer {
           )
             break;
           group.push(g);
-          applyEvent(sim, g);
           i++;
         }
         const bursts = group.filter((g) => g.type === 'burst');
         const rest = group.filter((g) => g.type !== 'burst');
+        // Where each eliminated player lost their last cell, for the moment of elimination.
+        const lastCell = new Map<number, number>();
+        for (const g of group) {
+          if (g.type === 'captured' && g.from >= 0) lastCell.set(g.from, g.cell);
+        }
+        for (const g of group) applyEvent(sim, g);
         const flights: Flight[] = [];
+        let player = -1;
         for (const b of bursts) {
           if (b.type !== 'burst') continue;
-          const source = this.cellTop(b.cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+          player = b.player;
+          const source = this.orbCentre(b.cell).add(new THREE.Vector3(0, 0.12, 0));
           for (const t of b.targets) {
             // Land above the stack, so an arriving orb never passes through the orbs at rest.
-            const to = this.cellTop(t).add(new THREE.Vector3(0, ORB_RADIUS + 0.38, 0));
+            const to = this.orbCentre(t).add(new THREE.Vector3(0, 0.3, 0));
             // Leave from the side facing the target, so the orbs fan out at once.
             const dir = new THREE.Vector3(to.x - source.x, 0, to.z - source.z).normalize();
-            const from = source.clone().addScaledVector(dir, 0.2);
+            const from = source.clone().addScaledVector(dir, 0.18);
             flights.push({
               from,
               to,
-              arc: 1.15 + Math.max(0, from.y - to.y) * 0.15,
+              arc: 0.9 + Math.max(0, from.y - to.y) * 0.12,
               groundFrom: this.cellTopY(b.cell),
               groundTo: this.cellTopY(t),
               player: b.player,
+              trail: true,
             });
           }
         }
+        const captured = rest.filter((g) => g.type === 'captured').length;
         // Waves speed up as the chain grows, so long chains keep moving.
-        const duration = Math.max(150, 420 * 0.92 ** (wave - 1));
+        const duration = Math.max(110, 460 * 0.9 ** (wave - 1));
         steps.push({
           duration,
           begin: () => {
-            for (const b of bursts) applyEvent(this.view, b);
+            for (const b of bursts) {
+              if (b.type !== 'burst') continue;
+              applyEvent(this.view, b);
+              this.burstEffect(b.cell, b.player, wave);
+            }
+            this.cue({ kind: 'burst', wave, cells: bursts.length, player });
           },
           flights,
-          bursting: e.cells,
           end: () => {
             for (const g of rest) {
+              if (g.type === 'captured' && g.from >= 0) {
+                this.flipFrom[g.cell] = g.from;
+                this.flip[g.cell] = 1;
+              }
               applyEvent(this.view, g);
-              if (g.type === 'transferred') this.pops[g.to] = 1;
+              if (g.type === 'transferred') {
+                this.pops[g.to] = 1;
+                this.landing(g.to, g.player, 0.4);
+              }
+            }
+            this.cue({ kind: 'land', wave, captured });
+            for (const g of rest) {
+              if (g.type === 'eliminated') {
+                this.eliminationEffect(g.player, lastCell.get(g.player) ?? -1);
+                this.cue({ kind: 'eliminated', player: g.player });
+              }
             }
           },
         });
       } else if (e.type === 'chainCut') {
         // The pawns lost by the cut rise and fade away.
         const flights: Flight[] = [];
+        let lost = 0;
         for (const { cell, removed } of e.cells) {
-          const from = this.cellTop(cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+          lost += removed;
+          const from = this.orbCentre(cell).add(new THREE.Vector3(0, 0.1, 0));
           const owner = sim.owner[cell] as number;
           for (let r = 0; r < Math.min(removed, 6); r++) {
             const to = from.clone().add(new THREE.Vector3((r - 1) * 0.16, 1.5 + r * 0.1, 0));
@@ -715,37 +876,59 @@ export class BoardRenderer {
         applyEvent(sim, e);
         steps.push({
           duration: 900,
-          begin: () => applyEvent(this.view, e),
+          begin: () => {
+            applyEvent(this.view, e);
+            this.cue({ kind: 'chainCut', lost });
+          },
           flights,
           end: () => {
             for (const { cell } of e.cells) this.pops[cell] = 1;
           },
         });
         i++;
-      } else if (
-        e.type === 'spellSpawned' ||
-        e.type === 'spellLost' ||
-        e.type === 'spellActivated'
-      ) {
+      } else if (e.type === 'spellSpawned') {
         applyEvent(sim, e);
-        const appear = e.type === 'spellSpawned';
         steps.push({
-          duration: appear ? 320 : 120,
+          duration: 420,
           begin: () => {
             applyEvent(this.view, e);
-            if (appear) this.spellPops[e.cell] = 1;
+            this.spellPops[e.cell] = 1;
+            this.sparkle(e.cell, this.marks.spell, 10, 0.95);
+            this.cue({ kind: 'spellSpawn', spell: e.spell });
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
+      } else if (e.type === 'spellLost' || e.type === 'spellActivated') {
+        applyEvent(sim, e);
+        const claimed = e.type === 'spellActivated';
+        const how = claimed ? 'claimed' : e.reason;
+        steps.push({
+          duration: claimed ? 380 : e.reason === 'expired' ? 360 : 0,
+          begin: () => {
+            if (this.showEffects) this.leaving.push({ cell: e.cell, spell: e.spell, how, age: 0 });
+            if (claimed) {
+              this.sparkle(e.cell, this.playerColors[e.player] as THREE.Color, 14, 0.95);
+              this.cue({ kind: 'spellClaim', spell: e.spell });
+            } else this.cue({ kind: 'spellLost' });
+            applyEvent(this.view, e);
           },
           flights: [],
           end: () => {},
         });
         i++;
       } else if (e.type === 'targetRequested' || e.type === 'targetChosen') {
-        const targets = e.type === 'targetRequested' ? e.targets : null;
+        const chosen = e.type === 'targetChosen';
+        const targets = chosen ? null : e.targets;
         steps.push({
-          duration: e.type === 'targetChosen' ? 200 : 0,
+          duration: chosen ? 260 : 0,
           begin: () => {
             this.setTargets(targets);
-            if (e.type === 'targetChosen') this.flash[e.cell] = 1;
+            if (e.type === 'targetChosen') {
+              this.flash[e.cell] = 0;
+              this.implode(e.cell);
+            } else this.cue({ kind: 'aim', spell: e.spell });
           },
           flights: [],
           end: () => {},
@@ -755,10 +938,14 @@ export class BoardRenderer {
         // The removed pawn rises and fades away.
         const owner = sim.owner[e.cell] as number;
         applyEvent(sim, e);
-        const from = this.cellTop(e.cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+        const from = this.orbCentre(e.cell).add(new THREE.Vector3(0, 0.1, 0));
         steps.push({
           duration: 700,
-          begin: () => applyEvent(this.view, e),
+          begin: () => {
+            applyEvent(this.view, e);
+            this.sparkle(e.cell, this.playerColors[owner] as THREE.Color, 10, 1.4);
+            this.cue({ kind: 'remove' });
+          },
           flights: [
             {
               from,
@@ -776,30 +963,35 @@ export class BoardRenderer {
       } else if (e.type === 'converted') {
         applyEvent(sim, e);
         steps.push({
-          duration: 420,
+          duration: 640,
           begin: () => {
+            this.swirl(e.cell, e.to);
+            this.flipFrom[e.cell] = e.from;
+            this.flip[e.cell] = 1;
             applyEvent(this.view, e);
             this.pops[e.cell] = 1;
+            this.cue({ kind: 'convert', player: e.to });
           },
           flights: [],
           end: () => {},
         });
         i++;
       } else if (e.type === 'pulverized') {
-        // The block falls away; its pawns fade as they go.
+        // The block breaks up and falls away; its pawns fade as they go.
         applyEvent(sim, e);
-        const from = this.cellTop(e.cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+        const from = this.orbCentre(e.cell);
         const flights: Flight[] = [];
         for (let r = 0; r < Math.min(e.pawns, 6); r++) {
           const to = from.clone().add(new THREE.Vector3((r - 1) * 0.16, -1.6, 0));
           flights.push({ from, to, arc: 0.3, player: e.owner, vanish: true });
         }
         steps.push({
-          duration: 950,
+          duration: 1050,
           crumbling: e.cell,
           begin: () => {
             applyEvent(this.view, e);
             this.startCrumble(e.cell);
+            this.cue({ kind: 'pulverize' });
           },
           flights,
           end: () => {
@@ -809,31 +1001,375 @@ export class BoardRenderer {
           },
         });
         i++;
-      } else if (e.type === 'won') {
-        // The match is over: full-cell frames no longer mean anything.
+      } else if (e.type === 'turnSkipped') {
         steps.push({
-          duration: 0,
+          duration: e.reason === 'spell' ? 760 : 420,
           begin: () => {
+            if (this.showEffects) this.frozen[e.player] = 1;
+            this.frostEffect(e.player);
+            this.cue({ kind: 'skip', player: e.player });
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
+      } else if (e.type === 'eliminated') {
+        // An elimination outside a chain reaction (a spell took the last pawns).
+        steps.push({
+          duration: 700,
+          begin: () => {
+            this.eliminationEffect(e.player, -1);
+            this.cue({ kind: 'eliminated', player: e.player });
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
+      } else if (e.type === 'won') {
+        steps.push({
+          duration: 1300,
+          begin: () => {
+            // The match is over: full-cell frames no longer mean anything.
             this.over = true;
+            this.winner = e.player;
+            this.victoryEffect(e.player);
+            this.cue({ kind: 'victory', player: e.player });
           },
           flights: [],
           end: () => {},
         });
         i++;
       } else {
-        // turn and eliminated outside a wave: nothing to show on the board.
+        // turn, timedOut, spellFizzled: nothing to show on the board.
         i++;
       }
     }
     return steps;
   }
 
-  /** The pulverized cell's block leaves the island and falls as a loose piece. */
+  // ---------------------------------------------------------------- effects
+
+  /** A burst: a flash of the player's light, a shockwave on the ground and sparks. */
+  private burstEffect(cell: number, player: number, wave: number): void {
+    if (!this.showEffects || !this.board) return;
+    const c = this.orbCentre(cell);
+    const colour = this.playerColors[player] as THREE.Color;
+    const hue = normalised(colour);
+    const top = this.cellTopY(cell);
+    this.fxAir.spawn({
+      kind: 'glow',
+      x: c.x,
+      y: c.y,
+      z: c.z,
+      size: 0.6,
+      sizeEnd: 1.2,
+      colour: hue,
+      intensity: 1.4,
+      alpha: 0.7,
+      life: 0.26,
+    });
+    this.fxGround.spawn({
+      kind: 'ring',
+      x: c.x,
+      y: top + 0.012,
+      z: c.z,
+      size: 0.35,
+      sizeEnd: 1.25,
+      colour: hue,
+      intensity: 1.6,
+      alpha: 0.95,
+      life: 0.42,
+    });
+    if (this.reducedMotion) return;
+    const sparks = wave > 12 ? 4 : 7;
+    for (let k = 0; k < sparks; k++) {
+      const a = this.rand() * Math.PI * 2;
+      const sp = 1.4 + this.rand() * 1.6;
+      this.fxAir.spawn({
+        kind: 'spark',
+        x: c.x,
+        y: c.y,
+        z: c.z,
+        vx: Math.cos(a) * sp,
+        vy: 1.2 + this.rand() * 1.8,
+        vz: Math.sin(a) * sp,
+        gravity: 7,
+        drag: 0.2,
+        size: 0.13,
+        sizeEnd: 0.04,
+        colour: hue,
+        intensity: 2.4,
+        alpha: 1,
+        life: 0.45 + this.rand() * 0.2,
+      });
+    }
+  }
+
+  /** Pawns landing on a cell: a small ring of their light. */
+  private landing(cell: number, player: number, size: number): void {
+    if (!this.showEffects || !this.board) return;
+    const top = this.cellTop(cell);
+    this.fxGround.spawn({
+      kind: 'ring',
+      x: top.x,
+      y: top.y + 0.012,
+      z: top.z,
+      size: 0.2,
+      sizeEnd: size + 0.4,
+      colour: normalised(this.playerColors[player] as THREE.Color),
+      intensity: 1.1,
+      alpha: 0.75,
+      life: 0.32,
+    });
+  }
+
+  /** A few motes rising from a cell (spells appearing, claimed or taking a pawn). */
+  private sparkle(cell: number, colour: THREE.Color, count: number, intensity: number): void {
+    if (!this.showEffects || !this.board || this.reducedMotion) return;
+    const top = this.cellTop(cell);
+    for (let k = 0; k < count; k++) {
+      const a = this.rand() * Math.PI * 2;
+      const r = 0.15 + this.rand() * 0.3;
+      this.fxAir.spawn({
+        kind: 'spark',
+        x: top.x + Math.cos(a) * r,
+        y: top.y + 0.2 + this.rand() * 0.5,
+        z: top.z + Math.sin(a) * r,
+        vy: 0.6 + this.rand() * 0.8,
+        drag: 0.4,
+        size: 0.06,
+        sizeEnd: 0.0,
+        colour,
+        intensity,
+        alpha: 0.9,
+        life: 0.55 + this.rand() * 0.35,
+        delay: this.rand() * 0.15,
+      });
+    }
+  }
+
+  /** A spell's aim lands: a ring closing in on the target. */
+  private implode(cell: number): void {
+    if (!this.showEffects || !this.board) return;
+    const top = this.cellTop(cell);
+    this.fxGround.spawn({
+      kind: 'ring',
+      x: top.x,
+      y: top.y + 0.014,
+      z: top.z,
+      size: 1.5,
+      sizeEnd: 0.15,
+      colour: this.marks.target,
+      intensity: 1,
+      alpha: 0.4,
+      alphaEnd: 1,
+      life: 0.26,
+    });
+  }
+
+  /** Convert: motes of the new owner's light spiral in to the cell. */
+  private swirl(cell: number, player: number): void {
+    if (!this.showEffects || !this.board) return;
+    const c = this.orbCentre(cell);
+    const hue = normalised(this.playerColors[player] as THREE.Color);
+    const count = this.reducedMotion ? 0 : 16;
+    for (let k = 0; k < count; k++) {
+      this.fxAir.spawn({
+        kind: 'spark',
+        x: c.x,
+        y: c.y + 0.5,
+        z: c.z,
+        size: 0.08,
+        sizeEnd: 0.03,
+        colour: hue,
+        intensity: 2,
+        alpha: 1,
+        alphaEnd: 0.6,
+        life: 0.5,
+        delay: (k % 8) * 0.02,
+        orbit: { r0: 0.62, r1: 0.05, spin: 1.1, angle: (k / count) * Math.PI * 2, y1: c.y },
+      });
+    }
+    this.fxGround.spawn({
+      kind: 'ring',
+      x: c.x,
+      y: this.cellTopY(cell) + 0.012,
+      z: c.z,
+      size: 1.3,
+      sizeEnd: 0.3,
+      colour: hue,
+      intensity: 1.3,
+      alpha: 0.3,
+      alphaEnd: 1,
+      life: 0.5,
+    });
+  }
+
+  /** Skip: a cold ring passes over each of the player's cells. */
+  private frostEffect(player: number): void {
+    if (!this.showEffects || !this.board) return;
+    for (let c = 0; c < this.board.cellCount; c++) {
+      if (this.view.owner[c] !== player || !this.view.alive[c]) continue;
+      const top = this.cellTop(c);
+      this.fxGround.spawn({
+        kind: 'ring',
+        x: top.x,
+        y: top.y + 0.012,
+        z: top.z,
+        size: 0.3,
+        sizeEnd: 1.0,
+        colour: this.marks.frost,
+        intensity: 1,
+        alpha: 0.9,
+        life: 0.6,
+      });
+    }
+  }
+
+  /** A player is out: a ring of their colour spreads from their last cell across the island. */
+  private eliminationEffect(player: number, cell: number): void {
+    if (!this.showEffects || !this.board) return;
+    const at = cell >= 0 ? this.cellTop(cell) : this.world.centre.clone();
+    const hue = normalised(this.playerColors[player] as THREE.Color);
+    for (let k = 0; k < 2; k++) {
+      this.fxGround.spawn({
+        kind: 'ring',
+        x: at.x,
+        y: at.y + 0.02,
+        z: at.z,
+        size: 0.4,
+        sizeEnd: Math.min(this.world.radius * 2.2, 9),
+        colour: hue,
+        intensity: 1,
+        alpha: 0.8,
+        life: 1.0,
+        delay: k * 0.16,
+      });
+    }
+  }
+
+  /** Victory: the winner's light shoots up from their cells and bursts over the island. */
+  private victoryEffect(player: number): void {
+    if (!this.showEffects || !this.board) return;
+    const hue = normalised(this.playerColors[player] as THREE.Color);
+    const cells: number[] = [];
+    for (let c = 0; c < this.board.cellCount; c++) {
+      if (this.view.owner[c] === player && this.view.alive[c]) cells.push(c);
+    }
+    if (cells.length === 0) return;
+    // Every owned cell flares at once.
+    for (const c of cells) this.burstEffect(c, player, 99);
+    if (this.reducedMotion) return;
+    const rockets = 7;
+    for (let k = 0; k < rockets; k++) {
+      const cell = cells[Math.floor(this.rand() * cells.length)] as number;
+      const p = this.orbCentre(cell);
+      const delay = 0.12 + k * 0.26;
+      const vy = 4.4 + this.rand() * 0.8;
+      const rise = 0.5;
+      this.fxAir.spawn({
+        kind: 'spark',
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        vy,
+        gravity: 5,
+        size: 0.22,
+        sizeEnd: 0.12,
+        colour: hue,
+        intensity: 2.6,
+        alpha: 1,
+        alphaEnd: 0.8,
+        life: rise,
+        delay,
+      });
+      const apex = p.y + vy * rise - 2.5 * rise * rise;
+      this.fxAir.spawn({
+        kind: 'glow',
+        x: p.x,
+        y: apex,
+        z: p.z,
+        size: 0.5,
+        sizeEnd: 1.4,
+        colour: hue,
+        intensity: 2.2,
+        alpha: 0.9,
+        life: 0.35,
+        delay: delay + rise,
+      });
+      for (let s = 0; s < 22; s++) {
+        const a = this.rand() * Math.PI * 2;
+        const b = Math.acos(2 * this.rand() - 1);
+        const sp = 1.6 + this.rand() * 0.9;
+        this.fxAir.spawn({
+          kind: 'spark',
+          x: p.x,
+          y: apex,
+          z: p.z,
+          vx: Math.sin(b) * Math.cos(a) * sp,
+          vy: Math.cos(b) * sp,
+          vz: Math.sin(b) * Math.sin(a) * sp,
+          gravity: 1.6,
+          drag: 0.35,
+          size: 0.17,
+          sizeEnd: 0.05,
+          colour: hue,
+          intensity: 2.4,
+          alpha: 1,
+          life: 0.9 + this.rand() * 0.4,
+          delay: delay + rise,
+        });
+      }
+    }
+  }
+
+  /** The pulverized cell's block leaves the island, breaks up and falls into the clouds. */
   private startCrumble(cell: number): void {
     this.removeCrumble();
     const mesh = this.world.columnOf(cell);
     this.world.setAlive(this.view.alive);
     this.shadowDirty = true;
+    const board = this.board;
+    if (board && this.showEffects) {
+      const x = board.x[cell] as number;
+      const z = board.z[cell] as number;
+      const top = this.cellTopY(cell);
+      const bottom = Math.max(this.world.cellBottom(cell), top - 2.5);
+      const p = this.palette;
+      this.debris.shatter(
+        x,
+        z,
+        top,
+        bottom,
+        new THREE.Color(p.grass.high),
+        [
+          new THREE.Color(p.cliff.light),
+          new THREE.Color(p.cliff.dark),
+          new THREE.Color(p.cliff.under),
+        ],
+        () => this.rand(),
+        this.reducedMotion ? 6 : 16,
+      );
+      const dust = new THREE.Color(p.cliff.light).lerp(WHITE, 0.35);
+      for (let k = 0; k < (this.reducedMotion ? 3 : 9); k++) {
+        const a = this.rand() * Math.PI * 2;
+        this.fxAir.spawn({
+          kind: 'dust',
+          x: x + Math.cos(a) * 0.35,
+          y: top - this.rand() * 0.6,
+          z: z + Math.sin(a) * 0.35,
+          vx: Math.cos(a) * 0.5,
+          vy: 0.25,
+          vz: Math.sin(a) * 0.5,
+          drag: 0.3,
+          size: 0.45,
+          sizeEnd: 1.1,
+          colour: dust,
+          alpha: 0.75,
+          life: 0.9 + this.rand() * 0.3,
+        });
+      }
+    }
     if (!mesh) return;
     this.crumble = { cell, mesh };
     this.scene.add(mesh);
@@ -853,13 +1389,29 @@ export class BoardRenderer {
     const t = this.active ? Math.min(1, this.active.elapsed / this.active.step.duration) : 1;
     const x = board.x[c.cell] as number;
     const z = board.z[c.cell] as number;
-    const k = Math.max(0.001, 1 - t * t);
-    // Shrink towards the block's own centre line while it drops.
-    c.mesh.scale.set(0.4 + 0.6 * k, 1, 0.4 + 0.6 * k);
-    c.mesh.position.set(x * (1 - c.mesh.scale.x), -t * t * 3.2, z * (1 - c.mesh.scale.z));
-    c.mesh.rotation.set(0, 0, 0);
-    c.mesh.visible = t < 0.98;
+    // A short shudder, then the column drops and narrows as it breaks up.
+    const shudder = t < 0.18 && !this.reducedMotion ? Math.sin(t * 160) * 0.03 : 0;
+    const fall = Math.max(0, t - 0.15) / 0.85;
+    const k = Math.max(0.001, 1 - fall * fall);
+    c.mesh.scale.set(0.35 + 0.65 * k, 1, 0.35 + 0.65 * k);
+    c.mesh.position.set(
+      x * (1 - c.mesh.scale.x) + shudder,
+      -fall * fall * 3.4,
+      z * (1 - c.mesh.scale.z),
+    );
+    c.mesh.visible = fall < 0.98;
   }
+
+  private clearEffects(): void {
+    this.fxAir.clear();
+    this.fxGround.clear();
+    this.debris.clear();
+    this.leaving = [];
+    this.flip.fill(0);
+    this.frozen.fill(0);
+  }
+
+  // ---------------------------------------------------------------- clock
 
   private flushSteps(): void {
     if (this.active) {
@@ -871,6 +1423,10 @@ export class BoardRenderer {
       s.end();
     }
     this.steps = [];
+    this.removeCrumble();
+    this.clearEffects();
+    this.pops.fill(0);
+    this.spellPops.fill(0);
     this.shadowDirty = true;
     this.resolveIdle();
   }
@@ -890,21 +1446,23 @@ export class BoardRenderer {
   /** Advances the animation by `ms` at the current speed (debug, screenshots). */
   stepAnimation(ms: number): void {
     this.advance(ms);
-    this.decay(ms);
   }
 
   private resolveIdle(): void {
+    this.boost = 1;
     const list = this.idleResolvers;
     this.idleResolvers = [];
     for (const r of list) r();
   }
 
+  /** Moves the animation clock by `dt` ms of real time. */
   private advance(dt: number): void {
-    let budget = dt * this.speed;
     if (this.speed === 0) {
-      this.flushSteps();
+      if (this.animating) this.flushSteps();
       return;
     }
+    const scaled = dt * this.speed * this.boost;
+    let budget = scaled;
     while (budget > 0) {
       if (!this.active) {
         const next = this.steps.shift();
@@ -919,11 +1477,33 @@ export class BoardRenderer {
         budget = 0;
       } else {
         budget -= left;
+        a.elapsed = a.step.duration;
         a.step.end();
         this.active = null;
       }
     }
-    if (!this.animating) this.resolveIdle();
+    this.decay(scaled);
+    if (!this.animating && this.idleResolvers.length > 0) this.resolveIdle();
+  }
+
+  /** Fades the short-lived marks and moves the effects by `ms` of animation time. */
+  private decay(ms: number): void {
+    const s = ms / 1000;
+    this.animTime += s;
+    for (let c = 0; c < this.pops.length; c++) {
+      this.pops[c] = Math.max(0, (this.pops[c] as number) - ms / 260);
+      this.flash[c] = Math.max(0, (this.flash[c] as number) - ms / 400);
+      this.spellPops[c] = Math.max(0, (this.spellPops[c] as number) - ms / 420);
+      this.flip[c] = Math.max(0, (this.flip[c] as number) - ms / 320);
+    }
+    for (let p = 0; p < this.frozen.length; p++) {
+      this.frozen[p] = Math.max(0, (this.frozen[p] as number) - ms / 1100);
+    }
+    for (const l of this.leaving) l.age += s;
+    this.leaving = this.leaving.filter((l) => l.age < 0.6);
+    this.fxAir.update(s);
+    this.fxGround.update(s);
+    this.debris.update(s);
   }
 
   // ------------------------------------------------------------- per frame
@@ -933,8 +1513,8 @@ export class BoardRenderer {
     const dt = Math.min(100, now - this.lastTime);
     this.lastTime = now;
     if (!this.manualClock) {
-      this.advance(dt);
-      this.decay(dt);
+      if (this.animating || this.speed === 0) this.advance(dt);
+      else this.decay(dt * Math.max(this.speed, 0.0001));
     }
     if (this.ambientFixed === null && !this.manualClock) this.ambient += dt / 1000;
     this.rig.update(dt);
@@ -945,20 +1525,28 @@ export class BoardRenderer {
       cam,
       canvas.clientWidth / Math.max(1, canvas.clientHeight),
     );
-    const shadows = this.animating || this.shadowDirty || lightMoved;
+    // Orbs cast no shadows (they are lights); only the terrain changing or the light
+    // turning needs a new shadow map.
+    const shadows =
+      this.shadowDirty || lightMoved || this.crumble !== null || this.debris.active > 0;
     if (shadows) {
       this.renderer.shadowMap.needsUpdate = true;
-      // One more refresh after the animation ends, for the final position.
-      this.shadowDirty = this.animating;
+      // One more refresh after the crumbling ends, for the final shape.
+      this.shadowDirty = this.crumble !== null || this.debris.active > 0;
     }
+    overlayUniforms.uYaw.value = cam.yaw;
+    overlayUniforms.uTime.value = this.ambient;
+    orbUniforms.uTime.value = this.ambient;
     // Marks pulse with the ambient clock, so a frozen clock gives a still frame.
     const t = this.ambient * 1000;
     this.paintMarks(t);
     this.animateCrumble();
-    this.updateOrbs(t);
-    this.paintBurstRings();
-    this.updateSpellMarkers(t);
-    this.renderer.render(this.scene, this.rig.camera);
+    this.updateOrbs(this.ambient);
+    this.updateSpellTokens(this.ambient);
+    this.fxAir.draw();
+    this.fxGround.draw();
+    this.renderer.info.reset();
+    this.post.render(this.scene, this.rig.camera);
     const info = this.renderer.info.render;
     if (shadows) {
       this.stats = { calls: info.calls, triangles: info.triangles, tier: this.tier };
@@ -967,7 +1555,7 @@ export class BoardRenderer {
       for (const w of waiters) w(this.stats);
     }
     this.updateLabels();
-    this.updateSpellLabels(t);
+    this.updateSpellLabels(this.ambient);
     if (!this.tierLocked) {
       const next = this.watch.sample(dt, this.tier, this.animating || shadows);
       if (next) this.setQuality(next, false);
@@ -975,19 +1563,13 @@ export class BoardRenderer {
     this.frame = requestAnimationFrame(this.tick);
   };
 
-  private decay(dt: number): void {
-    for (let c = 0; c < this.pops.length; c++) {
-      this.pops[c] = Math.max(0, (this.pops[c] as number) - dt / 260);
-      this.flash[c] = Math.max(0, (this.flash[c] as number) - dt / 400);
-      this.spellPops[c] = Math.max(0, (this.spellPops[c] as number) - dt / 320);
-    }
-  }
-
-  private updateOrbs(now: number): void {
+  private updateOrbs(seconds: number): void {
     const board = this.board;
+    this.orbs.begin();
+    this.flightOrbs.begin();
     if (!board) {
-      this.orbMesh.count = 0;
-      this.flightMesh.count = 0;
+      this.orbs.end();
+      this.flightOrbs.end();
       this.dropShadows.count = 0;
       return;
     }
@@ -995,71 +1577,114 @@ export class BoardRenderer {
     const pos = new THREE.Vector3();
     const scale = new THREE.Vector3();
     const q = new THREE.Quaternion();
-    let k = 0;
+    const colour = new THREE.Color();
+    const calm = this.reducedMotion;
     const { owner, count } = this.view;
-    for (let c = 0; c < board.cellCount && k < MAX_ORBS; c++) {
+    this.shownOrbs.fill(0);
+    this.shownOwner.fill(-1);
+    for (let c = 0; c < board.cellCount; c++) {
       const n = count[c] as number;
       const o = owner[c] as number;
-      if (n <= 0 || o < 0) continue;
-      const layout = LAYOUTS[Math.min(n, 5)] as ReadonlyArray<readonly [number, number, number]>;
-      const top = this.cellTop(c);
-      // A cell one pawn away from bursting breathes gently.
-      const full = this.isFull(c);
-      const pulse = full ? 1 + 0.07 * Math.sin(now / 140 + c) : 1;
-      const pop = 1 + 0.35 * (this.pops[c] as number);
-      for (const [ox, oy, oz] of layout) {
-        pos.set(top.x + ox, top.y + ORB_RADIUS + oy, top.z + oz);
-        const s = pulse * pop;
-        scale.set(s, s, s);
+      if (n <= 0 || o < 0 || !this.view.alive[c]) continue;
+      const shown = Math.min(n, MAX_SHOWN);
+      const layout = LAYOUTS[shown] as ReadonlyArray<readonly [number, number, number]>;
+      const centre = this.orbCentre(c);
+      const full = !this.over && this.isFull(c);
+      this.ownerColour(c, o, colour);
+      const frost = this.frozen[o] ?? 0;
+      // The cluster turns slowly; a full cell spins faster, trembles and throbs.
+      const spin = calm ? 0 : seconds * (full ? 1.6 : 0.3) + c * 1.7;
+      const cos = Math.cos(spin);
+      const sin = Math.sin(spin);
+      const bob = calm ? 0 : 0.018 * Math.sin(seconds * 1.7 + c * 0.9);
+      const throb = full ? 0.5 + 0.5 * Math.sin(seconds * 7.5 + c) : 0;
+      const pop = 1 + 0.32 * (this.pops[c] as number);
+      const victory = this.winner === o ? 0.22 + 0.12 * Math.sin(seconds * 3 + c) : 0;
+      let glow = 1 + (full ? 0.06 + 0.16 * throb : 0) + victory;
+      glow *= 1 - 0.45 * Math.min(1, frost * 1.6);
+      const size = pop * (full && !calm ? 1 + 0.05 * throb : 1);
+      for (let k = 0; k < layout.length; k++) {
+        const [ox, oy, oz] = layout[k] as readonly [number, number, number];
+        let x = ox * cos - oz * sin;
+        let z = ox * sin + oz * cos;
+        if (full && !calm) {
+          x += 0.016 * Math.sin(seconds * 37 + k * 2.1 + c);
+          z += 0.016 * Math.sin(seconds * 41 + k * 1.3 + c * 0.7);
+        }
+        pos.set(centre.x + x, centre.y + oy + bob, centre.z + z);
+        scale.set(size, size, size);
         m.compose(pos, q, scale);
-        this.orbMesh.setMatrixAt(k, m);
-        this.orbMesh.setColorAt(k, this.playerColors[o] as THREE.Color);
-        k++;
+        this.orbs.add(m, colour, glow);
       }
+      this.shownOrbs[c] = shown;
+      this.shownOwner[c] = o;
     }
-    this.orbMesh.count = k;
-    this.orbMesh.instanceMatrix.needsUpdate = true;
-    if (this.orbMesh.instanceColor) this.orbMesh.instanceColor.needsUpdate = true;
+    this.orbs.end();
 
-    let f = 0;
     let d = 0;
     const a = this.active;
-    const tint = new THREE.Color();
-    const place = (fl: Flight, raw: number, size: number) => {
-      const t = easeInOut(Math.min(1, Math.max(0, raw)));
-      pos.lerpVectors(fl.from, fl.to, t);
-      pos.y += Math.sin(Math.PI * t) * fl.arc;
-      const sz = size * (fl.vanish ? Math.max(0.001, Math.min(1, (1 - t) / 0.45)) : 1);
-      scale.set(sz, sz, sz);
-      m.compose(pos, q, scale);
-      this.flightMesh.setMatrixAt(f, m);
-      // Lost pawns fade to white as they rise, so they never read as a pawn in play.
-      const base = this.playerColors[fl.player] as THREE.Color;
-      this.flightMesh.setColorAt(f, fl.vanish ? tint.copy(base).lerp(WHITE, 0.25 + 0.6 * t) : base);
-      f++;
-      return t;
-    };
     if (a) {
-      const raw = a.elapsed / a.step.duration;
+      const raw = a.step.duration > 0 ? a.elapsed / a.step.duration : 1;
       for (const fl of a.step.flights) {
-        if (f >= 1024 || d >= 1024) break;
-        const t = place(fl, raw, 1);
+        if (d >= 1024) break;
+        const t = this.flightPoint(fl, raw, pos);
+        if (t < 0) continue;
+        const base = this.playerColors[fl.player] as THREE.Color;
+        const vanish = fl.vanish ? Math.max(0.001, Math.min(1, (1 - t) / 0.45)) : 1;
+        // Lost pawns fade to white as they go, so they never read as a pawn in play.
+        if (fl.vanish) colour.copy(base).lerp(WHITE, 0.25 + 0.6 * t);
+        else colour.copy(base);
+        scale.setScalar(vanish);
+        m.compose(pos, q, scale);
+        this.flightOrbs.add(m, colour, fl.vanish ? 0.9 : 1.25);
+        if (fl.trail && !calm) {
+          // A comet's tail of light behind the orb.
+          const hue = normalised(base);
+          for (let k = 1; k <= 5; k++) {
+            if (this.flightPoint(fl, raw - k * 0.04, TMPV) < 0) break;
+            this.fxAir.stamp({
+              kind: 'glow',
+              x: TMPV.x,
+              y: TMPV.y,
+              z: TMPV.z,
+              size: ORB_RADIUS * (3.2 - k * 0.42),
+              colour: hue,
+              intensity: 1.15,
+              alpha: 0.55 - k * 0.09,
+              life: 1,
+            });
+          }
+        }
         if (fl.groundFrom === undefined || fl.groundTo === undefined) continue;
         // The spot on the ground below the orb.
         const ground = t < 0.5 ? fl.groundFrom : fl.groundTo;
-        m.makeTranslation(
-          pos.set(0, 0, 0).lerpVectors(fl.from, fl.to, t).x,
-          ground + 0.006,
-          fl.from.z + (fl.to.z - fl.from.z) * t,
-        );
+        m.makeTranslation(pos.x, ground + 0.006, pos.z);
         this.dropShadows.setMatrixAt(d++, m);
       }
     }
+    this.flightOrbs.end();
     this.dropShadows.count = d;
     this.dropShadows.instanceMatrix.needsUpdate = true;
-    this.flightMesh.count = f;
-    this.flightMesh.instanceMatrix.needsUpdate = true;
-    if (this.flightMesh.instanceColor) this.flightMesh.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * Where a flight is at step progress `raw` (0–1). Returns its eased progress,
+   * or -1 before it starts.
+   */
+  private flightPoint(fl: Flight, raw: number, out: THREE.Vector3): number {
+    if (raw < 0) return -1;
+    const r = Math.min(1, raw);
+    if (fl.drop) {
+      // Falls like a dropped stone: slow at first, fastest when it lands.
+      const t = r * r;
+      out.lerpVectors(fl.from, fl.to, t);
+      return t;
+    }
+    const t = easeInOut(r);
+    out.lerpVectors(fl.from, fl.to, t);
+    const arc = this.reducedMotion ? fl.arc * 0.4 : fl.arc;
+    out.y += Math.sin(Math.PI * t) * arc;
+    return t;
   }
 
   /** One more pawn would burst the cell. */
@@ -1069,34 +1694,55 @@ export class BoardRenderer {
     return (this.view.count[c] as number) >= limitFor(cap, this.threshold);
   }
 
-  private spellTop(c: number, now: number): THREE.Vector3 {
-    const bob = 0.05 * Math.sin(now / 420 + c * 1.7);
-    return this.cellTop(c).add(new THREE.Vector3(0, 0.95 + bob, 0));
+  private spellTop(c: number, seconds: number): THREE.Vector3 {
+    const bob = this.reducedMotion ? 0 : 0.05 * Math.sin(seconds * 2.4 + c * 1.7);
+    return this.cellTop(c).add(new THREE.Vector3(0, 1.05 + bob, 0));
   }
 
-  private updateSpellMarkers(now: number): void {
-    const markers = this.spellMarkers;
+  private updateSpellTokens(seconds: number): void {
     const board = this.board;
-    if (!markers || !board) return;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const scale = new THREE.Vector3();
-    let k = 0;
-    for (let c = 0; c < board.cellCount; c++) {
-      if ((this.view.spell[c] as number) < 0 || !this.view.alive[c]) continue;
-      const grow = 1 - (this.spellPops[c] as number);
-      q.setFromAxisAngle(UP, now / 900 + c);
-      const sz = Math.max(0.001, grow);
-      scale.set(sz, sz, sz);
-      m.compose(this.spellTop(c, now), q, scale);
-      markers.setMatrixAt(k++, m);
+    this.tokens.begin();
+    if (!board) {
+      this.tokens.end();
+      return;
     }
-    markers.count = k;
-    markers.instanceMatrix.needsUpdate = true;
+    for (let c = 0; c < board.cellCount; c++) {
+      const k = this.view.spell[c] as number;
+      if (k < 0 || !this.view.alive[c]) continue;
+      const grow = 1 - (this.spellPops[c] as number);
+      const p = this.spellTop(c, seconds);
+      // Arrives from above.
+      p.y += (1 - easeOut(grow)) * 1.2;
+      this.tokens.add(
+        p.x,
+        p.y,
+        p.z,
+        TOKEN_SIZE * Math.max(0.001, 0.6 + 0.4 * grow),
+        SPELLS[k] as SpellKind,
+        grow,
+      );
+    }
+    for (const l of this.leaving) {
+      const t = Math.min(1, l.age / 0.5);
+      const p = this.spellTop(l.cell, seconds);
+      let size = TOKEN_SIZE;
+      let fade = 1 - t;
+      if (l.how === 'claimed') {
+        p.y += easeOut(t) * 0.9;
+        size *= 1 + 0.4 * t;
+      } else if (l.how === 'expired') {
+        size *= 1 - 0.6 * t;
+        fade = 1 - t;
+      } else {
+        p.y -= t * t * 3;
+      }
+      this.tokens.add(p.x, p.y, p.z, size, l.spell, Math.max(0, fade));
+    }
+    this.tokens.end();
   }
 
-  /** A small label naming the spell, just above each marker. */
-  private updateSpellLabels(now: number): void {
+  /** A small label naming the spell, just above each token. */
+  private updateSpellLabels(seconds: number): void {
     const board = this.board;
     if (!board) return;
     const layer = this.opts.labelLayer;
@@ -1120,28 +1766,13 @@ export class BoardRenderer {
       const text = this.opts.spellLabels[spell];
       if (label.textContent !== text) label.textContent = text;
       if (label.dataset.spell !== spell) label.dataset.spell = spell;
-      const p = this.spellTop(c, now)
-        .add(new THREE.Vector3(0, 0.32, 0))
+      const p = this.spellTop(c, seconds)
+        .add(new THREE.Vector3(0, 0.44, 0))
         .project(this.rig.camera);
       label.style.display = 'block';
       label.style.opacity = String(1 - (this.spellPops[c] as number));
       label.style.transform = `translate(${((p.x + 1) / 2) * width}px, ${((1 - p.y) / 2) * height}px) translate(-50%, -100%)`;
     }
-  }
-
-  private paintBurstRings(): void {
-    const rings = this.burstRings;
-    const board = this.board;
-    if (!rings || !board) return;
-    const cells = this.active?.step.bursting ?? [];
-    const m = new THREE.Matrix4();
-    let k = 0;
-    for (const c of cells) {
-      m.makeTranslation(board.x[c] as number, this.cellTopY(c) + 0.01, board.z[c] as number);
-      rings.setMatrixAt(k++, m);
-    }
-    rings.count = k;
-    rings.instanceMatrix.needsUpdate = true;
   }
 
   private updateLabels(): void {
@@ -1154,7 +1785,7 @@ export class BoardRenderer {
     for (let c = 0; c < board.cellCount; c++) {
       const n = count[c] as number;
       let label = this.labels[c] ?? null;
-      if (n < LABEL_FROM) {
+      if (n < LABEL_FROM || !this.view.alive[c]) {
         if (label) label.style.display = 'none';
         continue;
       }
@@ -1166,7 +1797,7 @@ export class BoardRenderer {
         this.labels[c] = label;
       }
       const p = this.cellTop(c)
-        .add(new THREE.Vector3(0, 0.62, 0))
+        .add(new THREE.Vector3(0, 0.78, 0))
         .project(this.rig.camera);
       label.style.display = 'block';
       label.style.transform = `translate(${((p.x + 1) / 2) * width}px, ${((1 - p.y) / 2) * height}px) translate(-50%, -50%)`;
@@ -1186,6 +1817,7 @@ export class BoardRenderer {
     const h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
     this.renderer.setSize(w, h, false);
+    this.post.setSize(w, h);
     this.rig.setViewport(w, h);
   }
 
@@ -1334,8 +1966,15 @@ export class BoardRenderer {
 }
 
 const WHITE = new THREE.Color('#ffffff');
-const UP = new THREE.Vector3(0, 1, 0);
+const TMP = new THREE.Color();
+const TMPV = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** A colour scaled so its brightest channel is 1: effects glow equally for every player. */
+function normalised(c: THREE.Color): THREE.Color {
+  const m = Math.max(c.r, c.g, c.b, 1e-3);
+  return new THREE.Color(c.r / m, c.g / m, c.b / m);
+}
 
 /** A soft round spot, drawn in code: white in the middle fading to black at the rim. */
 function softSpotTexture(): THREE.Texture {
@@ -1357,6 +1996,15 @@ function softSpotTexture(): THREE.Texture {
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+}
+
+function easeOut(t: number): number {
+  return 1 - (1 - t) * (1 - t);
+}
+
+function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
 function disposeObject(obj: THREE.Object3D): void {

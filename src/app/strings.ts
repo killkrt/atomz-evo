@@ -4,6 +4,7 @@
  */
 
 import type { SpellKind } from '../engine/index.ts';
+import type { AnimationSpeed } from './settings.ts';
 import type { SeatKind, SpellSetting } from './store.ts';
 
 const spellNames: Record<SpellKind, string> = {
@@ -85,4 +86,18 @@ export const strings = {
   turnSkippedSpell: (player: string) => `${player} loses a turn`,
   turnSkippedNoMove: (player: string) => `${player} has no cell to play and passes`,
   timedOut: (player: string) => `Time ran out · a pawn was placed for ${player}`,
+  playerOut: (player: string) => `${player} is out`,
+  fastForward: 'Fast-forward',
+  settings: 'Settings',
+  closeSettings: 'Close settings',
+  animationLabel: 'Animation',
+  animationSpeeds: { slow: 'Slow', normal: 'Normal', fast: 'Fast' } as Record<
+    AnimationSpeed,
+    string
+  >,
+  reducedMotion: 'Reduced motion',
+  reducedMotionHint: 'No trembling, spinning, trails or fireworks.',
+  soundLabel: 'Sound',
+  soundOn: 'Sound on',
+  volume: 'Volume',
 } as const;

@@ -3,6 +3,7 @@
  * tests and the screenshot script use it to reach a situation deterministically.
  */
 
+import { sound } from '../audio/sound.ts';
 import { botSeed, createBot } from '../bots/index.ts';
 import {
   cloneMatch,
@@ -12,7 +13,13 @@ import {
   SPELLS,
 } from '../engine/index.ts';
 import { curatedIslands, randomMapId, testMaps } from '../maps/index.ts';
-import type { BoardRenderer, CameraPose, FrameStats, QualityTier } from '../render/renderer.ts';
+import type {
+  BoardRenderer,
+  CameraPose,
+  FrameStats,
+  QualityTier,
+  ShownCell,
+} from '../render/renderer.ts';
 import { controller } from './controller.ts';
 import { defaultSetup, type MatchSetup, type SeatKind, useHud } from './store.ts';
 
@@ -61,6 +68,13 @@ export interface DebugApi {
   /** Draw calls and triangles of a frame that also draws the shadows. */
   frameStats(): Promise<FrameStats | null>;
   lastEvents(): unknown[];
+  /** What every cell of the board shows now. */
+  shown(): ShownCell[];
+  /** The sounds played so far, oldest first (kept even while audio is locked or muted). */
+  sounds(): string[];
+  /** Fast-forwards the move being shown. */
+  fastForward(): void;
+  setReducedMotion(on: boolean): void;
 }
 
 export interface DebugSnapshot {
@@ -175,6 +189,10 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     setAmbientTime: (seconds) => getRenderer()?.setAmbientTime(seconds),
     frameStats: async () => (await getRenderer()?.measureFrame()) ?? null,
     lastEvents: () => [...controller.events],
+    shown: () => getRenderer()?.shown() ?? [],
+    sounds: () => [...sound.log],
+    fastForward: () => controller.fastForward(),
+    setReducedMotion: (on) => getRenderer()?.setReducedMotion(on),
   };
   window.__atom = api;
 }
