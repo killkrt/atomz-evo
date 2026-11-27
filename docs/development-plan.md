@@ -92,7 +92,8 @@ tests/e2e/  Playwright
 - **Map format, version 1** (M1): a map is a list of rows, one character per grid position: a digit is the height of a cell, `.` is no cell. It also carries an id, a name and the supported player counts. M2 extends it with scenery.
 - **Code that Node runs directly.** Tools (`tools/*.ts`) run with Node's built-in type stripping, so there is no build step for them: relative imports carry the `.ts` extension and TypeScript is set to `erasableSyntaxOnly` (no enums, namespaces or parameter properties).
 - **The benchmark is part of the check.** `npm run bench` plays random moves on the 6×6 flat map with events off and fails below 100,000 moves per second; `npm run check` runs it.
-- **The camera frames the island in the space the interface leaves free.** Interface panels report the screen area they cover, and the orthographic frustum is offset and scaled so the island sits in the rest, easing when panels appear or go.
+- **Shadows are soft and rendered on demand.** The greybox uses variance shadow maps (soft edges, no hard seams), and the shadow map is re-rendered only while something moves or after the board changes, not every frame. This keeps the software renderer used by tests and screenshots fast; M3 revisits shadows with the final lighting.
+- **The camera frames the island in the space the interface leaves free.** Interface panels report the screen area they cover, and the orthographic frustum is fitted to the island's outline as seen from the current angle and offset so the island sits in the rest, easing when panels appear or go.
 
 ### Graphics
 

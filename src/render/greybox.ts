@@ -123,6 +123,7 @@ export class GreyboxRenderer {
   private outline: THREE.Vector3[] = [];
   /** The match is won: the board stops showing full cells. */
   private over = false;
+  private shadowDirty = true;
   /** When set, the animation clock only moves through `stepAnimation` (debug, screenshots). */
   private manualClock = false;
   private readonly flightMesh: THREE.InstancedMesh;
@@ -160,6 +161,9 @@ export class GreyboxRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.VSMShadowMap;
+    // Shadows are re-rendered only when something moves (see tick), not on every frame.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene.background = new THREE.Color(colors.background);
 
@@ -168,11 +172,11 @@ export class GreyboxRenderer {
     const sun = new THREE.DirectionalLight('#ffffff', 1.9);
     sun.position.set(-6, 14, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
     sun.shadow.radius = 6;
-    sun.shadow.blurSamples = 12;
+    sun.shadow.blurSamples = 8;
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sun = sun;
@@ -253,6 +257,7 @@ export class GreyboxRenderer {
     this.cancelAnimation();
     this.board = board;
     this.view = copyView(view);
+    this.shadowDirty = true;
     this.pops = new Float32Array(board.cellCount);
     this.flash = new Float32Array(board.cellCount);
     this.over = false;
@@ -266,6 +271,7 @@ export class GreyboxRenderer {
   /** Shows a view at once, dropping any animation in progress. */
   setView(view: BoardView): void {
     this.cancelAnimation();
+    this.shadowDirty = true;
     this.over = false;
     this.view = copyView(view);
   }
@@ -726,6 +732,7 @@ export class GreyboxRenderer {
       s.end();
     }
     this.steps = [];
+    this.shadowDirty = true;
     this.resolveIdle();
   }
 
@@ -790,6 +797,11 @@ export class GreyboxRenderer {
       this.decay(dt);
     }
     this.easeInsets(dt);
+    if (this.animating || this.shadowDirty) {
+      this.renderer.shadowMap.needsUpdate = true;
+      // One more refresh after the animation ends, for the final position.
+      this.shadowDirty = this.animating;
+    }
     this.paintColumns();
     this.updateOrbs(now);
     this.paintBurstRings();
