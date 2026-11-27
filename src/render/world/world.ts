@@ -13,7 +13,7 @@ import { worldMaterial, worldUniforms } from './materials.ts';
 import type { WorldPalette } from './palette.ts';
 import { buildScenery } from './scenery.ts';
 import { buildIslets, createBirds, createClouds, createSkyBackdrop, skyUniforms } from './sky.ts';
-import { buildTerrain, IslandLayout, LEVEL } from './terrain.ts';
+import { buildTerrain, IslandLayout, LEVEL, outcrops } from './terrain.ts';
 import { fallMaterial, waterMaterial } from './water.ts';
 
 /** How far above a tile top its tallest dressing reaches, for framing. */
@@ -74,7 +74,10 @@ export class WorldScene {
   /** A new island; `alive` marks the cells still on the map. */
   setIsland(island: Island, alive: Uint8Array): void {
     this.seed = seedOf(island.map.id);
-    this.layout = new IslandLayout(island.tiles, this.seed);
+    this.layout = new IslandLayout(
+      [...island.tiles, ...outcrops(island.tiles, this.seed)],
+      this.seed,
+    );
     const layout = this.layout;
     this.cellBlock = new Int32Array(island.board.cellCount).fill(-1);
     island.tiles.forEach((t, i) => {

@@ -32,6 +32,8 @@ export interface Block {
   readonly dressing: string;
   /** Board cell, or -1 for a block taken by scenery (or a decorative block). */
   readonly cell: number;
+  /** A decorative outcrop around the rim, not part of the map. */
+  readonly decor?: boolean;
 }
 
 const DIRS: ReadonlyArray<readonly [number, number]> = [
@@ -58,8 +60,9 @@ export class IslandLayout {
     blocks.forEach((b, i) => {
       this.grid.set(key(b.x, b.z), i);
     });
-    this.minHeight = Math.min(...blocks.map((b) => b.height));
-    this.maxHeight = Math.max(...blocks.map((b) => b.height));
+    const map = blocks.filter((b) => !b.decor);
+    this.minHeight = Math.min(...map.map((b) => b.height));
+    this.maxHeight = Math.max(...map.map((b) => b.height));
     // Distance of each block from the rim: the underside hangs deeper in the middle.
     this.depthIn = blocks.map(() => 0);
     let frontier: number[] = [];
@@ -163,7 +166,7 @@ export function buildTerrain(
     const z1 = b.z + 0.5;
     const water = b.scenery === 'water';
     const paved = b.dressing === 's' || (b.scenery === 'ruin' && b.dressing !== 'l');
-    const levelT = (b.height - layout.minHeight) / levels;
+    const levelT = Math.max(0, (b.height - layout.minHeight) / levels);
 
     // ---- top surface colour
     let surface: RGB;
@@ -608,4 +611,59 @@ function addFall(
       );
     }
   }
+}
+
+/**
+ * Decorative outcrops around the rim of an island: a few lower blocks with a
+ * tree or bushes, outside the map. Like scenery they take no part in play.
+ * None go into holes inside the island or under a waterfall.
+ */
+export function outcrops(blocks: readonly Block[], seed: number): Block[] {
+  const at = new Map<number, Block>();
+  for (const b of blocks) at.set(key(b.x, b.z), b);
+  const xs = blocks.map((b) => b.x);
+  const zs = blocks.map((b) => b.z);
+  const x0 = Math.min(...xs) - 1;
+  const x1 = Math.max(...xs) + 1;
+  const z0 = Math.min(...zs) - 1;
+  const z1 = Math.max(...zs) + 1;
+  // Empty positions reachable from outside the island.
+  const outside = new Set<number>();
+  const stack: [number, number][] = [[x0, z0]];
+  outside.add(key(x0, z0));
+  while (stack.length > 0) {
+    const [x, z] = stack.pop() as [number, number];
+    for (const [dx, dz] of DIRS) {
+      const nx = x + dx;
+      const nz = z + dz;
+      if (nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
+      const k = key(nx, nz);
+      if (outside.has(k) || at.has(k)) continue;
+      outside.add(k);
+      stack.push([nx, nz]);
+    }
+  }
+  const out: Block[] = [];
+  for (let z = z0; z <= z1; z++) {
+    for (let x = x0; x <= x1; x++) {
+      if (!outside.has(key(x, z))) continue;
+      const around = DIRS.map(([dx, dz]) => at.get(key(x + dx, z + dz))).filter(
+        (b): b is Block => b !== undefined,
+      );
+      if (around.length === 0 || around.some((b) => b.scenery === 'water')) continue;
+      if (hash(x, z, seed, 31) > 0.16) continue;
+      const low = Math.min(...around.map((b) => b.height));
+      const tree = hash(x, z, seed, 32) < 0.55;
+      out.push({
+        x,
+        z,
+        height: low - 1 - (hash(x, z, seed, 33) < 0.3 ? 1 : 0),
+        scenery: tree ? 'tree' : 'bush',
+        dressing: tree ? String(1 + Math.floor(hash(x, z, seed, 34) * 2)) : '.',
+        cell: -1,
+        decor: true,
+      });
+    }
+  }
+  return out;
 }

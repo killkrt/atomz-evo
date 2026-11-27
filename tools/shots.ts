@@ -27,7 +27,7 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
 
 /**
  * `--only=islands,random` keeps only those sections; `--viewport=desktop` only that viewport.
- * Sections: setup, islands, angles, closeup, midgame, random, spells, pulverize, lattice, hud,
+ * Sections: setup, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
  * players, chain, victory.
  */
 const args = new Map(
@@ -284,6 +284,22 @@ async function main(): Promise<void> {
         await page.evaluate(() =>
           window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
         );
+      }
+      // Ambient motion: the same view at nine moments (water, waterfalls, clouds, trees, birds).
+      if (want('ambient') && vp === desktop) {
+        await setupWithSpells(page, 'terraces', 2, [], 1);
+        await page.evaluate(() =>
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 0.8, zoom: 1.6 }),
+        );
+        for (let f = 0; f < 9; f++) {
+          await page.evaluate((t) => window.__atom.setAmbientTime(t), 14 + f * 0.7);
+          await settle(page);
+          await shoot(page, vp, `04-ambient-frame${f}`, true);
+        }
+        await page.evaluate(() => {
+          window.__atom.setAmbientTime(14);
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 });
+        });
       }
       // Mid-game with spells: pawns on the diorama.
       if (want('midgame')) {
