@@ -106,7 +106,8 @@ void main() {
     alpha = max(max(ring * dashes, inner * 0.7), disc);
   } else {
     // Lit (hover): a soft wash of light over the whole top, brighter towards the rim.
-    alpha = inside * (0.4 + 0.45 * smoothstep(-0.18, -0.01, d));
+    // Light, not a pale cover: the ground keeps its texture under it.
+    alpha = inside * (0.2 + 0.55 * smoothstep(-0.2, -0.01, d));
   }
   vec3 rgb = vColour.rgb;
   // Owner lines a shade deeper, so a light colour on pale stone stays itself, not a pastel.

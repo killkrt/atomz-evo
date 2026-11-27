@@ -74,7 +74,7 @@ export function Hud({ lesson = false }: { lesson?: boolean }) {
       </header>
       {phase === 'playing' && <TurnBar lesson={lesson} />}
       {phase === 'playing' && !lesson && <SpellTray />}
-      {!lesson && <AimFrame />}
+      <AimFrame />
       {!lesson && <Handover />}
     </>
   );
@@ -198,7 +198,7 @@ function PlayersBar({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18 }}
-            className="absolute top-full left-0 mt-2 w-[min(440px,calc(100vw-2rem))] rounded-card bg-panel-strong px-4 pt-3 pb-2 shadow-panel ring-1 ring-line backdrop-blur-xl"
+            className="absolute top-full left-0 mt-2 w-[min(360px,calc(100vw-2rem))] rounded-card bg-panel-strong px-4 pt-3 pb-2 shadow-panel ring-1 ring-line backdrop-blur-xl"
           >
             <ScoresChart />
           </motion.div>
@@ -210,7 +210,7 @@ function PlayersBar({
 
 /** Every player's captured pawns (their points) after each turn so far. */
 function ScoresChart() {
-  const { history, seats, mode, target, points } = useHud();
+  const { history, seats, mode, target, points, eliminated, current } = useHud();
   // The target line only once someone is within reach of it: until then the scale follows
   // the scores, so the lines do not lie flat along the bottom; the title gives the target.
   const best = Math.max(0, ...points);
@@ -223,6 +223,9 @@ function ScoresChart() {
       title={strings.scoresTitle(mode, target)}
       descriptionOf={strings.scoresDescription}
       testId="scores-chart"
+      height={130}
+      eliminated={eliminated}
+      current={current}
     />
   );
 }

@@ -55,7 +55,10 @@ vec3 worldGrade(vec3 c, vec3 w) {
   float s = uGrade.x;
   if (s < 1.0 && uGrade.y > 0.0) {
     vec2 g = floor(w.xz + 0.5) - uGradeGrid.xy;
-    if (g.x >= 0.0 && g.y >= 0.0 && g.x < uGradeGrid.z && g.y < uGradeGrid.w) {
+    // Faces on the border of a square (cliffs, steps) belong to no cell: they stay muted,
+    // so a target's column never leaves streaks of colour down the cliffs.
+    vec2 inner = abs(w.xz - floor(w.xz + 0.5));
+    if (max(inner.x, inner.y) < 0.47 && g.x >= 0.0 && g.y >= 0.0 && g.x < uGradeGrid.z && g.y < uGradeGrid.w) {
       float keep = texture2D(uGradeMask, (g + 0.5) / uGradeGrid.zw).r;
       s = mix(s, 1.0, keep * uGrade.y);
     }

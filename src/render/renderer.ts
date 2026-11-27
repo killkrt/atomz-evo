@@ -814,7 +814,8 @@ export class BoardRenderer {
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.95, 5);
       else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.7, 2);
       // Targets glow at the rim, so a board where every cell is a target stays readable.
-      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.3 + 0.25 * pulse, 1);
+      // The muted world already sets the targets apart by their colour: a faint rim is enough.
+      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.1 + 0.12 * pulse, 1);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.75, 5);
       else if (this.hints?.[c]) overlay.glow(c, this.marks.target, 0.7 + 0.3 * pulse, 1);
       else overlay.glow(c, null, 0);
@@ -866,7 +867,8 @@ export class BoardRenderer {
       const top = this.cellTopY(cell) + 0.004;
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion();
-      const big = new THREE.Vector3(1.75, 1, 1.75);
+      // Long and narrow, reaching over the edge into the neighbour: an arrow, not a corner bracket.
+      const big = new THREE.Vector3(1.3, 1, 2.6);
       for (
         let j = board.outletStart[cell] as number;
         j < (board.outletStart[cell + 1] as number);
@@ -877,7 +879,7 @@ export class BoardRenderer {
         const dx = (board.x[t] as number) - x;
         const dz = (board.z[t] as number) - z;
         q.setFromAxisAngle(UP, Math.atan2(-dx, -dz));
-        const r = 0.3 + nudge;
+        const r = 0.36 + nudge;
         chevrons.setMatrixAt(j, m.compose(TMPV.set(x + dx * r, top, z + dz * r), q, big));
       }
     }
@@ -1189,6 +1191,10 @@ export class BoardRenderer {
             // The match is over: full-cell frames no longer mean anything.
             this.over = true;
             this.winner = e.player;
+            // The celebration has its own light: the charge of the last chain gives way to it.
+            this.heat = 0;
+            this.trauma = 0;
+            this.pulse = 0;
             this.victoryEffect(e.player);
             this.cue({ kind: 'victory', player: e.player });
           },
@@ -1781,8 +1787,9 @@ export class BoardRenderer {
     this.aimMute = aiming ? Math.min(1, this.aimMute + step) : Math.max(0, this.aimMute - step);
     const mute = smoothstep(0, 1, this.aimMute);
     const heat = smoothstep(0, 1, this.heat);
-    worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.22 * heat), 1);
-    this.post.setGlow(1 + 0.3 * heat);
+    // A touch richer only: more would turn the grass acid and hide yellow owners on it.
+    worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.1 * heat), 1);
+    this.post.setGlow(1 + 0.2 * heat);
     this.post.setChain({
       heat,
       pulse: this.pulse,

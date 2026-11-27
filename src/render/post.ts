@@ -66,9 +66,10 @@ void main() {
 
 /**
  * The look of a long chain reaction, drawn by the output pass itself (HDR
- * tiers only, no extra pass): each wave sends a ring of refraction out from
- * where it burst, the colours split a little towards the edges as the chain
- * charges, and the chain's colour creeps in from the edges. While nothing is
+ * tiers only, no extra pass): each wave sends a ring of refraction in the
+ * chain's colour out from where it burst, and the chain's colour creeps in
+ * from the edges as the chain charges (a colour split was tried and read as a
+ * misprint). While nothing is
  * charged the pass reads its input as before.
  */
 const CHAIN_UNIFORMS = {
@@ -98,23 +99,19 @@ vec4 chainSample() {
   float r = length(d);
   vec2 dir = r > 1e-4 ? d / r : vec2(0.0);
   // The ring of the last wave: it widens and fades as it travels out.
-  float radius = 0.04 + uAge * 0.6;
+  float radius = 0.03 + uAge * 0.42;
   float width = 0.035 + uAge * 0.05;
   float fade = (1.0 - uAge) * (1.0 - uAge);
-  float ring = exp(-pow((r - radius) / width, 2.0)) * fade * uPulse * uRipple;
-  vec2 offs = dir * ring * 0.022;
+  float band = exp(-pow((r - radius) / width, 2.0)) * uPulse * uRipple;
+  float ring = band * fade;
+  // A gentle bend: more would show the sky through it as a pale bubble.
+  vec2 offs = dir * ring * 0.012;
   offs.x /= uAspect;
-  vec2 uv = vUv - offs;
-  // Colours split towards the edges with the charge, and across the ring.
+  vec3 col = texture2D(tDiffuse, vUv - offs).rgb;
+  // The chain's colour glows in from the edges, and the ring carries it.
   vec2 e = vUv - 0.5;
-  float split = uRipple * (uHeat * 0.011 + ring * 0.02);
-  vec3 col;
-  col.r = texture2D(tDiffuse, uv + e * split).r;
-  col.g = texture2D(tDiffuse, uv).g;
-  col.b = texture2D(tDiffuse, uv - e * split).b;
-  // The chain's colour glows in from the edges, and lights the ring a little.
   float edge = smoothstep(0.3, 1.0, length(e) * 1.414);
-  col += uTint * (edge * uHeat * 0.3 + ring * 0.12);
+  col += uTint * (edge * uHeat * 0.4 + band * (1.0 - uAge) * 0.45);
   return vec4(col, 1.0);
 }
 `;
@@ -130,7 +127,7 @@ export interface ChainLook {
   readonly centre: { readonly x: number; readonly y: number };
   /** The chain's colour (linear). */
   readonly tint: THREE.Color;
-  /** Reduced motion: no ring and no split, only the colour from the edges. */
+  /** Reduced motion: no ring, only the colour from the edges. */
   readonly calm: boolean;
 }
 

@@ -434,6 +434,18 @@ async function main(): Promise<void> {
             window.__atom.newMatch({ mapId: 'citadel', players: 2, seed: 1 }),
           );
           await settle(page);
+          const grass = await page.evaluate(() => {
+            const s = window.__atom.state();
+            if (!s) throw new Error('no match');
+            const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+            return window.__atom.cellScreenPoint(at(1, 5));
+          });
+          if (grass) {
+            // Hover on grass too, not only on stone.
+            await page.mouse.move(grass.x, grass.y);
+            await settle(page);
+            await shoot(page, vp, '10-hover-grass');
+          }
           const p = await page.evaluate(() => {
             const s = window.__atom.state();
             if (!s) throw new Error('no match');

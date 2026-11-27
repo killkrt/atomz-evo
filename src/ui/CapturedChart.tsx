@@ -3,7 +3,6 @@ import { playerColors, playerSymbols } from '../app/palette.ts';
 import { strings } from '../app/strings.ts';
 import { SYMBOL_PATHS } from '../render/symbols.ts';
 
-const H = 180;
 const PAD = { left: 34, right: 22, top: 14, bottom: 34 };
 
 /** A round step for the axis: 1, 2, 5, 10, 20, 50 … giving about `ticks` divisions. */
@@ -26,6 +25,9 @@ export function CapturedChart({
   title = strings.capturedChartTitle,
   descriptionOf = strings.chartDescription,
   testId = 'captured-chart',
+  height = 180,
+  eliminated,
+  current = -1,
 }: {
   history: readonly (readonly number[])[];
   players: number;
@@ -33,7 +35,14 @@ export function CapturedChart({
   title?: string;
   descriptionOf?: (rows: string) => string;
   testId?: string;
+  /** Height in pixels. */
+  height?: number;
+  /** Players out of the match: their lines are drawn first, fainter and dashed. */
+  eliminated?: readonly boolean[];
+  /** The player to play: drawn last, so a line on top of theirs never hides it. */
+  current?: number;
 }) {
+  const H = height;
   // Drawn at the width it is shown at, so its text keeps the size of the interface's.
   const ref = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(400);
@@ -68,6 +77,12 @@ export function CapturedChart({
   const description = descriptionOf(
     final.map((v, p) => `${strings.playerName(p)} ${v ?? 0}`).join(', '),
   );
+  // Out players first, the player to play last: the one that matters most is never hidden.
+  const order = Array.from({ length: players }, (_, p) => p).sort((a, b) => rank(a) - rank(b));
+  function rank(p: number): number {
+    if (p === current) return 2;
+    return eliminated?.[p] ? 0 : 1;
+  }
   const yTicks: number[] = [];
   for (let v = 0; v <= yMax; v += yStep) yTicks.push(v);
   // Round turns along the axis, and the last turn at its end; a round one too close to it gives way.
@@ -134,34 +149,44 @@ export function CapturedChart({
             </text>
           </g>
         )}
-        {paths.map((d, p) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: one line per seat
-          <g key={p} data-testid={`chart-line-${p}`} data-final={final[p] ?? 0}>
-            {/* A darker edge under every line, so light colours read on the light panel. */}
-            <path
-              d={d}
-              fill="none"
-              stroke="rgb(34 48 44 / 0.35)"
-              strokeWidth={4.2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-            <path
-              d={d}
-              fill="none"
-              stroke={playerColors[p]}
-              strokeWidth={2.6}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-          </g>
-        ))}
-        {final.map((v, p) => {
+        {order.map((p) => {
+          const d = paths[p] as string;
+          const out = eliminated?.[p] === true;
+          return (
+            <g
+              key={p}
+              data-testid={`chart-line-${p}`}
+              data-final={final[p] ?? 0}
+              opacity={out ? 0.5 : 1}
+            >
+              {/* A darker edge under every line, so light colours read on the light panel. */}
+              <path
+                d={d}
+                fill="none"
+                stroke="rgb(34 48 44 / 0.35)"
+                strokeWidth={4.2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+              <path
+                d={d}
+                fill="none"
+                stroke={playerColors[p]}
+                strokeWidth={2.6}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                strokeDasharray={out ? '5 4' : undefined}
+              />
+            </g>
+          );
+        })}
+        {order.map((p) => {
+          const v = final[p] ?? 0;
           const symbol = playerSymbols[p] ?? 'circle';
           return (
             <path
-              // biome-ignore lint/suspicious/noArrayIndexKey: one mark per seat
               key={p}
+              opacity={eliminated?.[p] ? 0.5 : 1}
               d={SYMBOL_PATHS[symbol]}
               transform={`translate(${x(turns) - 7.5} ${y(v ?? 0) - 7.5}) scale(0.625)`}
               fill={playerColors[p]}
