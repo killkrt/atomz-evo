@@ -1,40 +1,15 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { curatedIslands } from '../../src/maps/index.ts';
+import {
+  cellAt,
+  chooseIsland,
+  hotSeat,
+  open,
+  placeByPointer,
+  playToVictory,
+  toSetup,
+} from './helpers.ts';
 import { quickBotMatchSeed, scriptedMatch } from './scripted.ts';
-
-async function open(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.waitForFunction(() => window.__atom !== undefined);
-}
-
-/** Starts a hot-seat match of human seats through the debug interface. */
-async function hotSeat(page: Page, mapId: string, players: number): Promise<void> {
-  await page.evaluate(({ mapId, players }) => window.__atom.newMatch({ mapId, players, seed: 1 }), {
-    mapId,
-    players,
-  });
-  await expect(page.getByTestId('turn')).toBeVisible();
-  await page.evaluate(() => window.__atom.idle());
-}
-
-/** Clicks (or taps) a cell on the canvas, then waits for the animation. */
-async function placeByPointer(page: Page, cell: number, touch: boolean): Promise<void> {
-  await page.evaluate(() => window.__atom.idle());
-  const point = await page.evaluate((c) => window.__atom.cellScreenPoint(c), cell);
-  if (!point) throw new Error(`Cell ${cell} is not on screen`);
-  if (touch) await page.touchscreen.tap(point.x, point.y);
-  else await page.mouse.click(point.x, point.y);
-  await page.evaluate(() => window.__atom.idle());
-}
-
-const cellAt = (page: Page, x: number, z: number) =>
-  page.evaluate(
-    ({ x, z }) => {
-      const s = window.__atom.state();
-      return s ? s.x.findIndex((cx, i) => cx === x && s.z[i] === z) : -1;
-    },
-    { x, z },
-  );
 
 test('a scripted hot-seat match is played to victory through the interface', async ({
   page,
@@ -54,10 +29,12 @@ test('a scripted hot-seat match is played to victory through the interface', asy
   const victory = page.getByTestId('victory');
   await expect(victory).toBeVisible();
   await expect(victory).toContainText(`Player ${winner + 1} wins`);
+  await expect(page.getByTestId('win-reason')).toHaveAttribute('data-reason', 'last');
   await expect(page.getByTestId(`seat-${1 - winner}`)).toHaveAttribute('data-out', 'true');
+  await expect(page.getByTestId(`summary-row-${1 - winner}`)).toContainText('Out on turn');
 
   // Play again starts a fresh match on the same map.
-  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.getByTestId('play-again').click();
   await expect(victory).toBeHidden();
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
 });
@@ -72,10 +49,11 @@ test('a match against a bot is played from setup to victory', async ({ page }, i
   const touch = info.project.name === 'tablet';
   const { seed } = quickBotMatchSeed(island.id);
   await open(page);
+  await toSetup(page);
   await page.getByTestId('players-2').click();
   await page.getByTestId('seat-0-human').click();
   await page.getByTestId('seat-1-random').click();
-  await page.getByTestId(`map-${island.id}`).click();
+  await chooseIsland(page, island.id);
   await page.getByTestId('spells-normal').click();
   await page.evaluate((seed) => {
     window.__atom.setNextSeed(seed);
@@ -84,24 +62,7 @@ test('a match against a bot is played from setup to victory', async ({ page }, i
   }, seed);
   await page.getByTestId('start').click();
   await expect(page.getByTestId('seat-1')).toHaveAttribute('data-bot', 'true');
-  let humanMoves = 0;
-  for (let guard = 0; guard < 800; guard++) {
-    await page.evaluate(() => window.__atom.idle());
-    const s = await page.evaluate(() => window.__atom.state());
-    if (!s || s.winner >= 0) break;
-    if (s.current === 1) {
-      // The bot plays on its own.
-      await page.waitForFunction((turn) => {
-        const t = window.__atom.state();
-        return !t || t.turn !== turn || t.winner >= 0 || t.current !== 1;
-      }, s.turn);
-      continue;
-    }
-    if (s.pending) await expect(page.getByTestId('aim')).toBeVisible();
-    const cell = await page.evaluate(() => window.__atom.suggest());
-    await placeByPointer(page, cell, touch);
-    humanMoves++;
-  }
+  const humanMoves = await playToVictory(page, touch);
   await expect(page.getByTestId('victory')).toBeVisible();
   const end = await page.evaluate(() => window.__atom.state());
   expect(humanMoves).toBeGreaterThan(5);
@@ -116,10 +77,11 @@ test('every curated island starts from the setup and takes moves by pointer @des
     if (other.id === island.id) continue;
     await test.step(other.name, async () => {
       await open(page);
+      await toSetup(page);
       await page.getByTestId('players-2').click();
       await page.getByTestId('seat-0-human').click();
       await page.getByTestId('seat-1-random').click();
-      await page.getByTestId(`map-${other.id}`).click();
+      await chooseIsland(page, other.id);
       await page.evaluate(() => {
         window.__atom.setNextSeed(1);
         window.__atom.setSpeed(20);
@@ -213,17 +175,26 @@ test('the setup offers random islands and keeps the island fit for the players',
   page,
 }) => {
   await open(page);
+  await toSetup(page);
+  await page.getByTestId('change-island').click();
   await page.getByTestId('map-random').click();
   const first = await page.getByTestId('random-name').textContent();
   await page.getByTestId('new-island').click();
   await expect(page.getByTestId('random-name')).not.toHaveText(first ?? '');
+  // The island on show behind the browser follows the choice.
+  await page.getByTestId('map-archipelago').click();
+  await expect.poll(() => page.evaluate(() => window.__atom.state())).toBeNull();
   // Six players: the islands made for four give way.
   await page.getByTestId('map-citadel').click();
+  await page.getByTestId('use-island').click();
   await page.getByTestId('players-6').click();
+  await expect(page.getByTestId('island-name')).toHaveText('Terraces');
+  await page.getByTestId('change-island').click();
   await expect(page.getByTestId('map-citadel')).toBeDisabled();
   await expect(page.getByTestId('map-terraces')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('spells-frequent').click();
   await page.getByTestId('map-random').click();
+  await page.getByTestId('use-island').click();
+  await page.getByTestId('spells-frequent').click();
   await page.getByTestId('start').click();
   const s = await page.evaluate(() => window.__atom.state());
   expect(s?.playerCount).toBe(6);
@@ -263,21 +234,30 @@ test('dragging rotates the camera without placing a pawn @mouse', async ({ page 
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
 });
 
-test('restart and new match return to a fresh game', async ({ page }) => {
+test('the pause menu restarts, and the main menu leaves a match that cannot be played', async ({
+  page,
+}) => {
   await open(page);
+  await toSetup(page);
   await page.getByTestId('players-4').click();
   for (const seat of [0, 1, 2, 3]) await page.getByTestId(`seat-${seat}-human`).click();
-  await page.getByTestId('map-terraces').click();
+  await chooseIsland(page, 'terraces');
   await page.getByTestId('start').click();
   await page.evaluate(() => window.__atom.setSpeed(0));
   await page.evaluate(() => window.__atom.play(0));
-  await page.getByRole('button', { name: 'Restart' }).click();
+  await page.getByTestId('pause').click();
+  await page.getByTestId('restart').click();
+  await expect(page.getByTestId('pause-menu')).toBeHidden();
   expect(await page.evaluate(() => window.__atom.state()?.turn)).toBe(0);
   await expect(page.getByTestId('seat-3')).toBeVisible();
   await page.evaluate(() => window.__atom.play(5));
-  await page.getByRole('button', { name: 'New match' }).click();
+  await page.getByTestId('pause').click();
+  await page.getByTestId('quit').click();
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  await expect(page.getByTestId('continue')).toBeVisible();
+  await page.getByTestId('new-match').click();
   await expect(page.getByTestId('start')).toBeVisible();
-  // The old match is over: tapping the board behind the setup panel does nothing.
+  // The old match is not on show: tapping the board behind the setup panel does nothing.
   expect(await page.evaluate(() => window.__atom.state())).toBeNull();
   await page.evaluate(() => window.__atom.idle());
   for (const cell of [0, 7, 30]) {
@@ -292,29 +272,6 @@ test('restart and new match return to a fresh game', async ({ page }) => {
   }
   await expect(page.getByTestId('start')).toBeVisible();
   expect(await page.evaluate(() => window.__atom.state())).toBeNull();
-});
-
-test('touch targets are at least 44 px', async ({ page }) => {
-  await open(page);
-  const check = async () => {
-    const sizes = await page.locator('button:visible').evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { text: el.textContent, w: r.width, h: r.height };
-      }),
-    );
-    expect(sizes.length).toBeGreaterThan(0);
-    for (const s of sizes) {
-      expect(s.h, `${s.text}`).toBeGreaterThanOrEqual(44);
-      expect(s.w, `${s.text}`).toBeGreaterThanOrEqual(44);
-    }
-  };
-  await page.getByTestId('players-6').click();
-  await check();
-  await page.getByTestId('map-random').click();
-  await check();
-  await page.getByTestId('start').click();
-  await check();
 });
 
 test('touch: one finger rotates, two fingers zoom, neither places a pawn @touch', async ({

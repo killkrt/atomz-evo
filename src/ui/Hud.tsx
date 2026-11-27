@@ -126,8 +126,12 @@ function PlayersBar() {
           </div>
         );
       })}
+      {/* The target in words on wide screens; on narrow ones the bars show the way to it. */}
       {mode === 'points' && (
-        <span className="px-2.5 text-small font-medium text-ink-soft" data-testid="target">
+        <span
+          className="sr-only px-2.5 text-small font-medium text-ink-soft lg:not-sr-only"
+          data-testid="target"
+        >
           {strings.targetPoints(target)}
         </span>
       )}

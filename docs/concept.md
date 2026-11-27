@@ -2,7 +2,7 @@
 
 > Working title. Status: draft, concept phase. Technical choices are deliberately out of scope; they live in the [development plan](development-plan.md).
 > The rules were frozen at the M2 review (27 November 2026), backed by the [balance report](balance-report.md). Any later rule change is reported as important.
-> After M4 (27 November 2026) the user added a second way to win, the **points mode** (§3.6), and the count of captured pawns behind it (§3.7). Both are built in M5. The classic rules are unchanged.
+> After M4 (27 November 2026) the user added a second way to win, the **points mode** (§3.6), and the count of captured pawns behind it (§3.7). Both were built in M5. The classic rules are unchanged.
 
 ## 1. Overview
 
@@ -71,6 +71,7 @@ A match is played in one of two modes, chosen when setting up the match. **Class
 - **A point is an enemy pawn captured.** When a burst captures a cell owned by an opponent, the bursting player scores one point for every pawn that was already on that cell. With Convert, they score one point for every pawn converted. Capturing an empty cell scores nothing, and so do the pawn that arrives with the burst, Remove and Pulverize. Points are never lost, not even when the board turns against the player.
 - **The target is the island's capacity**: the total of the capacities of all its playable cells, which is how many pawns the island holds at rest (for example Citadel 148, Lattice 108). It depends only on the shape of the island, so every map, curated or random, has its own target. It is set when the match starts and stays the same when Pulverize shrinks the map.
 - **The check works like the stop of a chain** (§3.4). It is made at the end of each wave and after a spell's effect: the wave in which the target is reached is completed, then the match ends. If several players pass the target in the same wave, which can happen only after a Pulverize, the one with more points wins. On a tie, the winner is the first of them in turn order, starting from the player who aimed the spell.
+- **Eliminations come first.** At the end of a wave the players left without pawns are out before the target is checked (M5). A player knocked out in that wave cannot win on points, and when only one player is left, they win as the last one standing, even if they also reached the target in that wave.
 - In bot matches (M4 rules, the greedy bot) the target was reached in 63–98% of matches, depending on the island, around turn 100–145. The rest ended by elimination first. With four players the mode shortens the longest matches the most: on Archipelago the median goes from 417 turns to about 245, on Lattice from 351 to about 141.
 
 ### 3.7 Captured pawns
@@ -131,7 +132,7 @@ The list of spells is expected to grow.
 ## 6. Players and AI
 
 - Each of the 2–6 seats is taken by either a **human** or an **AI** player, in any combination.
-- Human players share **the same device** and pass the turn to each other. There is no online play.
+- Human players share **the same device** and pass the turn to each other. There is no online play. When the turn passes from one human to another, the screen shows the next player's mark and name for a moment, without stopping play.
 - The player can create **several AIs, each with its own name** and its own training history. An AI starts out clueless and gets stronger the more it trains, so difficulty comes naturally from picking a lightly or heavily trained AI as opponent.
 - An AI **learns by playing against itself**. Training is a feature the player starts and controls, not a hidden process.
 - Training matches can be **watched live**, at a speed from **0.5×** up to the maximum the machine allows.
@@ -157,6 +158,8 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 - A-Tom runs **in the browser, on desktop and tablet**, with mouse or touch. Tablets suit several humans passing one device around. Phones are not a target.
 - The interface is in **English only**.
+- A match in progress is **saved on the device** after every move and can be continued later from the title screen.
+- **How to play** is a short interactive lesson on a tiny island: each rule is shown by playing it.
 - The game has **sound effects** — placing, bursting, capturing, spells, elimination, victory — and **no music**. The sound of a chain reaction rises as the chain grows.
 
 ## Open questions

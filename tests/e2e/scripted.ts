@@ -9,6 +9,7 @@ import {
   gameRules,
   legalMoves,
   nextInt,
+  WON_ON_POINTS,
 } from '../../src/engine/index.ts';
 import { boardFromMap, findMap } from '../../src/maps/index.ts';
 
@@ -115,4 +116,28 @@ export function longChain(
     }
   }
   throw new Error(`No chain of ${minWaves} waves on ${mapId}`);
+}
+
+/**
+ * The seed, among the first 150, for which a points-mode match on `mapId`
+ * ends on points soonest when seat 1 follows the debug interface's greedy
+ * suggestion and seat 2 is a greedy bot.
+ */
+export function quickPointsMatchSeed(mapId: string): { seed: number; turns: number } {
+  const map = findMap(mapId);
+  if (!map) throw new Error(`Unknown map ${mapId}`);
+  const board = boardFromMap(map);
+  let best = { seed: -1, turns: Infinity };
+  for (let seed = 1; seed <= 150; seed++) {
+    const s = createMatch(board, 2, seed, gameRules(2, { mode: 'points' }));
+    const bot = createBot('greedy', botSeed(seed, 1));
+    while (s.winner < 0 && s.turn < best.turns && s.turn < 400) {
+      if (s.current === 0)
+        applyMove(s, createBot('greedy', botSeed(s.turn, s.current)).choose(cloneMatch(s)), null);
+      else applyMove(s, bot.choose(s), null);
+    }
+    if (s.winReason === WON_ON_POINTS && s.turn < best.turns) best = { seed, turns: s.turn };
+  }
+  if (best.seed < 0) throw new Error(`No points match on ${mapId}`);
+  return best;
 }

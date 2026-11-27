@@ -378,8 +378,9 @@ export class MatchController {
       islandName: map.name,
       timerSeconds: 0,
     });
-    // Positions are shown at once, in the default view, so tests can click straight away.
-    this.renderer?.setAttract(false, false);
+    // Positions are shown at once, in the default view, so tests can click straight away;
+    // the lesson eases in from the menu like a match.
+    this.renderer?.setAttract(false, lesson);
     this.show(lesson);
     this.publish();
     this.next();

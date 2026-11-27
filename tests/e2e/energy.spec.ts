@@ -5,12 +5,8 @@
  */
 
 import { expect, type Page, test } from '@playwright/test';
+import { open } from './helpers.ts';
 import { longChain, scriptedMatch } from './scripted.ts';
-
-async function open(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.waitForFunction(() => window.__atom !== undefined);
-}
 
 /** Compares what the board shows with the engine state; returns the differences found. */
 async function mismatches(page: Page): Promise<string[]> {
@@ -164,7 +160,7 @@ test('settings change animation, motion and sound, and are kept after a reload',
   page,
 }) => {
   await open(page);
-  await page.getByTestId('settings').click();
+  await page.getByTestId('open-settings').click();
   const panel = page.getByTestId('settings-panel');
   await expect(panel).toBeVisible();
   await page.getByTestId('speed-fast').click();
@@ -179,8 +175,8 @@ test('settings change animation, motion and sound, and are kept after a reload',
   await page.waitForTimeout(300);
   await page.reload();
   await page.waitForFunction(() => window.__atom !== undefined);
-  await page.getByTestId('settings').click();
-  await expect(page.getByTestId('speed-fast')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('open-settings').click();
+  await expect(page.getByTestId('speed-fast')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('reduced-motion')).toHaveAttribute(
     'aria-checked',
     String(!startReduced),

@@ -31,7 +31,6 @@ export function Slider({
       disabled={disabled}
       onValueChange={(v) => onChange(v[0] ?? value)}
       onValueCommit={() => onCommit?.()}
-      data-testid={testId}
       className="relative flex h-11 flex-1 touch-none items-center select-none data-[disabled]:opacity-40"
     >
       <Radix.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-ink/12">
@@ -39,6 +38,7 @@ export function Slider({
       </Radix.Track>
       <Radix.Thumb
         aria-label={label}
+        data-testid={testId}
         className="block size-6 rounded-full bg-surface shadow-lift ring-1 ring-line-strong"
       />
     </Radix.Root>

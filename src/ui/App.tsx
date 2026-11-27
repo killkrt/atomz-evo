@@ -96,15 +96,17 @@ export function App() {
       e.preventDefault();
       controller.pause();
     };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    // Capture: this runs before a dialog's own Escape, so the Escape that closes the pause
+    // menu does not open it again.
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   }, []);
 
   const onBoard = screen === 'match' || screen === 'lesson';
 
   return (
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>
-      <div className="relative h-full w-full" data-reduced-motion={reduced || undefined}>
+      <main className="relative h-full w-full" data-reduced-motion={reduced || undefined}>
         {/* biome-ignore lint/a11y/noInteractiveElementToNoninteractiveRole: the board is a keyboard-operated widget of its own (arrow keys, Enter) */}
         <canvas
           ref={canvasRef}
@@ -165,7 +167,7 @@ export function App() {
         </AnimatePresence>
         <PauseDialog />
         <SettingsDialog />
-      </div>
+      </main>
     </MotionConfig>
   );
 }
