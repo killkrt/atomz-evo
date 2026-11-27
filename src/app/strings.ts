@@ -21,16 +21,15 @@ export const strings = {
   seatsLabel: 'Seats',
   mapLabel: 'Island',
   timerLabel: 'Turn timer',
-  rulesLabel: 'Rules',
-  burstLabel: 'A cell bursts',
   spellsLabel: 'Spells',
-  pacingLabel: 'Spells last',
-  pacingStay: 'Until claimed',
-  pacingExpire: '3 rounds',
-  spellsOffHint: 'No spells appear.',
-  pacingStayHint: 'A spell waits on its cell until someone claims it.',
-  pacingExpireHint:
-    'A spell vanishes after three rounds, and spells come more often as the match goes on.',
+  spellsHint: {
+    off: 'No spells appear.',
+    rare: 'A spell every 16 turns or so. Each vanishes after three rounds, and they come more often as the match goes on.',
+    normal:
+      'A spell every 8 turns or so. Each vanishes after three rounds, and they come more often as the match goes on.',
+    frequent:
+      'A spell every 4 turns or so. Each vanishes after three rounds, and they come more often as the match goes on.',
+  } as Record<SpellSetting, string>,
   startMatch: 'Start match',
   restart: 'Restart',
   newMatch: 'New match',
@@ -51,10 +50,6 @@ export const strings = {
   botTag: 'Bot',
   timerOff: 'Off',
   timerSeconds: (s: number) => `${s} s`,
-  thresholdOver: 'Above outlets',
-  thresholdAt: 'At outlets',
-  thresholdOverHint: 'A cell with 4 outlets bursts at 5 pawns and keeps 1.',
-  thresholdAtHint: 'A cell with 4 outlets bursts at 4 pawns and empties.',
   spellSettings: { off: 'Off', rare: 'Rare', normal: 'Normal', frequent: 'Frequent' } as Record<
     SpellSetting,
     string

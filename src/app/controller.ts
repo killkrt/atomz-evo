@@ -11,6 +11,7 @@ import {
   createMatch,
   createPosition,
   defaultRules,
+  gameRules,
   isLegal,
   legalMoves,
   type MatchEvent,
@@ -49,18 +50,8 @@ export const SPELL_INTERVALS: Readonly<Record<SpellSetting, number>> = {
 /** Bots wait this long before playing (at animation speed 1), so humans can follow. */
 const BOT_DELAY_MS = 650;
 
-/** Rounds a spell stays, and turns after which spells come twice as often, with `expire` pacing. */
-export const EXPIRE_ROUNDS = 3;
-export const RAMP_TURNS = 60;
-
 export function rulesFor(setup: MatchSetup): MatchRules {
-  const rules: MatchRules = {
-    ...defaultRules,
-    threshold: setup.threshold,
-    spellInterval: SPELL_INTERVALS[setup.spells],
-  };
-  if (setup.pacing === 'stay') return rules;
-  return { ...rules, spellLifetime: EXPIRE_ROUNDS * setup.seats.length, spellRamp: RAMP_TURNS };
+  return gameRules(setup.seats.length, { spellInterval: SPELL_INTERVALS[setup.spells] });
 }
 
 /** The island a setup plays on. */
@@ -128,7 +119,7 @@ export class MatchController {
     this.island = loadIsland(map);
     this.state = null;
     this.busy = false;
-    this.renderer?.setIsland(this.island, emptyView(this.island.board.capacity), setup.threshold);
+    this.renderer?.setIsland(this.island, emptyView(this.island.board.capacity), 'over');
     useHud.setState({ islandName: map.name });
   }
 
@@ -281,7 +272,7 @@ export class MatchController {
     if (!r || !island) return;
     const s = this.state;
     if (!s) {
-      r.setIsland(island, emptyView(island.board.capacity), useHud.getState().setup.threshold);
+      r.setIsland(island, emptyView(island.board.capacity), 'over');
       return;
     }
     let targets: number[] | null = null;

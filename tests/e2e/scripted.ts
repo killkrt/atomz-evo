@@ -6,7 +6,7 @@ import {
   cloneMatch,
   coreRules,
   createMatch,
-  defaultRules,
+  gameRules,
   legalMoves,
   nextInt,
 } from '../../src/engine/index.ts';
@@ -53,7 +53,7 @@ export function scriptedMatch(
 
 /**
  * The seed, among the first few hundred, for which a match on `mapId` with the
- * default rules ends soonest when seat 1 follows the debug interface's greedy
+ * game's rules ends soonest when seat 1 follows the debug interface's greedy
  * suggestion and seat 2 is a random bot. The end-to-end test then plays that
  * match through the real interface, from the setup panel to the victory.
  */
@@ -67,7 +67,7 @@ export function quickBotMatchSeed(mapId: string): {
   const board = boardFromMap(map);
   let best = { seed: -1, turns: Infinity, humanMoves: 0 };
   for (let seed = 1; seed <= 300; seed++) {
-    const s = createMatch(board, 2, seed, defaultRules);
+    const s = createMatch(board, 2, seed, gameRules(2));
     const bot = createBot('random', botSeed(seed, 1));
     let humanMoves = 0;
     while (s.winner < 0 && s.turn < best.turns && s.turn < 400) {

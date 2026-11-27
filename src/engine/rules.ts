@@ -54,6 +54,24 @@ export const defaultRules: MatchRules = {
   spellRamp: 0,
 };
 
+/** Rounds a spell stays on the map, and turns after which spells come twice as often (M2 review). */
+export const SPELL_LIFETIME_ROUNDS = 3;
+export const SPELL_RAMP_TURNS = 60;
+
+/**
+ * The game's rules for a match of `players` (decided at the M2 review): a cell
+ * bursts above its outlets, spells appear every 8 turns on average, vanish after
+ * three rounds and come twice as often every 60 turns; Skip stays with two players.
+ */
+export function gameRules(players: number, patch: Partial<MatchRules> = {}): MatchRules {
+  return {
+    ...defaultRules,
+    spellLifetime: SPELL_LIFETIME_ROUNDS * players,
+    spellRamp: SPELL_RAMP_TURNS,
+    ...patch,
+  };
+}
+
 /** The core rules of M1: no spells. */
 export const coreRules: MatchRules = { ...defaultRules, spellInterval: 0 };
 

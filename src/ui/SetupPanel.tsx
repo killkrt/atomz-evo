@@ -4,12 +4,10 @@ import {
   type MatchSetup,
   RANDOM_CHOICE,
   type SeatKind,
-  type SpellPacing,
   type SpellSetting,
   useHud,
 } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
-import type { BurstThreshold } from '../engine/index.ts';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../engine/index.ts';
 import { curatedIslands } from '../maps/index.ts';
 import { Button } from './Button.tsx';
@@ -55,7 +53,7 @@ export function SetupPanel() {
       next.mapId !== setup.mapId ||
       next.islandSeed !== setup.islandSeed ||
       (next.mapId === RANDOM_CHOICE && next.seats.length !== setup.seats.length);
-    if (islandChanged || next.threshold !== setup.threshold) controller.preview(next);
+    if (islandChanged) controller.preview(next);
   };
 
   const setPlayers = (n: number) => {
@@ -176,40 +174,6 @@ export function SetupPanel() {
           </Field>
 
           <div className="grid gap-x-3 sm:grid-cols-2">
-            <Field label={strings.burstLabel}>
-              <Segmented<BurstThreshold>
-                compact
-                label={strings.burstLabel}
-                value={setup.threshold}
-                onChange={(threshold) => choose({ threshold })}
-                options={[
-                  { value: 'over', label: strings.thresholdOver, testId: 'threshold-over' },
-                  { value: 'at', label: strings.thresholdAt, testId: 'threshold-at' },
-                ]}
-              />
-            </Field>
-            <Field label={strings.pacingLabel}>
-              <Segmented<SpellPacing>
-                compact
-                label={strings.pacingLabel}
-                value={setup.pacing}
-                onChange={(pacing) => choose({ pacing })}
-                options={[
-                  {
-                    value: 'stay',
-                    label: strings.pacingStay,
-                    testId: 'pacing-stay',
-                    disabled: setup.spells === 'off',
-                  },
-                  {
-                    value: 'expire',
-                    label: strings.pacingExpire,
-                    testId: 'pacing-expire',
-                    disabled: setup.spells === 'off',
-                  },
-                ]}
-              />
-            </Field>
             <Field label={strings.timerLabel}>
               <Segmented
                 compact
@@ -238,12 +202,7 @@ export function SetupPanel() {
             </Field>
           </div>
           <p className="-mt-1 mb-2 text-[13px] leading-snug text-ink-soft" data-testid="rules-hint">
-            {setup.threshold === 'over' ? strings.thresholdOverHint : strings.thresholdAtHint}{' '}
-            {setup.spells === 'off'
-              ? strings.spellsOffHint
-              : setup.pacing === 'stay'
-                ? strings.pacingStayHint
-                : strings.pacingExpireHint}
+            {strings.spellsHint[setup.spells]}
           </p>
         </div>
         <div className="px-5 pt-0 pb-5">

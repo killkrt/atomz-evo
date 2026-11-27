@@ -1,6 +1,6 @@
 # A-Tom — Balance report (M2)
 
-> What the balance lab says about each open question of the [concept](concept.md#open-questions), and what it recommends. The numbers come from [balance-data.md](balance-data.md): 202 rule configurations, 200 bot matches each, on the six curated islands and on random islands (`npm run sim`). The questions themselves are put to the user at the M2 review.
+> What the balance lab says about each open question of the [concept](concept.md#open-questions), and what it recommends. The numbers come from [balance-data.md](balance-data.md): 202 rule configurations, 200 bot matches each, on the six curated islands and on random islands (`npm run sim`). **Decided at the M2 review (27 November 2026): every recommendation below was adopted.**
 
 ## How to read it
 
@@ -28,7 +28,7 @@
 
 With four players the picture is the same: 6–55% unresolved today, 0% with both parts (median 172–422 turns, 90% of matches within 604). Expiry alone still leaves up to 11% of four-player matches unresolved; the ramp alone makes things worse, because it only adds spells to a map that is already full. Six rounds instead of three works almost as well (0–2%).
 
-The match setup offers both rules ("Spells last: until claimed / three rounds") so they can be compared in play. A turn limit that ends the match on pawn count would also always end matches, but it rewards hoarding over the chain reactions the game is about, so it is not recommended.
+A turn limit that ends the match on pawn count would also always end matches, but it rewards hoarding over the chain reactions the game is about, so it is not recommended.
 
 ### Default spell frequency
 

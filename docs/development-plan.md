@@ -314,22 +314,22 @@ User review: the release candidate, on the devices the user cares about.
 
 ## 4. Where the open questions of the concept get answered
 
-| Open question (concept)     | Answered at | Based on                                |
-| --------------------------- | ----------- | --------------------------------------- |
-| Rule assumptions            | M1 review   | Playing the greybox (answered)          |
-| Burst threshold             | M2 review   | Balance lab data for both thresholds    |
-| Long matches, closed areas  | M2 review   | Balance lab data, spells included       |
-| Spell frequency             | M2 review   | Balance lab data                        |
-| First-player advantage      | M2 review   | Win rate by seat                        |
-| Skip with two players       | M2 review   | Balance lab data for two-player matches |
-| Spells stay until activated | M2 review   | Play against bots                       |
-| Final balance check         | M7          | Trained AIs in the balance lab          |
+| Open question (concept)     | Answered at | Answer                                                     |
+| --------------------------- | ----------- | ---------------------------------------------------------- |
+| Rule assumptions            | M1 review   | Confirmed                                                  |
+| Burst threshold             | M2 review   | Above the outlets only; the variant is rejected            |
+| Long matches, closed areas  | M2 review   | Spells vanish after 3 rounds and come faster every 60 turns |
+| Spell frequency             | M2 review   | Every 8 turns on average by default                        |
+| First-player advantage      | M2 review   | No counterweight                                           |
+| Skip with two players       | M2 review   | Kept                                                       |
+| Spells stay until activated | M2 review   | No: they vanish after 3 rounds                             |
+| Final balance check         | M7          | Trained AIs in the balance lab                             |
 
 ## 5. Risks
 
 - **The AI does not learn well enough.** It is the main technical risk and, by the chosen order, it comes late. It is contained by building what the AI needs early: a pure, fast, deterministic engine and reference bots in M1–M2, and a fallback list in M6.
 - **Visual quality is judged by a model.** The `visual-critic` sub-agent judges screenshots without having built what they show, which removes the author's bias and catches defects, but it is still a weaker judge of taste than the user. M3 and M4 are where review rounds are most likely.
 - **Independent review is expensive.** In M1 the two reviewers ran five rounds each, most of them refining a greybox. Since then the critic starts at M3, each reviewer is capped at two runs per milestone, and both work from contact sheets and batched reads.
-- **Matches that do not resolve.** With the rules as written, the balance lab finds many bot matches that never end: islands with several summits let players settle out of reach, and spells that stay until claimed pile up on cells nobody wants and stop new ones from appearing. One summit per island and spells that expire and speed up remove it in the lab; the second is a rule change for the user to decide at the M2 review.
+- **Matches that do not resolve.** With the rules as written, the balance lab finds many bot matches that never end: islands with several summits let players settle out of reach, and spells that stay until claimed pile up on cells nobody wants and stop new ones from appearing. One summit per island and spells that expire and speed up remove it in the lab; the user adopted the second at the M2 review.
 - **No real tablet in the loop.** Frame budgets and viewport tests stand in; the user's own tablet check at the M3, M4 and M5 reviews is the real test.
 - **Rule changes after M2.** They ripple into animation, the tutorial and trained AIs. This is why the rules are frozen at the M2 review.

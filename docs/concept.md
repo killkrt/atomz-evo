@@ -1,7 +1,7 @@
 # A-Tom — Game Concept
 
 > Working title. Status: draft, concept phase. Technical choices are deliberately out of scope; they live in the [development plan](development-plan.md).
-> Items marked **(assumption)** are not yet confirmed; they and the points still to tune are listed in [Open questions](#open-questions).
+> The rules were frozen at the M2 review (27 November 2026), backed by the [balance report](balance-report.md). Any later rule change is reported as important.
 
 ## 1. Overview
 
@@ -26,7 +26,7 @@ Randomly appearing spells add tactical twists, and the last player with pawns on
 - The map is a set of **cells** arranged on a square grid. Cells may sit at different **heights**, so a map can span several levels.
 - Two cells are **side by side** when they are next to each other along one of the two grid axes (no diagonals).
 - **Pawns only travel level or downhill, never uphill.** A cell can send pawns to a side-by-side cell at the same height or lower, however big the drop, but not to a higher one. Between two cells at the same height the link works both ways; between a high and a low cell it works one way only, from high to low. There are no stairs or ramps.
-- The cells a cell can send pawns to are its **outlets**. Each cell has a **capacity** equal to the number of its outlets **(assumption)**: it bursts when it holds one pawn more than it has outlets. A variant where a cell bursts as soon as it holds as many pawns as it has outlets is being evaluated (see [Open questions](#open-questions)). A cell on the rim of a low basin has few outlets, a cell on open flat ground or on top of a ridge has many.
+- The cells a cell can send pawns to are its **outlets**. Each cell has a **capacity** equal to the number of its outlets: it bursts when it holds one pawn more than it has outlets. (A variant where a cell bursts as soon as it holds as many pawns as it has outlets was tested and rejected at the M2 review: a cell with one outlet then bursts the moment a pawn lands on it, so the second player can eliminate the first on their first move.) A cell on the rim of a low basin has few outlets, a cell on open flat ground or on top of a ridge has many.
 - A cell with **no outlets** (a pit surrounded by higher ground, or a cell left alone after its neighbours were destroyed) **never bursts** and can hold any number of pawns.
 - High ground is therefore a strong position: it rains pawns onto the cells below and cannot be captured from below by a burst.
 
@@ -40,7 +40,7 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 
 ### 3.3 Turn
 
-- A match starts on an **empty map**. From the very first turn each player places freely, so the opening is already part of the strategy. Known risk: whoever plays first can claim the best high ground.
+- A match starts on an **empty map**. From the very first turn each player places freely, so the opening is already part of the strategy. Whoever plays first can claim the best high ground, but the balance lab found no first-player advantage, so there is no counterweight (M2 review).
 - Players act in a fixed order, and seat 1 always plays first, also when a match is restarted.
 - On their turn, a player places **one pawn** on a cell that is either empty or already owned by them. Cells owned by an opponent cannot be chosen.
 - Passing is not allowed. The one exception is forced: a player who has no cell left to play on (every cell still on the map is owned by someone else, which only spells or a player's first turn can bring about) loses that turn.
@@ -65,11 +65,11 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 
 Every few turns, at irregular intervals, a spell appears on a random cell, **empty or occupied**, so spells stay in play even when the map is full. Spells are **visible to all players** as soon as they appear, so they become objectives to race and fight for.
 
-- How often spells appear is set for each match: on average every 16, 8 or 4 turns (rare, normal, frequent), or never. Each gap is drawn between half and one and a half times the average. At most three spells are on the map at once. Which spell appears is drawn with equal chances.
+- How often spells appear is set for each match: on average every 8 turns by default (normal), or every 16 or 4 turns (rare, frequent), or never. Each gap is drawn between half and one and a half times the average. At most three spells are on the map at once. Which spell appears is drawn with equal chances.
 - A spell appears on a cell still in play: never on scenery or on a pulverized cell.
 - A spell is activated **only by a player placing a pawn** on its cell during their turn. Pawns thrown by a burst do not activate it.
 - A burst can still change who owns the spell's cell, and therefore who is able to place a pawn there and claim the spell.
-- A spell stays on its cell until someone activates it **(assumption)**. The balance lab tested spells that vanish after a few rounds and come more often as the match goes on; the match setup offers both ("Spells last: until claimed / 3 rounds", where a round is counted as one turn per seat the match started with; see [Open questions](#open-questions)).
+- A spell **vanishes after three rounds** (a round is one turn for each player the match started with) if nobody claims it, and **spells come twice as often every 60 turns** as the match goes on (never more than one a turn). Together they make long stand-offs end: spells that stayed until claimed piled up on cells nobody wanted and stopped new ones from appearing, and many matches never ended (M2 review).
 - The placement that claims a spell, and any chain reaction it starts, resolve first. Then, if the match is not over, the same player aims the spell, still in the same turn.
 - Spells that need a target can be aimed at **any cell on the map**, including the fortified high ground: Remove at any cell holding pawns, the player's own included; Convert at any cell of an opponent; Pulverize at any cell still on the map, empty or own included. Scenery cannot be aimed at.
 - A spell that has no possible target when it is claimed (Convert before any opponent owns a cell) is lost without effect.
@@ -142,11 +142,4 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 ## Open questions
 
-No design question is open at the moment. Still to be confirmed or tuned, at the M2 review; the balance lab's evidence and recommendation for each is in the [balance report](balance-report.md):
-
-- **Burst threshold** — a cell bursts at its number of outlets plus one (current rule), or at its number of outlets. With the second rule a cell that bursts with exactly that many pawns empties and becomes free, so high ground is no longer a closed fortress (§3.2), a cell with a single outlet bursts as soon as a pawn is placed on it, and an endless chain that is cut leaves each cell one pawn below its number of outlets. Lab: the second rule ends many matches on the second player's first move; keep the current rule.
-- **Long matches** — with the rules as written, many bot matches never end, on every island. Lab: make spells vanish after three rounds and come twice as often every 60 turns; together they end every match.
-- **Spells stay until activated** — the point marked **(assumption)** in §4. Lab: no, they vanish after three rounds (see the previous point).
-- **Spell frequency** — how often spells appear. It decides how long a fortress can hold and how long matches last (see [High ground as a fortress](#32-high-ground-as-a-fortress)). Lab: on average every 8 turns.
-- **First-player advantage** — whether free placement on an empty map needs a counterweight (for instance rotating who starts). Lab: no counterweight needed.
-- **Skip with two players** — in a two-player match Skip amounts to an extra turn for whoever activates it. Lab: keep it; it is the least decisive of the four spells.
+None. The questions raised so far were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches.

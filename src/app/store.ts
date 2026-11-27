@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import type { BotKind } from '../bots/index.ts';
-import type { BurstThreshold, SpellKind } from '../engine/index.ts';
+import type { SpellKind } from '../engine/index.ts';
 
 export type Phase = 'setup' | 'playing' | 'over';
 
@@ -10,13 +10,6 @@ export type Phase = 'setup' | 'playing' | 'over';
 export type SeatKind = 'human' | BotKind;
 
 export type SpellSetting = 'off' | 'rare' | 'normal' | 'frequent';
-
-/**
- * How spells last: `stay` until someone claims them (the concept's rule), or
- * `expire` after three rounds while coming more often as the match goes on
- * (the remedy for long matches that the balance lab backs).
- */
-export type SpellPacing = 'stay' | 'expire';
 
 /** The map choice: a curated island id, or `random` for a generated one. */
 export const RANDOM_CHOICE = 'random';
@@ -30,9 +23,7 @@ export interface MatchSetup {
   readonly seats: readonly SeatKind[];
   /** Seconds per turn; 0 switches the timer off. */
   readonly timer: number;
-  readonly threshold: BurstThreshold;
   readonly spells: SpellSetting;
-  readonly pacing: SpellPacing;
 }
 
 export interface HudState {
@@ -64,9 +55,7 @@ export const defaultSetup: MatchSetup = {
   islandSeed: 1,
   seats: ['human', 'greedy'],
   timer: 0,
-  threshold: 'over',
   spells: 'normal',
-  pacing: 'stay',
 };
 
 export const useHud = create<HudState>(() => ({

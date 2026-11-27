@@ -133,13 +133,12 @@ async function writeSheets(browser: Browser): Promise<void> {
   await page.close();
 }
 
-/** Rules of a match set up with spells every 8 turns and the expiring pacing. */
+/** Rules of a match set up with spells every 8 turns. */
 function spellRules(players: number) {
   return rulesFor({
     ...defaultSetup,
     seats: new Array(players).fill('human'),
     spells: 'normal',
-    pacing: 'expire',
   });
 }
 
@@ -169,7 +168,7 @@ async function setupWithSpells(
     async ({ mapId, players, moves, seed }) => {
       const atom = window.__atom;
       atom.setSpeed(0);
-      atom.newMatch({ mapId, players, seed, spells: 'normal', pacing: 'expire' });
+      atom.newMatch({ mapId, players, seed, spells: 'normal' });
       for (const m of moves) await atom.play(m);
       await atom.idle();
       atom.setSpeed(1);
@@ -211,7 +210,6 @@ async function main(): Promise<void> {
           mapId: 'random',
           islandSeed: 7,
           spells: 'normal',
-          pacing: 'expire',
         }),
       );
       await settle(page);
