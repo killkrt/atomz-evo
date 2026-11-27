@@ -2,6 +2,26 @@
 
 import { expect, type Page } from '@playwright/test';
 
+/** A time limit, longer on the pipeline's slower machine. */
+export function slow(ms: number): number {
+  return process.env.CI ? ms * 3 : ms;
+}
+
+/** Waits until every finite animation on the page has finished (looping ones are left). */
+export async function animationsDone(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+            .filter((a) => a.playState === 'running' || a.pending).length,
+      ),
+    )
+    .toBe(0);
+}
+
 /** Opens the game on the title screen, with its font loaded. */
 export async function open(page: Page): Promise<void> {
   await page.goto('/');

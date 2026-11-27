@@ -5,11 +5,22 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { open } from './helpers.ts';
+import { animationsDone, open } from './helpers.ts';
 
 async function axe(page: Page, screen: string): Promise<void> {
-  // Let the screen's entrance finish, so colours are checked at their final opacity.
-  await page.waitForTimeout(450);
+  // Let the screen's entrance finish, so colours are checked at their final opacity: a fixed
+  // wait is too short on a slow machine, where axe then reads text still fading in.
+  await animationsDone(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[style*="opacity"]')].every((el) => {
+          const o = el.style.opacity;
+          return o === '' || o === '0' || o === '1';
+        }),
+      ),
+    )
+    .toBe(true);
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
     .analyze();

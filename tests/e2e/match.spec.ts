@@ -7,6 +7,7 @@ import {
   open,
   placeByPointer,
   playToVictory,
+  slow,
   toSetup,
 } from './helpers.ts';
 import { quickBotMatchSeed, scriptedMatch } from './scripted.ts';
@@ -211,7 +212,7 @@ test('the turn timer plays a random pawn when it runs out', async ({ page }) => 
   });
   await expect(page.getByTestId('countdown')).toBeVisible();
   await page.waitForFunction(() => window.__atom.state()?.turn === 1, undefined, {
-    timeout: 10_000,
+    timeout: slow(10_000),
   });
   await expect(page.getByTestId('notice')).toContainText('Time ran out');
   const s = await page.evaluate(() => window.__atom.state());

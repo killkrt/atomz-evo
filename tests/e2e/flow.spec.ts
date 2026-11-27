@@ -14,6 +14,7 @@ import {
   open,
   placeByPointer,
   playToVictory,
+  slow,
   toSetup,
 } from './helpers.ts';
 import { quickPointsMatchSeed } from './scripted.ts';
@@ -160,12 +161,12 @@ test('pause stops the turn timer and the bots, and resume carries on with the ti
   await expect(page.getByTestId('pause-menu')).toBeHidden();
   await expect(page.getByTestId('countdown')).toBeVisible();
   await page.waitForFunction(() => (window.__atom.state()?.turn ?? 0) >= 1, undefined, {
-    timeout: 9000,
+    timeout: slow(9000),
   });
   await expect(page.getByTestId('notice')).toContainText('Time ran out');
   await page.evaluate(() => window.__atom.setTimerMs(null));
   // Escape pauses again; a bot's turn waits too.
-  await page.evaluate(() => window.__atom.setBotDelay(1500));
+  await page.evaluate((ms) => window.__atom.setBotDelay(ms), slow(1500));
   await page.waitForFunction(() => window.__atom.state()?.current === 1);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('pause-menu')).toBeVisible();
@@ -186,7 +187,8 @@ test('two humans on one device get a hand-over cue; a bot turn gives none', asyn
   );
   await page.evaluate(() => {
     window.__atom.setSpeed(4);
-    window.__atom.setBotDelay(800);
+    // Long enough that the bot cannot play before its turn is read, even on a slow machine.
+    window.__atom.setBotDelay(3_600_000);
   });
   const handover = page.getByTestId('handover');
   await expect(handover).toBeHidden();
@@ -194,7 +196,7 @@ test('two humans on one device get a hand-over cue; a bot turn gives none', asyn
   await expect(handover).toBeVisible();
   await expect(handover).toHaveAttribute('data-player', '1');
   await expect(handover).toContainText('Player 2');
-  await expect(handover).toBeHidden({ timeout: 4000 });
+  await expect(handover).toBeHidden({ timeout: slow(4000) });
   // Player 2 hands over to the bot: no cue.
   await placeByPointer(page, await cellAt(page, 7, 3), touch);
   await expect(page.getByTestId('turn')).toContainText('Player 3');
@@ -319,6 +321,7 @@ test('the camera moves from the slow turn behind the menus to the match view', a
   await page.getByTestId('pause').click();
   await page.getByTestId('quit').click();
   await expect(page.getByTestId('title-screen')).toBeVisible();
-  await page.waitForTimeout(1600);
-  expect((await page.evaluate(() => window.__atom.camera()))?.zoom).toBeLessThan(0.95);
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.camera()))?.zoom ?? 1)
+    .toBeLessThan(0.95);
 });

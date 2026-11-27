@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 120_000,
+  // The pipeline's machine draws the scene in software far slower than a desktop:
+  // screens take seconds to appear there, so waits are longer on CI only.
+  expect: { timeout: process.env.CI ? 20_000 : 5_000 },
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
