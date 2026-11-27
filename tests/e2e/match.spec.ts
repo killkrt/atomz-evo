@@ -73,6 +73,8 @@ test('a match against a bot is played from setup to victory', async ({ page }, i
 test('every curated island starts from the setup and takes moves by pointer @desktop', async ({
   page,
 }) => {
+  // Five islands, each from the title screen through the map browser.
+  test.setTimeout(300_000);
   for (const other of curatedIslands) {
     if (other.id === island.id) continue;
     await test.step(other.name, async () => {

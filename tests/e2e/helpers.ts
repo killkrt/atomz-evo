@@ -20,7 +20,24 @@ export async function toSetup(page: Page): Promise<void> {
 /** Waits for the screen transition to end: one screen on show, its panel at rest. */
 export async function settled(page: Page): Promise<void> {
   await expect(page.locator('[data-testid$="-screen"]')).toHaveCount(1);
-  await page.waitForTimeout(400);
+  // Panels slide in; a click while one still moves can land beside its target. Wait until
+  // every button stays put over two reads.
+  const rects = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('button')]
+        .map((b) => {
+          const r = b.getBoundingClientRect();
+          return `${r.x.toFixed(1)},${r.y.toFixed(1)}`;
+        })
+        .join(';'),
+    );
+  let before = await rects();
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(150);
+    const now = await rects();
+    if (now === before) break;
+    before = now;
+  }
 }
 
 /** Chooses an island in the map browser and comes back to the setup. */
