@@ -16,6 +16,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { Aura } from './aura.ts';
 import { Vignette } from './vignette.ts';
 
 /** Values above this (on the brightest channel) bloom. */
@@ -143,6 +144,8 @@ export class PostPipeline {
   private readonly renderPass: RenderPass;
   private readonly bloom: UnrealBloomPass;
   private readonly vignette = new Vignette();
+  /** The aura of a spell being aimed, drawn over the vignette. */
+  readonly aura = new Aura();
   private readonly output = new OutputPass();
   private enabled = true;
   private strength = 0.9;
@@ -152,7 +155,7 @@ export class PostPipeline {
     installToneCurve();
     this.renderer = renderer;
     // Drawn last in the scene, so it darkens the corners on every tier.
-    scene.add(this.vignette.mesh);
+    scene.add(this.vignette.mesh, this.aura.mesh);
     renderer.toneMapping = THREE.CustomToneMapping;
     renderer.toneMappingExposure = 1;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -190,6 +193,7 @@ export class PostPipeline {
   configure(settings: BloomSettings): void {
     this.enabled = settings.enabled;
     this.vignette.configure(settings.enabled);
+    this.aura.configure(settings.enabled);
     this.strength = settings.strength;
     this.bloom.strength = settings.strength * this.glow;
     this.bloom.radius = settings.radius;
@@ -233,6 +237,7 @@ export class PostPipeline {
     this.bloom.dispose();
     this.output.dispose();
     this.vignette.dispose();
+    this.aura.dispose();
     this.composer.dispose();
   }
 }

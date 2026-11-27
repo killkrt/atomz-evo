@@ -32,7 +32,7 @@ import {
   loadIsland,
   type MapDefinition,
 } from '../maps/index.ts';
-import type { BoardRenderer } from '../render/renderer.ts';
+import type { Aim, BoardRenderer } from '../render/renderer.ts';
 import { emptyView, viewOfState } from '../render/viewModel.ts';
 import {
   clearSavedMatch,
@@ -555,12 +555,14 @@ export class MatchController {
       r.setIsland(island, emptyView(island.board.capacity), 'over', null, keepCamera);
       return;
     }
-    let targets: number[] | null = null;
-    if (s.pending >= 0) {
+    let aim: Aim | null = null;
+    const spell = pendingSpell(s);
+    if (spell) {
       const buf = new Int32Array(island.board.cellCount);
-      targets = Array.from(buf.subarray(0, legalMoves(s, buf)));
+      const targets = Array.from(buf.subarray(0, legalMoves(s, buf)));
+      aim = { spell, player: s.current, targets };
     }
-    r.setIsland(island, viewOfState(s), s.rules.threshold, targets, keepCamera);
+    r.setIsland(island, viewOfState(s), s.rules.threshold, aim, keepCamera);
   }
 
   private notify(text: string | null): void {

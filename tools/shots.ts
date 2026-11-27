@@ -637,6 +637,17 @@ async function main(): Promise<void> {
             }, cells.spell);
             await settle(page);
             await shoot(page, vp, `17-spell-${spell}-aim`);
+            // The pointer on the target: the spell's effect previewed.
+            const point = await page.evaluate(
+              (c) => window.__atom.cellScreenPoint(c),
+              cells.target,
+            );
+            if (point) {
+              await page.mouse.move(point.x, point.y);
+              await settle(page);
+              await shoot(page, vp, `17-spell-${spell}-preview`);
+              await page.mouse.move(vp.width - 2, vp.height / 2);
+            }
             await sequence(page, vp, `17-spell-${spell}`, cells.target, 9, 130);
           }
         }

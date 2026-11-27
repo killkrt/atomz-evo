@@ -63,6 +63,15 @@ export const world: WorldPalette = {
     spell: '#fff6e2',
     frost: '#a9b8c6',
   },
+  spells: {
+    skip: '#ffd98a',
+    // Moonlight: a pawn fading out.
+    remove: '#a6e4ff',
+    // Lilac: the pawns change allegiance.
+    convert: '#d2a8ff',
+    // Embers: the ground cracks open.
+    pulverize: '#ffa66b',
+  },
 };
 
 /**
@@ -84,9 +93,6 @@ export const ui = {
   accentInk: '#ffffff',
   /** The turn timer's last seconds. */
   danger: '#d8403f',
-  /** A spell waiting to be aimed. */
-  aim: '#fff4d6',
-  aimLine: '#e2c068',
   /** The shade under dialogs. */
   scrim: 'rgb(28 40 36 / 0.28)',
 } as const;
@@ -106,12 +112,11 @@ export function applyCssTokens(root: HTMLElement = document.documentElement): vo
     '--color-accent-hover': ui.accentHover,
     '--color-accent-ink': ui.accentInk,
     '--color-danger': ui.danger,
-    '--color-aim': ui.aim,
-    '--color-aim-line': ui.aimLine,
     '--color-scrim': ui.scrim,
     '--sky-top': world.sky.top,
     '--sky-horizon': world.sky.horizon,
   };
+  for (const [spell, c] of Object.entries(world.spells)) vars[`--spell-${spell}`] = c;
   playerColors.forEach((c, i) => {
     vars[`--player-${i + 1}`] = c;
   });

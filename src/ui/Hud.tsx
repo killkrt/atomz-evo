@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { controller } from '../app/controller.ts';
 import { playerColors } from '../app/palette.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
+import type { SpellKind } from '../engine/index.ts';
 import { CapturedChart } from './CapturedChart.tsx';
 import { Button } from './kit/Button.tsx';
 import { Icon, SpellIcon } from './kit/Icon.tsx';
@@ -261,21 +262,11 @@ function TurnBar({ lesson }: { lesson: boolean }) {
         data-testid="turn"
         data-pending={pending ?? undefined}
         className={`flex min-h-12 max-w-full items-center gap-3 rounded-[26px] px-5 py-2.5 text-lead font-semibold shadow-lift ring-1 backdrop-blur-md transition-colors duration-200 ${
-          pending ? 'bg-aim ring-aim-line' : 'bg-panel-strong ring-line'
+          pending ? 'spell-bar ring-[var(--spell)] pl-3' : 'bg-panel-strong ring-line'
         }`}
+        style={pending ? spellStyle(pending) : undefined}
       >
-        {pending ? (
-          <span className="relative grid shrink-0 place-items-center">
-            {/* A slow ring round the spell: it waits for its target. */}
-            <span
-              aria-hidden="true"
-              className="aim-ring absolute inset-[-5px] rounded-full ring-2 ring-aim-line"
-            />
-            <SpellIcon spell={pending} size={42} />
-          </span>
-        ) : (
-          <PlayerDot player={current} />
-        )}
+        {pending ? <SpellMedallion spell={pending} /> : <PlayerDot player={current} />}
         {chain ? (
           <>
             <span>{strings.chainReaction}</span>
@@ -292,7 +283,7 @@ function TurnBar({ lesson }: { lesson: boolean }) {
           </>
         ) : pending ? (
           <span className="flex min-w-0 flex-col py-0.5 leading-tight">
-            <span className="text-caption font-semibold uppercase tracking-[0.08em] text-[#8a6a14]">
+            <span className="spell-caption text-caption font-semibold uppercase tracking-[0.08em]">
               {strings.spellActive}
             </span>
             <span>
@@ -353,6 +344,8 @@ function Countdown({ deadline }: { deadline: number }) {
 /** The spells on the island, with what each does and how long it stays. */
 function SpellTray() {
   const spells = useHud((s) => s.spells);
+  // Above the spell's medallion, which stands out of the top of the turn bar while it is aimed.
+  const aiming = useHud((s) => s.pending !== null);
   const ref = useRef<HTMLElement>(null);
   if (spells.length === 0) return null;
   return (
@@ -360,7 +353,9 @@ function SpellTray() {
       ref={ref}
       aria-label={strings.spellsOnBoard}
       data-testid="spell-tray"
-      className="pointer-events-none absolute bottom-[132px] left-4 flex max-w-[260px] flex-col gap-1.5 sm:left-5 lg:bottom-6"
+      className={`pointer-events-none absolute left-4 flex max-w-[260px] flex-col gap-1.5 sm:left-5 lg:bottom-6 ${
+        aiming ? 'bottom-[172px]' : 'bottom-[132px]'
+      }`}
     >
       <AnimatePresence initial={false}>
         {spells.map((s) => (
@@ -391,16 +386,61 @@ function SpellTray() {
   );
 }
 
+/** The CSS variable `--spell`, the hue of a spell's magic, for the elements that take it on. */
+function spellStyle(spell: SpellKind): CSSProperties {
+  return { '--spell': `var(--spell-${spell})` } as CSSProperties;
+}
+
 /**
- * While a spell waits for its target: a frame in the warm tone of aiming round
+ * The spell waiting for its target, large: a medallion standing out of the top
+ * of the turn bar, dropping into place as the spell is claimed, with a slow ring of runes turning round it
+ * in the spell's hue.
+ */
+function SpellMedallion({ spell }: { spell: SpellKind }) {
+  return (
+    <motion.span
+      key={spell}
+      data-testid="spell-medallion"
+      initial={{ scale: 1.7, opacity: 0, y: -24 }}
+      animate={{ scale: 1, opacity: 1, y: 0 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+      className="relative -mt-12 -mb-4 grid size-[92px] shrink-0 place-items-center rounded-full bg-surface"
+      style={{ boxShadow: '0 0 0 2px var(--spell), 0 6px 22px -4px var(--spell)' }}
+    >
+      {/* A ring of runes turning slowly: the spell waits for its target. */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 100"
+        className="rune-ring pointer-events-none absolute inset-[-10px] size-[112px]"
+      >
+        <circle
+          cx="50"
+          cy="50"
+          r="47"
+          fill="none"
+          stroke="var(--spell)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeDasharray="1 7 9 7"
+        />
+      </svg>
+      <SpellIcon spell={spell} size={80} />
+    </motion.span>
+  );
+}
+
+/**
+ * While a spell waits for its target: a frame in the hue of the spell round
  * the whole view, so the change of mode is clear at a glance (the world is
  * muted by the renderer at the same time). It never takes the pointer.
  */
 function AimFrame() {
-  const aiming = useHud((s) => s.phase === 'playing' && s.pending !== null && !s.chain);
+  const spell = useHud((s) =>
+    s.phase === 'playing' && s.pending !== null && !s.chain ? s.pending : null,
+  );
   return (
     <AnimatePresence>
-      {aiming && (
+      {spell && (
         <motion.div
           data-testid="aim-frame"
           initial={{ opacity: 0 }}
@@ -408,10 +448,7 @@ function AimFrame() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.25 }}
           className="pointer-events-none absolute inset-0"
-          style={{
-            boxShadow:
-              'inset 0 0 0 4px var(--color-aim-line), inset 0 0 48px rgb(226 192 104 / 0.35)',
-          }}
+          style={{ boxShadow: `inset 0 0 0 3px var(--spell-${spell})` }}
         />
       )}
     </AnimatePresence>

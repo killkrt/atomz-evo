@@ -4,6 +4,8 @@
  * hands them to the interface as CSS variables.
  */
 
+import type { SpellKind } from '../../engine/index.ts';
+
 export interface WorldPalette {
   readonly grass: {
     /** Top of a grass cell, low and high levels (blended by height). */
@@ -68,4 +70,10 @@ export interface WorldPalette {
     /** Orbs of a player who loses a turn, frozen for a moment. */
     readonly frost: string;
   };
+  /**
+   * The hue of each spell's magic while it is aimed: the world, the edges of
+   * the view and the interface take it on, so each spell has a mood of its own.
+   * Pale, so they never compete with the orbs or read as a player's colour.
+   */
+  readonly spells: Readonly<Record<SpellKind, string>>;
 }

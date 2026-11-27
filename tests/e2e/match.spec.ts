@@ -151,8 +151,20 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
     .poll(() => page.evaluate(() => window.__atom.look()?.saturation ?? 1))
     .toBeLessThan(0.6);
   expect(await page.evaluate(() => window.__atom.state()?.pending)).toBe('pulverize');
+  // The spell, large, and its magic over the world.
+  await expect(page.getByTestId('spell-medallion')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__atom.look()?.magic ?? 0))
+    .toBeGreaterThan(0.9);
   // The turn is still player 1's until the target is chosen.
   expect(await page.evaluate(() => window.__atom.state()?.current)).toBe(0);
+  if (!touch) {
+    // Pointing at a target previews the spell's effect there.
+    const point = await page.evaluate((c) => window.__atom.cellScreenPoint(c), target);
+    if (!point) throw new Error('target off screen');
+    await page.mouse.move(point.x, point.y);
+    await expect.poll(() => page.evaluate(() => window.__atom.look()?.preview)).toBe(target);
+  }
   await placeByPointer(page, target, touch);
   const s = await page.evaluate(() => window.__atom.state());
   expect(s?.alive[target]).toBe(false);
@@ -160,6 +172,8 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
   expect(s?.current).toBe(1);
   await expect(page.getByTestId('aim-frame')).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__atom.look()?.saturation)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__atom.look()?.magic)).toBe(0);
+  expect(await page.evaluate(() => window.__atom.look()?.preview)).toBe(-1);
   // The cell beside it lost an outlet.
   expect(s?.capacity[enemy]).toBe(1);
   expect((await page.evaluate(() => window.__atom.shown()))[spellCell]?.spell).toBeNull();

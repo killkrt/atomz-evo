@@ -21,8 +21,6 @@
   --color-accent-hover: #2f3d38;
   --color-accent-ink: #ffffff;
   --color-danger: #d8403f;
-  --color-aim: #fff4d6;
-  --color-aim-line: #e2c068;
   --color-scrim: rgb(28 40 36 / 0.28);
 
   /* Type scale: caption, small, body, lead, title, headline, display. */
@@ -128,23 +126,31 @@ body {
   scrollbar-color: rgb(34 48 44 / 0.2) transparent;
 }
 
-/* The ring round a spell waiting for its target: a slow, quiet breath. */
-.aim-ring {
-  animation: aim-ring 1.8s ease-in-out infinite;
+/*
+ * A spell waiting for its target. `--spell` is the hue of its magic (set on the
+ * element from the palette's `--spell-<kind>`): the turn bar takes a wash of it,
+ * the caption a deep shade of it, and a ring of runes turns slowly round the
+ * spell's medallion.
+ */
+.spell-bar {
+  background: color-mix(in srgb, var(--spell) 22%, rgb(255 255 255 / 0.94));
 }
-@keyframes aim-ring {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.04);
+.spell-caption {
+  color: color-mix(in srgb, var(--spell) 30%, #22302c);
+}
+.rune-ring {
+  animation: rune-ring 14s linear infinite;
+}
+@keyframes rune-ring {
+  to {
+    transform: rotate(360deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .aim-ring {
+  .rune-ring {
     animation: none;
   }
+}
+[data-reduced-motion] .rune-ring {
+  animation: none;
 }

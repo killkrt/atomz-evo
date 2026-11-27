@@ -77,8 +77,18 @@ export interface DebugApi {
   quality(): QualityTier | null;
   /** The cells the terrain marks as hovered and pressed (-1 for none). */
   pointerMarks(): { hovered: number; pressed: number; cursor: number } | null;
-  /** The world's saturation, a chain reaction's charge and shake, the cell whose notches are large. */
-  look(): { saturation: number; heat: number; shake: number; emphasised: number } | null;
+  /**
+   * The look of the scene: saturation, chain charge and shake, the notches drawn large,
+   * the strength of a spell's magic and the target whose effect is previewed (-1 for none).
+   */
+  look(): {
+    saturation: number;
+    heat: number;
+    shake: number;
+    emphasised: number;
+    magic: number;
+    preview: number;
+  } | null;
   /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
   setAmbientTime(seconds: number | null): void;
   /** Draw calls and triangles of a frame that also draws the shadows. */

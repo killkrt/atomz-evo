@@ -25,7 +25,7 @@ import { PostPipeline } from './post.ts';
 import { deviceTier, FrameWatch, QUALITY, type QualityTier, requestedTier } from './quality.ts';
 import { SpellTokens } from './spellTokens.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
-import { worldUniforms } from './world/materials.ts';
+import { AIM_PATTERN, worldUniforms } from './world/materials.ts';
 import type { WorldPalette } from './world/palette.ts';
 import { WorldScene } from './world/world.ts';
 
@@ -44,6 +44,13 @@ export interface RendererOptions {
   readonly isPlayable: (cell: number) => boolean;
   /** Called as each part of a move starts to be shown. */
   readonly onCue?: (cue: Cue) => void;
+}
+
+/** A spell waiting for its target: which, whose, and the cells it can be aimed at. */
+export interface Aim {
+  readonly spell: SpellKind;
+  readonly player: number;
+  readonly targets: readonly number[];
 }
 
 /** Draw calls and triangles of one frame, shadow pass included. */
@@ -256,6 +263,17 @@ export class BoardRenderer {
   private aimMute = 0;
   /** Which cells keep their colour while the world is muted: the spell's targets. */
   private gradeMask: THREE.DataTexture | null = null;
+  /** The spell aimed now, or last (its hue stays while the magic fades), and who aims it. */
+  private aimSpell: SpellKind = 'remove';
+  private aimPlayer = -1;
+  /** The hue of each spell's magic (linear). */
+  private readonly spellTints: Record<SpellKind, THREE.Color>;
+  /** How strongly the target under the pointer previews the spell's effect (0–1). */
+  private previewStrength = 0;
+  /** The target previewed last, kept while its preview fades. */
+  private previewShown = -1;
+  /** The cell whose notches, and those pointing at it, a Pulverize preview hides, or -1. */
+  private cut = -1;
   /** How charged a long chain reaction is (0–1): the world's colour and the glow rise with it. */
   private heat = 0;
   /** The ring of the last wave of a long chain: strength, age (0–1), where, and in what colour. */
@@ -305,6 +323,9 @@ export class BoardRenderer {
     };
 
     this.playerColors = opts.players.map((c) => new THREE.Color(c));
+    this.spellTints = Object.fromEntries(
+      SPELLS.map((k) => [k, new THREE.Color(palette.spells[k])]),
+    ) as Record<SpellKind, THREE.Color>;
     const orbGeometry = new THREE.SphereGeometry(ORB_RADIUS, 20, 14);
     const material = orbMaterial();
     this.orbs = new OrbSet(orbGeometry, material, MAX_ORBS);
@@ -351,13 +372,13 @@ export class BoardRenderer {
 
   /**
    * Replaces the island and shows `view` at once, without animation.
-   * `targets` lists the cells a waiting spell can be aimed at, if any.
+   * `aim` is the spell waiting for its target, if any.
    */
   setIsland(
     island: Island,
     view: BoardView,
     threshold: BurstThreshold,
-    targets: readonly number[] | null = null,
+    aim: Aim | null = null,
     keepCamera = false,
   ): void {
     this.cancelAnimation();
@@ -389,13 +410,28 @@ export class BoardRenderer {
     this.trauma = 0;
     this.pulse = 0;
     this.pulseAge = 1;
-    if (targets) this.setTargets(targets);
+    this.previewStrength = 0;
+    this.previewShown = -1;
+    this.cut = -1;
+    if (aim) {
+      this.aimSpell = aim.spell;
+      this.aimPlayer = aim.player;
+      this.setTargets(aim.targets);
+    }
     // A position loaded with a spell to aim is shown muted at once.
-    this.aimMute = targets ? 1 : 0;
+    this.aimMute = aim ? 1 : 0;
     this.removeCrumble();
     this.clearEffects();
     this.world.setIsland(island, this.view.alive);
     this.buildBoard();
+    // The spell's pattern covers the island from its tops to a little way down its cliffs.
+    let low = Infinity;
+    let high = -Infinity;
+    for (let c = 0; c < n; c++) {
+      low = Math.min(low, this.cellTopY(c));
+      high = Math.max(high, this.cellTopY(c));
+    }
+    worldUniforms.uAimCell.value.set(-1, -1, low - 1.6, high + 2.5);
     for (const l of this.labels) l?.remove();
     this.labels = new Array(n).fill(null);
     this.rig.frame(this.world.centre, this.world.radius, this.world.outline);
@@ -560,15 +596,36 @@ export class BoardRenderer {
 
   /**
    * The look of the scene now (debug, tests): the world's saturation, the
-   * charge of a chain reaction, its shake, and the notches drawn large.
+   * charge of a chain reaction, its shake, the notches drawn large, the
+   * strength of a spell's magic and the target whose effect is previewed.
    */
-  get look(): { saturation: number; heat: number; shake: number; emphasised: number } {
+  get look(): {
+    saturation: number;
+    heat: number;
+    shake: number;
+    emphasised: number;
+    magic: number;
+    preview: number;
+  } {
     return {
       saturation: worldUniforms.uGrade.value.x,
       heat: this.heat,
       shake: this.reducedMotion ? 0 : this.trauma,
       emphasised: this.emphasised,
+      magic: worldUniforms.uAim.value.x,
+      preview: this.previewCell(),
     };
+  }
+
+  /**
+   * The target whose effect is previewed: the one pressed, or else the one
+   * under the pointer or the keyboard cursor; -1 when none.
+   */
+  private previewCell(): number {
+    const targets = this.targets;
+    if (!targets || this.over) return -1;
+    if (this.pressed >= 0) return targets[this.pressed] ? this.pressed : -1;
+    return this.hovered >= 0 && targets[this.hovered] ? this.hovered : -1;
   }
 
   /** The cells marked on the terrain as hovered and pressed, or -1 (debug, tests). */
@@ -749,7 +806,17 @@ export class BoardRenderer {
     this.boardGroup.add(chevrons);
   }
 
-  /** Hides the chevrons of pulverized cells and those pointing at them. */
+  /**
+   * Hides the notches of `cell` and those pointing at it (-1 shows them again):
+   * a Pulverize previewed there shows the outlets the cells around would lose.
+   */
+  private previewCut(cell: number): void {
+    if (cell === this.cut) return;
+    this.cut = cell;
+    this.paintChevrons();
+  }
+
+  /** Hides the chevrons of pulverized cells and those pointing at them (and the cut, if any). */
   private paintChevrons(): void {
     const chevrons = this.chevrons;
     if (!chevrons) return;
@@ -757,7 +824,7 @@ export class BoardRenderer {
     for (let j = 0; j < this.chevronMatrices.length; j++) {
       const from = this.chevronLinks[j * 2] as number;
       const to = this.chevronLinks[j * 2 + 1] as number;
-      const show = alive[from] === 1 && alive[to] === 1;
+      const show = alive[from] === 1 && alive[to] === 1 && from !== this.cut && to !== this.cut;
       chevrons.setMatrixAt(j, show ? (this.chevronMatrices[j] as THREE.Matrix4) : ZERO);
     }
     chevrons.instanceMatrix.needsUpdate = true;
@@ -801,6 +868,12 @@ export class BoardRenderer {
       this.shownFull[c] = full ? 1 : 0;
       if (o >= 0) {
         this.ownerColour(c, o, colour);
+        // Convert previewed: the border turns towards the colour of the player aiming it.
+        if (c === this.previewShown && this.aimSpell === 'convert')
+          colour.lerp(
+            this.playerColors[this.aimPlayer] ?? colour,
+            smoothstep(0, 1, this.previewStrength) * this.convertMix(now / 1000),
+          );
         overlay.emblem(c, colour, o, full ? 1 : 0, 1);
         overlay.frame(c, null);
       } else {
@@ -812,7 +885,9 @@ export class BoardRenderer {
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.95, 5);
-      else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.7, 2);
+      // The target under the pointer: a rim in the spell's hue, light enough to let its preview show.
+      else if (this.targets?.[c] && c === this.hovered)
+        overlay.glow(c, this.spellTints[this.aimSpell], 0.5, 2);
       // Targets glow at the rim, so a board where every cell is a target stays readable.
       // The muted world already sets the targets apart by their colour: a faint rim is enough.
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.1 + 0.12 * pulse, 1);
@@ -837,6 +912,14 @@ export class BoardRenderer {
       }
       chevrons.instanceColor.needsUpdate = true;
       this.emphasise(focus, now);
+      // Pulverize previewed: the outlets lost with the cell disappear.
+      const cut =
+        this.targets === null
+          ? this.cut
+          : this.aimSpell === 'pulverize' && this.previewStrength > 0.3
+            ? this.previewShown
+            : -1;
+      this.previewCut(cut);
     }
   }
 
@@ -1083,7 +1166,13 @@ export class BoardRenderer {
         steps.push({
           duration: chosen ? 260 : 0,
           begin: () => {
+            if (e.type === 'targetRequested') {
+              this.aimSpell = e.spell;
+              this.aimPlayer = e.player;
+            }
             this.setTargets(targets);
+            // A Pulverize previewed on another cell than the one chosen gives its notches back.
+            if (e.type === 'targetRequested' || this.cut !== e.cell) this.previewCut(-1);
             if (e.type === 'targetChosen') {
               this.flash[e.cell] = 0;
               this.implode(e.cell);
@@ -1789,6 +1878,7 @@ export class BoardRenderer {
     const heat = smoothstep(0, 1, this.heat);
     // A touch richer only: more would turn the grass acid and hide yellow owners on it.
     worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.1 * heat), 1);
+    this.magic(dt, mute);
     this.post.setGlow(1 + 0.2 * heat);
     this.post.setChain({
       heat,
@@ -1798,6 +1888,42 @@ export class BoardRenderer {
       tint: this.chainTint,
       calm: this.reducedMotion,
     });
+  }
+
+  /**
+   * The magic of a spell being aimed, as strong as the world is muted: the
+   * world takes on the spell's hue and pattern, its aura drifts in from the
+   * edges, and the target under the pointer previews the effect.
+   */
+  private magic(dt: number, mute: number): void {
+    const board = this.board;
+    const cell = this.previewCell();
+    if (cell >= 0) this.previewShown = cell;
+    // Real time, like the mute: quick in, so the preview follows the pointer.
+    this.previewStrength =
+      cell >= 0
+        ? Math.min(1, this.previewStrength + dt / 140)
+        : Math.max(0, this.previewStrength - dt / 200);
+    if (this.previewStrength <= 0) this.previewShown = -1;
+    const tint = this.spellTints[this.aimSpell];
+    const kind = AIM_PATTERN[this.aimSpell];
+    // The magic moves on the ambient clock (it stops when paused) and stands still with reduced motion.
+    const time = this.reducedMotion ? 0 : this.ambient;
+    const shown = this.previewShown;
+    const aim = worldUniforms.uAim.value;
+    aim.set(mute, kind, time, smoothstep(0, 1, this.previewStrength));
+    worldUniforms.uAimTint.value.copy(tint);
+    const square = worldUniforms.uAimCell.value;
+    if (board && shown >= 0) square.setX(board.x[shown] as number).setY(board.z[shown] as number);
+    else square.setX(-1).setY(-1);
+    const canvas = this.renderer.domElement;
+    this.post.aura.set(
+      mute,
+      tint,
+      kind,
+      time,
+      canvas.clientWidth / Math.max(1, canvas.clientHeight),
+    );
   }
 
   /**
@@ -1868,6 +1994,18 @@ export class BoardRenderer {
       let glow = 1 + (full ? 0.06 + 0.16 * throb : 0) + victory;
       glow *= 1 - 0.45 * Math.min(1, frost * 1.6);
       const size = pop * (full && !calm ? 1 + 0.05 * throb : 1);
+      // The effect of the spell aimed, previewed on the target under the pointer.
+      const preview = c === this.previewShown ? smoothstep(0, 1, this.previewStrength) : 0;
+      const spell = this.aimSpell;
+      if (preview > 0 && spell === 'convert') {
+        colour.lerp(
+          this.playerColors[this.aimPlayer] ?? colour,
+          preview * this.convertMix(seconds),
+        );
+      }
+      // Pulverize: the cluster sinks a little and shakes, its glow failing.
+      const quake = preview > 0 && spell === 'pulverize' ? preview : 0;
+      if (quake > 0) glow *= 1 - 0.3 * quake;
       for (let k = 0; k < layout.length; k++) {
         const [ox, oy, oz] = layout[k] as readonly [number, number, number];
         let x = ox * cos - oz * sin;
@@ -1876,10 +2014,29 @@ export class BoardRenderer {
           x += 0.016 * Math.sin(seconds * 37 + k * 2.1 + c);
           z += 0.016 * Math.sin(seconds * 41 + k * 1.3 + c * 0.7);
         }
-        pos.set(centre.x + x, centre.y + oy + bob, centre.z + z);
-        scale.set(size, size, size);
+        let y = oy + bob;
+        let orbSize = size;
+        const orbGlow = glow;
+        if (quake > 0) {
+          y -= 0.06 * quake;
+          if (!calm) {
+            x += 0.022 * quake * Math.sin(seconds * 43 + k * 1.7);
+            z += 0.022 * quake * Math.sin(seconds * 47 + k * 2.3);
+          }
+        }
+        // Remove: the top orb drifts up out of the cluster, paling and shrinking like a pawn
+        // taken away (lost pawns fade to white as they go).
+        let orbColour = colour;
+        if (preview > 0 && spell === 'remove' && k === layout.length - 1) {
+          const breathe = calm ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 2.6);
+          y += preview * (0.3 + 0.12 * breathe);
+          orbSize *= 1 - preview * (0.2 + 0.12 * breathe);
+          orbColour = TMP.copy(colour).lerp(WHITE, preview * (0.35 + 0.2 * breathe));
+        }
+        pos.set(centre.x + x, centre.y + y, centre.z + z);
+        scale.set(orbSize, orbSize, orbSize);
         m.compose(pos, q, scale);
-        this.orbs.add(m, colour, glow);
+        this.orbs.add(m, orbColour, orbGlow);
       }
       this.shownOrbs[c] = shown;
       this.shownOwner[c] = o;
@@ -1929,6 +2086,16 @@ export class BoardRenderer {
     this.flightOrbs.end();
     this.dropShadows.count = d;
     this.dropShadows.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * How far a Convert preview has turned the target's colour (0–1): the aiming
+   * player's most of the time, flicking back to the owner's now and then. It
+   * never rests half way: a blend of two players' colours reads as a third.
+   */
+  private convertMix(seconds: number): number {
+    if (this.reducedMotion) return 1;
+    return 1 - smoothstep(0.7, 0.92, Math.sin(seconds * 2.4));
   }
 
   /**
