@@ -14,6 +14,7 @@ import { Button } from './Button.tsx';
 import { useOccupy } from './occupy.ts';
 import { PlayerDot } from './PlayerDot.tsx';
 import { Segmented } from './Segmented.tsx';
+import { SettingsMenu } from './SettingsMenu.tsx';
 
 const playerOptions = Array.from(
   { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
@@ -69,9 +70,12 @@ export function SetupPanel() {
 
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-3 p-4 sm:p-6 lg:flex-row lg:items-center">
-      <div ref={titleRef} className="pointer-events-none lg:self-start">
-        <h1 className="text-[28px] font-bold tracking-tight">{strings.gameTitle}</h1>
-        <p className="text-[15px] text-ink-soft">{strings.tagline}</p>
+      <div ref={titleRef} className="pointer-events-none flex items-start gap-4 lg:self-start">
+        <div>
+          <h1 className="text-[28px] font-bold tracking-tight">{strings.gameTitle}</h1>
+          <p className="text-[15px] text-ink-soft">{strings.tagline}</p>
+        </div>
+        <SettingsMenu align="left" />
       </div>
       <section
         ref={panelRef}

@@ -9,7 +9,7 @@ import type { Island } from '../../maps/index.ts';
 import { DEFAULT_POSE } from '../camera.ts';
 import type { QualitySettings } from '../quality.ts';
 import { seedOf } from './hash.ts';
-import { worldMaterial, worldUniforms } from './materials.ts';
+import { shadowTint, worldMaterial, worldUniforms } from './materials.ts';
 import type { WorldPalette } from './palette.ts';
 import { buildScenery } from './scenery.ts';
 import { buildIslets, createBirds, createClouds, createSkyBackdrop, skyUniforms } from './sky.ts';
@@ -52,6 +52,7 @@ export class WorldScene {
     this.water = waterMaterial(palette);
     this.falls = fallMaterial(palette);
     worldUniforms.uHazeColor.value.set(palette.sky.haze);
+    worldUniforms.uShadowTint.value.copy(shadowTint(palette.light.shadow));
 
     scene.add(createSkyBackdrop(palette));
     const hemi = new THREE.HemisphereLight(

@@ -92,6 +92,7 @@ void main() {
   // Dither against banding.
   col += (hash2(gl_FragCoord.xy) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
+  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
   #include <colorspace_fragment>
 }
 `,
@@ -154,6 +155,7 @@ void main() {
   vec3 col = mix(uShade, uCloud, smoothstep(0.25, 0.65, p.y));
   float haze = hazeAmount(vHazeWorld) * 0.6;
   gl_FragColor = vec4(mix(col, uHazeColor, haze), d * 0.88);
+  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
   #include <colorspace_fragment>
 }
 `,
@@ -350,6 +352,7 @@ ${HAZE_FRAGMENT_PARS}
 void main() {
   vec3 col = uBird * vShade;
   gl_FragColor = vec4(mix(col, uHazeColor, hazeAmount(vHazeWorld) * 0.3), 1.0);
+  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
   #include <colorspace_fragment>
 }
 `,

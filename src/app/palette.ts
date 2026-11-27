@@ -5,16 +5,27 @@
  * variables, so world and interface draw from one source.
  */
 
+import { PLAYER_SYMBOLS, type PlayerSymbol } from '../render/symbols.ts';
 import type { WorldPalette } from '../render/world/palette.ts';
 
+/**
+ * The six player colours (final in M4). Chosen so that every pair stays apart
+ * for normal vision and under simulated protanopia, deuteranopia and tritanopia
+ * (`palette.test.ts` holds them to it), and none sinks into the grass, stone,
+ * cliffs or water. Each player also has a symbol, the second cue for anyone who
+ * still cannot tell two colours apart.
+ */
 export const playerColors: readonly string[] = [
-  '#e5484d', // red
-  '#3b82f6', // blue
-  '#f5b700', // amber
-  '#12b5a5', // teal: a green would sink into the grass
-  '#9b5de5', // violet
-  '#ec5fa8', // pink
+  '#ff4d26', // red
+  '#58a8ff', // blue
+  '#ffd23f', // yellow
+  '#3fe8d4', // aqua: a green would sink into the grass
+  '#8b5cff', // violet
+  '#b83db0', // magenta
 ];
+
+/** The symbol of each seat, in the same order as the colours. */
+export const playerSymbols: readonly PlayerSymbol[] = PLAYER_SYMBOLS;
 
 export const world: WorldPalette = {
   grass: { low: '#93b545', high: '#a9c454', lip: '#76a03c' },
@@ -43,9 +54,15 @@ export const world: WorldPalette = {
     skyFill: '#eef5ee',
     groundFill: '#d3b0a6',
     fillIntensity: 2.0,
-    shadow: 0.42,
+    shadow: 0.5,
   },
-  marks: { hover: '#fffbea', target: '#f4d27a', refuse: '#8a8f94' },
+  marks: {
+    hover: '#fffbea',
+    target: '#f7f4ea',
+    refuse: '#8a8f94',
+    spell: '#fff6e2',
+    frost: '#a9b8c6',
+  },
 };
 
 /** Interface colours. The panels pick up the sky so they sit in the world. */

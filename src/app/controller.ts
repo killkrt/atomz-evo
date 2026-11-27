@@ -107,6 +107,11 @@ export class MatchController {
     return this.seats;
   }
 
+  /** Speeds up the rest of the move being shown. */
+  fastForward(): void {
+    this.renderer?.fastForward();
+  }
+
   /** Eases the camera back to its default view. */
   resetView(): void {
     this.renderer?.resetCamera(true);
@@ -332,6 +337,7 @@ export function noticeFor(events: readonly MatchEvent[]): string | null {
           : strings.turnSkippedNoMove(strings.playerName(e.player)),
       );
     else if (e.type === 'chainCut') for (const c of e.cells) lost += c.removed;
+    else if (e.type === 'eliminated') parts.push(strings.playerOut(strings.playerName(e.player)));
   }
   if (lost > 0) parts.push(strings.chainCut(lost));
   return parts.length > 0 ? parts.slice(0, 2).join(' · ') : null;

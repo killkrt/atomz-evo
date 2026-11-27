@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { controller } from '../app/controller.ts';
 import { installDebug } from '../app/debug.ts';
 import { playerColors, world } from '../app/palette.ts';
+import { loadSettings, SPEED_FACTOR, useSettings } from '../app/settings.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
+import { sound } from '../audio/sound.ts';
 import { BoardRenderer } from '../render/renderer.ts';
 import { Hud } from './Hud.tsx';
 import { useInsets } from './occupy.ts';
@@ -29,7 +31,7 @@ export function App() {
         players: playerColors,
         onCellTap: (cell) => void controller.play(cell),
         isPlayable: (cell) => controller.isPlayable(cell),
-        spellLabels: strings.spellLabels,
+        onCue: (cue) => sound.cue(cue),
       });
     } catch {
       setFailed(true);
@@ -38,10 +40,27 @@ export function App() {
     controller.attach(renderer);
     renderer.setInsets(useInsets.getState(), true);
     const unsubscribe = useInsets.subscribe((insets) => renderer.setInsets(insets));
+    // Settings: applied now, and again whenever they change.
+    const apply = (s: ReturnType<typeof useSettings.getState>, prev?: typeof s) => {
+      if (!prev || s.speed !== prev.speed) controller.setSpeed(SPEED_FACTOR[s.speed]);
+      renderer.setReducedMotion(s.reducedMotion);
+      sound.setVolume(s.volume);
+      sound.setMuted(s.muted);
+    };
+    apply(useSettings.getState());
+    const unsubscribeSettings = useSettings.subscribe(apply);
+    void loadSettings();
+    // Browsers keep audio silent until the first gesture.
+    const unlock = () => sound.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
     if (!controller.match) controller.preview(useHud.getState().setup);
     if (import.meta.env.DEV) installDebug(() => renderer);
     return () => {
       unsubscribe();
+      unsubscribeSettings();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
       controller.detach();
       renderer.dispose();
     };

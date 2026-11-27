@@ -81,3 +81,38 @@ export function quickBotMatchSeed(mapId: string): {
   if (best.seed < 0) throw new Error(`No quick bot match on ${mapId}`);
   return best;
 }
+
+/**
+ * Seeded random moves on `mapId` (core rules) up to a position where one legal
+ * move starts a chain of at least `minWaves` waves that does not end the
+ * match. Returns the moves that lead there and the cell that starts the chain.
+ */
+export function longChain(
+  mapId: string,
+  players: number,
+  minWaves: number,
+): { moves: number[]; cell: number; waves: number } {
+  const map = findMap(mapId);
+  if (!map) throw new Error(`Unknown map ${mapId}`);
+  const board = boardFromMap(map);
+  const buf = new Int32Array(board.cellCount);
+  for (let seed = 1; seed < 400; seed++) {
+    const s = createMatch(board, players, seed, coreRules);
+    const random = { rng: seed * 31 + 7 };
+    const moves: number[] = [];
+    while (s.winner < 0 && moves.length < 200) {
+      const n = legalMoves(s, buf);
+      if (moves.length > 30) {
+        for (let i = 0; i < n; i++) {
+          const copy = cloneMatch(s);
+          const waves = applyMove(copy, buf[i] as number, null);
+          if (waves >= minWaves && copy.winner < 0) return { moves, cell: buf[i] as number, waves };
+        }
+      }
+      const cell = buf[nextInt(random, n)] as number;
+      applyMove(s, cell, null);
+      moves.push(cell);
+    }
+  }
+  throw new Error(`No chain of ${minWaves} waves on ${mapId}`);
+}

@@ -63,6 +63,7 @@ Available from milestone M1 on:
 - `npm run check` — types, lint, unit tests, end-to-end tests. Must pass before any handoff.
 - `npm run shots` — capture the screenshot set for visual review: full-size shots in `shots/`, contact sheets in `shots/sheets/`. Look at the sheets first.
 - `npm run sim` — balance lab: bot matches and statistics (from M2).
+- `npm run perf` — frame rate of a long chain reaction on the GPU (from M4; not part of `check`).
 - `npm run train` — headless AI training (from M6).
 
 ## Documentation
