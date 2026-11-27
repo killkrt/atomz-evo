@@ -819,6 +819,10 @@ async function screens(page: Page, vp: Viewport): Promise<void> {
   await page.evaluate(() => window.__atom.lesson(0));
   await quiet();
   await shoot(page, vp, '05-lesson-place');
+  // A step that marks the cell to play.
+  await page.evaluate(() => window.__atom.lesson(1));
+  await quiet();
+  await shoot(page, vp, '05-lesson-burst');
   await page.evaluate(async () => {
     window.__atom.lesson(4);
     await window.__atom.idle();
