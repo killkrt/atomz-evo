@@ -127,3 +127,24 @@ body {
   scrollbar-width: thin;
   scrollbar-color: rgb(34 48 44 / 0.2) transparent;
 }
+
+/* The ring round a spell waiting for its target: a slow, quiet breath. */
+.aim-ring {
+  animation: aim-ring 1.8s ease-in-out infinite;
+}
+@keyframes aim-ring {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aim-ring {
+    animation: none;
+  }
+}

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Tile } from '../../maps/index.ts';
 import { Dice } from './hash.ts';
-import { HAZE_FRAGMENT_PARS, worldUniforms } from './materials.ts';
+import { GRADE_PARS, HAZE_FRAGMENT_PARS, worldUniforms } from './materials.ts';
 import type { WorldPalette } from './palette.ts';
 import { buildScenery } from './scenery.ts';
 import { buildTerrain, IslandLayout } from './terrain.ts';
@@ -52,6 +52,7 @@ uniform vec3 uCloud;
 uniform vec3 uCloudShade;
 uniform vec3 uSun;
 varying vec2 vUv;
+${GRADE_PARS}
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p);
@@ -92,7 +93,7 @@ void main() {
   // Dither against banding.
   col += (hash2(gl_FragCoord.xy) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
-  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
+  gl_FragColor.rgb = worldGrade(gl_FragColor.rgb, vec3(1e4));
   #include <colorspace_fragment>
 }
 `,
@@ -155,7 +156,7 @@ void main() {
   vec3 col = mix(uShade, uCloud, smoothstep(0.25, 0.65, p.y));
   float haze = hazeAmount(vHazeWorld) * 0.6;
   gl_FragColor = vec4(mix(col, uHazeColor, haze), d * 0.88);
-  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
+  gl_FragColor.rgb = worldGrade(gl_FragColor.rgb, vHazeWorld);
   #include <colorspace_fragment>
 }
 `,
@@ -352,7 +353,7 @@ ${HAZE_FRAGMENT_PARS}
 void main() {
   vec3 col = uBird * vShade;
   gl_FragColor = vec4(mix(col, uHazeColor, hazeAmount(vHazeWorld) * 0.3), 1.0);
-  gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
+  gl_FragColor.rgb = worldGrade(gl_FragColor.rgb, vHazeWorld);
   #include <colorspace_fragment>
 }
 `,

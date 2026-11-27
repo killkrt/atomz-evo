@@ -762,6 +762,14 @@ async function screens(page: Page, vp: Viewport): Promise<void> {
   });
   await quiet();
   await shoot(page, vp, '12-points-match');
+  // Every player's points over the turns: pointed at with a mouse, tapped on a touch screen.
+  if (vp.touch) await page.getByTestId('scores-toggle').tap();
+  else await page.getByTestId('seat-0').hover();
+  await quiet();
+  await shoot(page, vp, '12-scores');
+  if (vp.touch) await page.getByTestId('scores-toggle').tap();
+  else await page.mouse.move(vp.width / 2, vp.height - 4);
+  await quiet();
   // A spell to aim.
   await page.evaluate(() => {
     window.__atom.newMatch({ mapId: 'citadel', players: 3, seed: 1 });

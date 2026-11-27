@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ChartLine,
   Check,
   ChevronRight,
   FastForward,
@@ -18,6 +19,7 @@ import { spellIconUrl } from '../../render/spellTokens.ts';
 
 const icons = {
   back: ArrowLeft,
+  chart: ChartLine,
   check: Check,
   close: X,
   forward: ChevronRight,

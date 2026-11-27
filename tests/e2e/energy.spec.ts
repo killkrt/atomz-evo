@@ -143,11 +143,20 @@ test('fast-forward appears during a chain reaction and shortens it @desktop', as
     await page.mouse.click(point.x, point.y);
     const button = page.getByTestId('fast-forward');
     await expect(button).toBeVisible();
+    if (!fastForward) {
+      // A long chain charges the scene: richer colour and a shake, gone once it ends.
+      await expect
+        .poll(() => page.evaluate(() => window.__atom.look()?.heat ?? 0), { timeout: 10_000 })
+        .toBeGreaterThan(0.3);
+      expect(await page.evaluate(() => window.__atom.look()?.saturation ?? 1)).toBeGreaterThan(1);
+    }
     if (fastForward) await button.click();
     await page.evaluate(() => window.__atom.idle());
     const ms = Date.now() - start;
     await expect(button).toBeHidden();
     expect(await mismatches(page)).toEqual([]);
+    await expect.poll(() => page.evaluate(() => window.__atom.look()?.heat)).toBe(0);
+    expect(await page.evaluate(() => window.__atom.look()?.saturation)).toBe(1);
     return ms;
   };
   const normal = await timeChain(false);

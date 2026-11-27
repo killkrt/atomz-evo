@@ -23,10 +23,16 @@ export function CapturedChart({
   history,
   players,
   target,
+  title = strings.capturedChartTitle,
+  descriptionOf = strings.chartDescription,
+  testId = 'captured-chart',
 }: {
   history: readonly (readonly number[])[];
   players: number;
   target: number | null;
+  title?: string;
+  descriptionOf?: (rows: string) => string;
+  testId?: string;
 }) {
   // Drawn at the width it is shown at, so its text keeps the size of the interface's.
   const ref = useRef<HTMLDivElement>(null);
@@ -59,7 +65,7 @@ export function CapturedChart({
       pts.push(`${x(last).toFixed(1)},${y(history[last]?.[p] ?? 0).toFixed(1)}`);
     return `M${pts.join('L')}`;
   });
-  const description = strings.chartDescription(
+  const description = descriptionOf(
     final.map((v, p) => `${strings.playerName(p)} ${v ?? 0}`).join(', '),
   );
   const yTicks: number[] = [];
@@ -71,13 +77,11 @@ export function CapturedChart({
 
   return (
     <figure className="m-0" ref={ref}>
-      <figcaption className="mb-1 text-small font-semibold">
-        {strings.capturedChartTitle}
-      </figcaption>
+      <figcaption className="mb-1 text-small font-semibold">{title}</figcaption>
       <svg
         role="img"
         aria-label={description}
-        data-testid="captured-chart"
+        data-testid={testId}
         viewBox={`0 0 ${W} ${H}`}
         width={W}
         height={H}

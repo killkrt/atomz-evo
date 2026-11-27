@@ -23,7 +23,47 @@ export const worldUniforms = {
    * instead of a faint grey (see `shadowTint`).
    */
   uShadowTint: { value: new THREE.Color(1, 1, 1) },
+  /**
+   * The colour grade of the world (see `GRADE_PARS`): x is the saturation (1 =
+   * as painted; lower while a spell is aimed, higher in a long chain reaction),
+   * y how far cells marked in `uGradeMask` keep their own colour (0–1).
+   */
+  uGrade: { value: new THREE.Vector2(1, 0) },
+  /** One texel per grid square of the island: 1 on cells that keep their colour. */
+  uGradeMask: { value: emptyMask() },
+  /** The grid of the mask: world x and z of square (0, 0), then width and depth. */
+  uGradeGrid: { value: new THREE.Vector4(0, 0, 1, 1) },
 };
+
+function emptyMask(): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * The grade every world shader ends with: saturation from `uGrade`, cells in
+ * the mask spared from a drop in saturation, then the clamp that keeps the
+ * world below the bloom threshold (only the orbs glow). At saturation 1 it is
+ * exactly the clamp alone.
+ */
+export const GRADE_PARS = /* glsl */ `
+uniform vec2 uGrade;
+uniform sampler2D uGradeMask;
+uniform vec4 uGradeGrid;
+vec3 worldGrade(vec3 c, vec3 w) {
+  float s = uGrade.x;
+  if (s < 1.0 && uGrade.y > 0.0) {
+    vec2 g = floor(w.xz + 0.5) - uGradeGrid.xy;
+    if (g.x >= 0.0 && g.y >= 0.0 && g.x < uGradeGrid.z && g.y < uGradeGrid.w) {
+      float keep = texture2D(uGradeMask, (g + 0.5) / uGradeGrid.zw).r;
+      s = mix(s, 1.0, keep * uGrade.y);
+    }
+  }
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return clamp(mix(vec3(l), c, s), 0.0, 0.985);
+}
+`;
 
 /**
  * The multiplier of cast shadows: towards a cool blue-violet, `darkness` of the
@@ -67,6 +107,7 @@ const HAZE_VERTEX = /* glsl */ `
 `;
 
 export const HAZE_FRAGMENT_PARS = /* glsl */ `
+${GRADE_PARS}
 varying vec3 vHazeWorld;
 uniform vec3 uHazeColor;
 uniform vec3 uHazeCentre;
@@ -95,7 +136,7 @@ const HAZE_FRAGMENT = /* glsl */ `
 gl_FragColor.rgb *= mix( vec3( 1.0 ), uShadowTint, castShade );
 gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeColor, hazeAmount(vHazeWorld));
 // The world never reaches the bloom threshold: only the orbs glow.
-gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(0.985));
+gl_FragColor.rgb = worldGrade(gl_FragColor.rgb, vHazeWorld);
 #include <tonemapping_fragment>
 `;
 

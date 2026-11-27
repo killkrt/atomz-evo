@@ -144,6 +144,11 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
   expect((await page.evaluate(() => window.__atom.shown()))[spellCell]?.spell).toBe('pulverize');
   await placeByPointer(page, spellCell, touch);
   await expect(page.getByTestId('aim')).toHaveText('Aim Pulverize');
+  // Aiming is a mode of its own: a frame round the view and a muted world.
+  await expect(page.getByTestId('aim-frame')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.__atom.look()?.saturation ?? 1))
+    .toBeLessThan(0.6);
   expect(await page.evaluate(() => window.__atom.state()?.pending)).toBe('pulverize');
   // The turn is still player 1's until the target is chosen.
   expect(await page.evaluate(() => window.__atom.state()?.current)).toBe(0);
@@ -152,9 +157,50 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
   expect(s?.alive[target]).toBe(false);
   expect(s?.pending).toBeNull();
   expect(s?.current).toBe(1);
+  await expect(page.getByTestId('aim-frame')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__atom.look()?.saturation)).toBe(1);
   // The cell beside it lost an outlet.
   expect(s?.capacity[enemy]).toBe(1);
   expect((await page.evaluate(() => window.__atom.shown()))[spellCell]?.spell).toBeNull();
+});
+
+test('the scores of every player over the turns open from the players bar', async ({
+  page,
+}, info) => {
+  const touch = info.project.name === 'tablet';
+  await open(page);
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.setSpeed(0);
+    a.newMatch({ mapId: 'terraces', seats: ['human', 'greedy', 'human'], mode: 'points', seed: 6 });
+    for (let i = 0; i < 40; i++) await a.force(a.suggest());
+    await a.idle();
+  });
+  const chart = page.getByTestId('scores');
+  await expect(chart).toBeHidden();
+  if (touch) {
+    // A tap on the bar keeps it open; a tap elsewhere closes it.
+    await page.getByTestId('seat-1').tap();
+    await expect(chart).toBeVisible();
+    await page.getByTestId('pause').tap();
+    await expect(chart).toBeHidden();
+    await page.getByTestId('resume').tap();
+  } else {
+    // Pointing at a player shows it; moving away hides it.
+    await page.getByTestId('seat-1').hover();
+    await expect(chart).toBeVisible();
+    await page.mouse.move(700, 600);
+    await expect(chart).toBeHidden();
+  }
+  // The button beside pause keeps it open, for every pointer and the keyboard.
+  await page.getByTestId('scores-toggle').click();
+  await expect(chart).toBeVisible();
+  await expect(page.getByTestId('scores-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const captured = await page.evaluate(() => window.__atom.state()?.captured ?? []);
+  for (const [p, n] of captured.entries())
+    await expect(chart.getByTestId(`chart-line-${p}`)).toHaveAttribute('data-final', String(n));
+  await page.getByTestId('scores-toggle').click();
+  await expect(chart).toBeHidden();
 });
 
 test('the turn timer plays a random pawn when it runs out', async ({ page }) => {

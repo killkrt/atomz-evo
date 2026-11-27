@@ -4,6 +4,7 @@ import { controller } from '../app/controller.ts';
 import { playerColors } from '../app/palette.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
+import { CapturedChart } from './CapturedChart.tsx';
 import { Button } from './kit/Button.tsx';
 import { Icon, SpellIcon } from './kit/Icon.tsx';
 import { PlayerDot } from './kit/PlayerDot.tsx';
@@ -17,15 +18,39 @@ export function Hud({ lesson = false }: { lesson?: boolean }) {
   const phase = useHud((s) => s.phase);
   const headerRef = useRef<HTMLElement>(null);
   useOccupy(headerRef, 'top');
+  // The scores chart: open while the mouse points at the players, kept open by a tap or its button.
+  const scores = phase === 'playing' && !lesson;
+  const [pinned, setPinned] = useState(false);
+  // A chart kept open closes on a tap anywhere else.
+  useEffect(() => {
+    if (!pinned) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.('[data-scores]')) setPinned(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [pinned]);
   return (
     <>
       <header
         ref={headerRef}
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4 sm:p-5"
       >
-        <PlayersBar />
+        <PlayersBar scores={scores} pinned={pinned} onToggle={() => setPinned((v) => !v)} />
         {!lesson && phase === 'playing' && (
           <div className="pointer-events-auto flex shrink-0 gap-2">
+            <Button
+              icon
+              data-scores
+              aria-label={strings.showScores}
+              title={strings.showScores}
+              aria-pressed={pinned}
+              data-testid="scores-toggle"
+              onClick={() => setPinned((v) => !v)}
+              className={pinned ? 'bg-surface ring-ink/30' : ''}
+            >
+              <Icon name="chart" />
+            </Button>
             <Button
               icon
               aria-label={strings.resetView}
@@ -49,93 +74,156 @@ export function Hud({ lesson = false }: { lesson?: boolean }) {
       </header>
       {phase === 'playing' && <TurnBar lesson={lesson} />}
       {phase === 'playing' && !lesson && <SpellTray />}
+      {!lesson && <AimFrame />}
       {!lesson && <Handover />}
     </>
   );
 }
 
-/** Every player in turn order: their mark, who plays them, whether they are still in, their points. */
-function PlayersBar() {
+/**
+ * Every player in turn order: their mark, who plays them, whether they are
+ * still in, their points. Pointing at the bar shows the scores of every player
+ * over the turns; a tap on it, or the chart button beside pause, keeps them open.
+ */
+function PlayersBar({
+  scores,
+  pinned,
+  onToggle,
+}: {
+  scores: boolean;
+  pinned: boolean;
+  onToggle: () => void;
+}) {
   const { current, eliminated, phase, seats, mode, points, target, winner } = useHud();
   const playing = phase === 'playing';
+  const [hovered, setHovered] = useState(false);
+  const open = scores && (hovered || pinned);
   return (
-    <section
-      aria-label={strings.playersInMatch}
-      className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1 rounded-[24px] bg-panel p-1.5 ring-1 ring-line backdrop-blur-md"
+    <div
+      data-scores
+      className="pointer-events-auto relative min-w-0"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') setHovered(false);
+      }}
     >
-      {eliminated.map((out, p) => {
-        const active = playing && p === current;
-        const bot = seats[p] !== undefined && seats[p] !== 'human';
-        const score = points[p] ?? 0;
-        const share = target > 0 ? Math.min(1, score / target) : 0;
-        return (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: seats are fixed for the whole match
-            key={p}
-            data-testid={`seat-${p}`}
-            data-active={active || undefined}
-            data-out={out || undefined}
-            data-bot={bot || undefined}
-            data-winner={winner === p || undefined}
-            aria-current={active ? 'true' : undefined}
-            className={`relative flex h-11 items-center gap-2 rounded-full px-3 text-body font-medium transition-colors duration-200 ${
-              active ? 'bg-surface text-ink shadow-lift' : 'text-ink-soft'
-            }`}
-          >
-            <span className={out ? 'opacity-40' : ''}>
-              <PlayerDot player={p} size={13} />
-            </span>
-            {/* Short seat labels on narrow screens, so six seats fit. */}
-            <span className={`sr-only xl:not-sr-only ${out ? 'line-through' : ''}`}>
-              {strings.playerName(p)}
-            </span>
-            <span aria-hidden="true" className={`xl:hidden ${out ? 'line-through' : ''}`}>
-              {strings.playerShort(p)}
-            </span>
-            {bot && (
-              <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
-                {strings.botTag}
+      <section
+        aria-label={strings.playersInMatch}
+        className="flex min-w-0 flex-wrap items-center gap-1 rounded-[24px] bg-panel p-1.5 ring-1 ring-line backdrop-blur-md"
+        onPointerUp={(e) => {
+          // A tap on the bar shows the chart on touch screens, where there is no pointing.
+          if (scores && e.pointerType !== 'mouse') onToggle();
+        }}
+      >
+        {eliminated.map((out, p) => {
+          const active = playing && p === current;
+          const bot = seats[p] !== undefined && seats[p] !== 'human';
+          const score = points[p] ?? 0;
+          const share = target > 0 ? Math.min(1, score / target) : 0;
+          return (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: seats are fixed for the whole match
+              key={p}
+              data-testid={`seat-${p}`}
+              data-active={active || undefined}
+              data-out={out || undefined}
+              data-bot={bot || undefined}
+              data-winner={winner === p || undefined}
+              aria-current={active ? 'true' : undefined}
+              className={`relative flex h-11 items-center gap-2 rounded-full px-3 text-body font-medium transition-colors duration-200 ${
+                active ? 'bg-surface text-ink shadow-lift' : 'text-ink-soft'
+              }`}
+            >
+              <span className={out ? 'opacity-40' : ''}>
+                <PlayerDot player={p} size={13} />
               </span>
-            )}
-            {out && (
-              <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
-                {strings.out}
+              {/* Short seat labels on narrow screens, so six seats fit. */}
+              <span className={`sr-only xl:not-sr-only ${out ? 'line-through' : ''}`}>
+                {strings.playerName(p)}
               </span>
-            )}
-            {mode === 'points' && !out && (
-              <span
-                className="flex items-center gap-1.5"
-                data-testid={`points-${p}`}
-                data-points={score}
-              >
-                <span className="sr-only">{strings.pointsOf(score, target)}</span>
+              <span aria-hidden="true" className={`xl:hidden ${out ? 'line-through' : ''}`}>
+                {strings.playerShort(p)}
+              </span>
+              {bot && (
+                <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+                  {strings.botTag}
+                </span>
+              )}
+              {out && (
+                <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
+                  {strings.out}
+                </span>
+              )}
+              {mode === 'points' && !out && (
                 <span
-                  aria-hidden="true"
-                  className="relative h-2 w-14 overflow-hidden rounded-full bg-ink/12"
+                  className="flex items-center gap-1.5"
+                  data-testid={`points-${p}`}
+                  data-points={score}
                 >
+                  <span className="sr-only">{strings.pointsOf(score, target)}</span>
                   <span
-                    className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
-                    style={{ width: `${share * 100}%`, background: playerColors[p] }}
-                  />
+                    aria-hidden="true"
+                    className="relative h-2 w-10 overflow-hidden lg:w-14 rounded-full bg-ink/12"
+                  >
+                    <span
+                      className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
+                      style={{ width: `${share * 100}%`, background: playerColors[p] }}
+                    />
+                  </span>
+                  <span aria-hidden="true" className="text-small tabular-nums text-ink">
+                    {score}
+                  </span>
                 </span>
-                <span aria-hidden="true" className="text-small tabular-nums text-ink">
-                  {score}
-                </span>
-              </span>
-            )}
-          </div>
-        );
-      })}
-      {/* The target in words on wide screens; on narrow ones the bars show the way to it. */}
-      {mode === 'points' && (
-        <span
-          className="sr-only px-2.5 text-small font-medium text-ink-soft lg:not-sr-only"
-          data-testid="target"
-        >
-          {strings.targetPoints(target)}
-        </span>
-      )}
-    </section>
+              )}
+            </div>
+          );
+        })}
+        {/* The target in words on wide screens; on narrow ones the bars show the way to it. */}
+        {mode === 'points' && (
+          <span
+            className="sr-only px-2.5 text-small font-medium text-ink-soft lg:not-sr-only"
+            data-testid="target"
+          >
+            {strings.targetPoints(target)}
+          </span>
+        )}
+      </section>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            data-testid="scores"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+            className="absolute top-full left-0 mt-2 w-[min(440px,calc(100vw-2rem))] rounded-card bg-panel-strong px-4 pt-3 pb-2 shadow-panel ring-1 ring-line backdrop-blur-xl"
+          >
+            <ScoresChart />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Every player's captured pawns (their points) after each turn so far. */
+function ScoresChart() {
+  const { history, seats, mode, target, points } = useHud();
+  // The target line only once someone is within reach of it: until then the scale follows
+  // the scores, so the lines do not lie flat along the bottom; the title gives the target.
+  const best = Math.max(0, ...points);
+  const near = mode === 'points' && best >= target * 0.35;
+  return (
+    <CapturedChart
+      history={history.length > 0 ? history : [seats.map(() => 0)]}
+      players={seats.length}
+      target={near ? target : null}
+      title={strings.scoresTitle(mode, target)}
+      descriptionOf={strings.scoresDescription}
+      testId="scores-chart"
+    />
   );
 }
 
@@ -173,7 +261,18 @@ function TurnBar({ lesson }: { lesson: boolean }) {
           pending ? 'bg-aim ring-aim-line' : 'bg-panel-strong ring-line'
         }`}
       >
-        {pending ? <SpellIcon spell={pending} size={34} /> : <PlayerDot player={current} />}
+        {pending ? (
+          <span className="relative grid shrink-0 place-items-center">
+            {/* A slow ring round the spell: it waits for its target. */}
+            <span
+              aria-hidden="true"
+              className="aim-ring absolute inset-[-5px] rounded-full ring-2 ring-aim-line"
+            />
+            <SpellIcon spell={pending} size={42} />
+          </span>
+        ) : (
+          <PlayerDot player={current} />
+        )}
         {chain ? (
           <>
             <span>{strings.chainReaction}</span>
@@ -190,6 +289,9 @@ function TurnBar({ lesson }: { lesson: boolean }) {
           </>
         ) : pending ? (
           <span className="flex min-w-0 flex-col py-0.5 leading-tight">
+            <span className="text-caption font-semibold uppercase tracking-[0.08em] text-[#8a6a14]">
+              {strings.spellActive}
+            </span>
             <span>
               <span className="sr-only">{name} · </span>
               <span data-testid="aim">{strings.aimPrompt(pending)}</span>
@@ -283,6 +385,33 @@ function SpellTray() {
         ))}
       </AnimatePresence>
     </aside>
+  );
+}
+
+/**
+ * While a spell waits for its target: a frame in the warm tone of aiming round
+ * the whole view, so the change of mode is clear at a glance (the world is
+ * muted by the renderer at the same time). It never takes the pointer.
+ */
+function AimFrame() {
+  const aiming = useHud((s) => s.phase === 'playing' && s.pending !== null && !s.chain);
+  return (
+    <AnimatePresence>
+      {aiming && (
+        <motion.div
+          data-testid="aim-frame"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+          className="pointer-events-none absolute inset-0"
+          style={{
+            boxShadow:
+              'inset 0 0 0 4px var(--color-aim-line), inset 0 0 48px rgb(226 192 104 / 0.35)',
+          }}
+        />
+      )}
+    </AnimatePresence>
   );
 }
 

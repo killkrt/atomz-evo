@@ -77,6 +77,8 @@ export interface DebugApi {
   quality(): QualityTier | null;
   /** The cells the terrain marks as hovered and pressed (-1 for none). */
   pointerMarks(): { hovered: number; pressed: number; cursor: number } | null;
+  /** The world's saturation, a chain reaction's charge and shake, the cell whose notches are large. */
+  look(): { saturation: number; heat: number; shake: number; emphasised: number } | null;
   /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
   setAmbientTime(seconds: number | null): void;
   /** Draw calls and triangles of a frame that also draws the shadows. */
@@ -226,6 +228,7 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     setQuality: (tier) => getRenderer()?.setQuality(tier),
     quality: () => getRenderer()?.quality ?? null,
     pointerMarks: () => getRenderer()?.pointerMarks ?? null,
+    look: () => getRenderer()?.look ?? null,
     setAmbientTime: (seconds) => getRenderer()?.setAmbientTime(seconds),
     frameStats: async () => (await getRenderer()?.measureFrame()) ?? null,
     lastEvents: () => [...controller.events],

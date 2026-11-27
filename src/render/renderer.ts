@@ -25,6 +25,7 @@ import { PostPipeline } from './post.ts';
 import { deviceTier, FrameWatch, QUALITY, type QualityTier, requestedTier } from './quality.ts';
 import { SpellTokens } from './spellTokens.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
+import { worldUniforms } from './world/materials.ts';
 import type { WorldPalette } from './world/palette.ts';
 import { WorldScene } from './world/world.ts';
 
@@ -251,6 +252,16 @@ export class BoardRenderer {
   private cursor = -1;
   /** Paused: the animation clock and ambient motion stop until resumed. */
   private paused = false;
+  /** How far the world is muted for aiming a spell (0–1), easing towards `targets`. */
+  private aimMute = 0;
+  /** Which cells keep their colour while the world is muted: the spell's targets. */
+  private gradeMask: THREE.DataTexture | null = null;
+  /** How charged a long chain reaction is (0–1): the world's colour and the glow rise with it. */
+  private heat = 0;
+  /** The shake of the view in a long chain reaction (0–1), set by each wave and dying away. */
+  private trauma = 0;
+  /** The cell whose outlet notches are drawn large (hovered or pressed), or -1. */
+  private emphasised = -1;
 
   constructor(opts: RendererOptions) {
     this.opts = opts;
@@ -368,7 +379,12 @@ export class BoardRenderer {
     this.cursor = -1;
     this.hints = null;
     this.targets = null;
+    this.emphasised = -1;
+    this.heat = 0;
+    this.trauma = 0;
     if (targets) this.setTargets(targets);
+    // A position loaded with a spell to aim is shown muted at once.
+    this.aimMute = targets ? 1 : 0;
     this.removeCrumble();
     this.clearEffects();
     this.world.setIsland(island, this.view.alive);
@@ -419,8 +435,19 @@ export class BoardRenderer {
       this.targets = null;
       return;
     }
-    this.targets = new Uint8Array(this.board.cellCount);
+    const board = this.board;
+    this.targets = new Uint8Array(board.cellCount);
     for (const c of cells) this.targets[c] = 1;
+    // The targets keep their colour while the rest of the world is muted.
+    const data = new Uint8Array(board.width * board.depth);
+    for (const c of cells)
+      data[(board.z[c] as number) * board.width + (board.x[c] as number)] = 255;
+    this.gradeMask?.dispose();
+    const mask = new THREE.DataTexture(data, board.width, board.depth, THREE.RedFormat);
+    mask.needsUpdate = true;
+    this.gradeMask = mask;
+    worldUniforms.uGradeMask.value = mask;
+    worldUniforms.uGradeGrid.value.set(0, 0, board.width, board.depth);
   }
 
   /** Animation speed multiplier. 0 means instant. */
@@ -524,6 +551,19 @@ export class BoardRenderer {
     this.rig.resetView(animated);
   }
 
+  /**
+   * The look of the scene now (debug, tests): the world's saturation, the
+   * charge of a chain reaction, its shake, and the notches drawn large.
+   */
+  get look(): { saturation: number; heat: number; shake: number; emphasised: number } {
+    return {
+      saturation: worldUniforms.uGrade.value.x,
+      heat: this.heat,
+      shake: this.reducedMotion ? 0 : this.trauma,
+      emphasised: this.emphasised,
+    };
+  }
+
   /** The cells marked on the terrain as hovered and pressed, or -1 (debug, tests). */
   get pointerMarks(): { hovered: number; pressed: number; cursor: number } {
     return { hovered: this.hovered, pressed: this.pressed, cursor: this.cursor };
@@ -586,6 +626,8 @@ export class BoardRenderer {
     this.fxGround.dispose();
     this.debris.dispose();
     this.tokens.dispose();
+    this.gradeMask?.dispose();
+    worldUniforms.uGrade.value.set(1, 0);
     this.post.dispose();
     this.renderer.dispose();
   }
@@ -670,7 +712,8 @@ export class BoardRenderer {
     );
     chevrons.count = chevronCount;
     chevrons.setColorAt(0, new THREE.Color(1, 1, 1));
-    chevrons.renderOrder = 4;
+    // After the cell marks, so the wash of light on a hovered cell never covers them.
+    chevrons.renderOrder = 6;
     this.chevronLinks = new Int32Array(chevronCount * 2);
     this.chevronMatrices = [];
     const q = new THREE.Quaternion();
@@ -711,6 +754,8 @@ export class BoardRenderer {
       chevrons.setMatrixAt(j, show ? (this.chevronMatrices[j] as THREE.Matrix4) : ZERO);
     }
     chevrons.instanceMatrix.needsUpdate = true;
+    // Every notch is back to its size: the emphasis is drawn again on the next frame.
+    this.emphasised = -1;
   }
 
   /** The colour a cell's owner shows now: blending through a capture, frosted by a lost turn. */
@@ -759,11 +804,11 @@ export class BoardRenderer {
       if (c === this.cursor) overlay.frame(c, CURSOR, 1);
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
-      else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
+      else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.95, 5);
       else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.7, 2);
       // Targets glow at the rim, so a board where every cell is a target stays readable.
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.3 + 0.25 * pulse, 1);
-      else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
+      else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.75, 5);
       else if (this.hints?.[c]) overlay.glow(c, this.marks.target, 0.7 + 0.3 * pulse, 1);
       else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
@@ -772,16 +817,64 @@ export class BoardRenderer {
     overlay.commit();
     const chevrons = this.chevrons;
     if (chevrons?.instanceColor) {
+      // Not while a spell is aimed: no pawn is placed then.
+      const focus = this.targets ? -1 : this.pressed >= 0 ? this.pressed : this.hovered;
       const grey = new THREE.Color();
       for (let j = 0; j < this.chevronMatrices.length; j++) {
         const from = this.chevronLinks[j * 2] as number;
-        const marked =
-          (owner[from] as number) >= 0 || from === this.hovered || from === this.pressed;
-        const k = marked ? 0.62 : 0.86;
+        const marked = (owner[from] as number) >= 0;
+        // The cell under the pointer shows clearly where its pawns would fly.
+        const k = from === focus ? 0.22 : marked ? 0.62 : 0.86;
         chevrons.setColorAt(j, grey.setRGB(k, k, k));
       }
       chevrons.instanceColor.needsUpdate = true;
+      this.emphasise(focus, now);
     }
+  }
+
+  /**
+   * Draws the outlet notches of `cell` large, pushed out towards the edge and
+   * nudging outwards, the way its pawns would fly if it burst; the notches of
+   * the cell emphasised before go back to their size.
+   */
+  private emphasise(cell: number, now: number): void {
+    const chevrons = this.chevrons;
+    const board = this.board;
+    if (!chevrons || !board) return;
+    const previous = this.emphasised;
+    this.emphasised = cell;
+    if (previous === cell && (cell < 0 || this.reducedMotion)) return;
+    const alive = this.view.alive;
+    const restore = (c: number) => {
+      for (let j = board.outletStart[c] as number; j < (board.outletStart[c + 1] as number); j++) {
+        const show = alive[c] === 1 && alive[board.outlets[j] as number] === 1;
+        chevrons.setMatrixAt(j, show ? (this.chevronMatrices[j] as THREE.Matrix4) : ZERO);
+      }
+    };
+    if (previous >= 0 && previous !== cell) restore(previous);
+    if (cell >= 0) {
+      const nudge = this.reducedMotion ? 0 : 0.025 * (0.5 + 0.5 * Math.sin(now / 190));
+      const x = board.x[cell] as number;
+      const z = board.z[cell] as number;
+      const top = this.cellTopY(cell) + 0.004;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const big = new THREE.Vector3(1.75, 1, 1.75);
+      for (
+        let j = board.outletStart[cell] as number;
+        j < (board.outletStart[cell + 1] as number);
+        j++
+      ) {
+        const t = board.outlets[j] as number;
+        if (alive[cell] !== 1 || alive[t] !== 1) continue;
+        const dx = (board.x[t] as number) - x;
+        const dz = (board.z[t] as number) - z;
+        q.setFromAxisAngle(UP, Math.atan2(-dx, -dz));
+        const r = 0.3 + nudge;
+        chevrons.setMatrixAt(j, m.compose(TMPV.set(x + dx * r, top, z + dz * r), q, big));
+      }
+    }
+    chevrons.instanceMatrix.needsUpdate = true;
   }
 
   // ------------------------------------------------------------- animation
@@ -893,6 +986,7 @@ export class BoardRenderer {
               this.burstEffect(b.cell, b.player, wave);
             }
             this.cue({ kind: 'burst', wave, cells: bursts.length, player });
+            this.chargeChain(wave, bursts.length);
           },
           flights,
           end: () => {
@@ -1104,6 +1198,20 @@ export class BoardRenderer {
   }
 
   // ---------------------------------------------------------------- effects
+
+  /**
+   * A long chain reaction charges the scene: from the fourth wave on, the
+   * world's colours grow richer, the orbs glow more, and each wave gives the
+   * view a short shake, stronger the longer the chain and the more cells burst
+   * at once. Short chains are left as they are.
+   */
+  private chargeChain(wave: number, cells: number): void {
+    if (!this.showEffects) return;
+    const long = smoothstep(3, 12, wave);
+    if (long <= 0) return;
+    this.heat = Math.max(this.heat, long);
+    this.trauma = Math.max(this.trauma, long * Math.min(1, 0.45 + cells / 10));
+  }
 
   /** A burst: a flash of the player's light, a shockwave on the ground and sparks. */
   private burstEffect(cell: number, player: number, wave: number): void {
@@ -1466,6 +1574,8 @@ export class BoardRenderer {
     this.leaving = [];
     this.flip.fill(0);
     this.frozen.fill(0);
+    this.heat = 0;
+    this.trauma = 0;
   }
 
   // ---------------------------------------------------------------- clock
@@ -1560,6 +1670,9 @@ export class BoardRenderer {
     for (let p = 0; p < this.frozen.length; p++) {
       this.frozen[p] = Math.max(0, (this.frozen[p] as number) - ms / 1100);
     }
+    // The charge holds through a chain (each wave raises it again) and fades once it ends.
+    this.heat = Math.max(0, this.heat - ms / 1500);
+    this.trauma = Math.max(0, this.trauma - ms / 420);
     for (const l of this.leaving) l.age += s;
     this.leaving = this.leaving.filter((l) => l.age < 0.6);
     this.fxAir.update(s);
@@ -1614,6 +1727,8 @@ export class BoardRenderer {
     this.updateSpellTokens(this.ambient);
     this.fxAir.draw();
     this.fxGround.draw();
+    this.grade(dt);
+    const shaken = this.shake(canvas);
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.camera);
     const info = this.renderer.info.render;
@@ -1624,6 +1739,7 @@ export class BoardRenderer {
       for (const w of waiters) w(this.stats);
     }
     this.updateLabels();
+    if (shaken) this.shake(canvas, shaken);
     if (!this.tierLocked) {
       const next = this.watch.sample(dt, this.tier, this.animating || shadows);
       if (next) this.setQuality(next, false);
@@ -1632,6 +1748,49 @@ export class BoardRenderer {
     if (this.frameCpu.length > 600) this.frameCpu.splice(0, 300);
     this.frame = requestAnimationFrame(this.tick);
   };
+
+  /**
+   * The world's colour grade: muted while a spell is aimed (its targets keep
+   * their colour), richer in a long chain reaction, with the glow of the orbs.
+   */
+  private grade(dt: number): void {
+    const aiming = this.targets !== null && !this.over;
+    // Real time, so the mute settles even with the animation clock stopped.
+    const step = dt / 260;
+    this.aimMute = aiming ? Math.min(1, this.aimMute + step) : Math.max(0, this.aimMute - step);
+    const mute = smoothstep(0, 1, this.aimMute);
+    const heat = smoothstep(0, 1, this.heat);
+    worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.22 * heat), 1);
+    this.post.setGlow(1 + 0.3 * heat);
+  }
+
+  /**
+   * Shakes the view in a long chain reaction by moving the projection a few
+   * pixels, on the animation clock (frame sequences repeat exactly). Called
+   * again with the values it returned, it puts the projection back, so picking
+   * and the camera rig never see the shake. No shake with reduced motion.
+   */
+  private shake(
+    canvas: HTMLCanvasElement,
+    undo?: { x: number; y: number },
+  ): { x: number; y: number } | null {
+    const e = this.rig.camera.projectionMatrix.elements;
+    if (undo) {
+      // Back to the values saved, exactly.
+      e[12] = undo.x;
+      e[13] = undo.y;
+      return null;
+    }
+    if (this.reducedMotion || this.paused || this.trauma <= 0.001) return null;
+    const amp = 7 * this.trauma * this.trauma;
+    const t = this.animTime;
+    const px = amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 97 + 1.3) * 0.4);
+    const py = amp * (Math.sin(t * 73 + 2.1) * 0.6 + Math.sin(t * 89 + 0.4) * 0.4);
+    const saved = { x: e[12] as number, y: e[13] as number };
+    e[12] = saved.x + (2 * px) / Math.max(1, canvas.clientWidth);
+    e[13] = saved.y + (2 * py) / Math.max(1, canvas.clientHeight);
+    return saved;
+  }
 
   private updateOrbs(seconds: number): void {
     const board = this.board;
@@ -2006,6 +2165,7 @@ const WHITE = new THREE.Color('#ffffff');
 const CURSOR = new THREE.Color('#22302c');
 const TMP = new THREE.Color();
 const TMPV = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** A colour scaled so its brightest channel is 1: effects glow equally for every player. */

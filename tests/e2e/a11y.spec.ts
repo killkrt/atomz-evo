@@ -80,6 +80,11 @@ test('every screen passes the automated accessibility checks and has 44 px targe
   });
   await expect(page.getByTestId('turn')).toBeVisible();
   await check(page, 'match');
+  await page.getByTestId('scores-toggle').click();
+  await expect(page.getByTestId('scores')).toBeVisible();
+  await check(page, 'scores');
+  await page.getByTestId('scores-toggle').click();
+  await expect(page.getByTestId('scores')).toBeHidden();
 
   // A spell waiting to be aimed.
   await page.evaluate(() => {

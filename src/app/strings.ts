@@ -108,6 +108,10 @@ export const strings = {
   playerShort: (index: number) => `P${index + 1}`,
   chainCut: (lost: number) => `Endless chain stopped · ${plural(lost, 'pawn', 'pawns')} lost`,
   playersInMatch: 'Players in this match',
+  showScores: 'Scores over the turns',
+  scoresTitle: (mode: MatchMode, target: number) =>
+    mode === 'points' ? `Points over the turns · ${target} to win` : 'Enemy pawns captured',
+  scoresDescription: (rows: string) => `Enemy pawns captured so far: ${rows}.`,
   pointsOf: (points: number, target: number) => `${points} of ${target} points`,
   pointsShort: (points: number, target: number) => `${points}/${target}`,
   yourTurn: 'Your turn',
@@ -135,6 +139,7 @@ export const strings = {
   spellsOnBoard: 'Spells on the island',
   spellTurnsLeft: (n: number) => `vanishes in ${plural(n, 'turn', 'turns')}`,
   aimPrompt: (spell: SpellKind) => `Aim ${spellNames[spell]}`,
+  spellActive: 'Spell active',
   spellClaimed: (player: string, spell: SpellKind) => `${player} claimed ${spellNames[spell]}`,
   spellFizzled: (spell: SpellKind) => `${spellNames[spell]} had no target and was lost`,
   turnSkippedSpell: (player: string) => `${player} loses a turn`,

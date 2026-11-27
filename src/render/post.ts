@@ -77,6 +77,8 @@ export class PostPipeline {
   private readonly bloom: UnrealBloomPass;
   private readonly vignette = new Vignette();
   private enabled = true;
+  private strength = 0.9;
+  private glow = 1;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     installToneCurve();
@@ -113,8 +115,16 @@ export class PostPipeline {
   configure(settings: BloomSettings): void {
     this.enabled = settings.enabled;
     this.vignette.configure(settings.enabled);
-    this.bloom.strength = settings.strength;
+    this.strength = settings.strength;
+    this.bloom.strength = settings.strength * this.glow;
     this.bloom.radius = settings.radius;
+  }
+
+  /** Multiplies the bloom of the tier (1 = as configured): a long chain reaction glows more. */
+  setGlow(glow: number): void {
+    if (glow === this.glow) return;
+    this.glow = glow;
+    this.bloom.strength = this.strength * glow;
   }
 
   /** Size in CSS pixels; the composer applies the renderer's pixel ratio. */
