@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { controller } from '../app/controller.ts';
 import { installDebug } from '../app/debug.ts';
-import { greybox, playerColors } from '../app/palette.ts';
+import { playerColors, world } from '../app/palette.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
-import { GreyboxRenderer } from '../render/greybox.ts';
+import { BoardRenderer } from '../render/renderer.ts';
 import { Hud } from './Hud.tsx';
 import { useInsets } from './occupy.ts';
 import { SetupPanel } from './SetupPanel.tsx';
@@ -20,12 +20,13 @@ export function App() {
     const canvas = canvasRef.current;
     const labelLayer = labelsRef.current;
     if (!canvas || !labelLayer) return;
-    let renderer: GreyboxRenderer;
+    let renderer: BoardRenderer;
     try {
-      renderer = new GreyboxRenderer({
+      renderer = new BoardRenderer({
         canvas,
         labelLayer,
-        colors: { players: playerColors, ...greybox },
+        palette: world,
+        players: playerColors,
         onCellTap: (cell) => void controller.play(cell),
         isPlayable: (cell) => controller.isPlayable(cell),
         spellLabels: strings.spellLabels,

@@ -32,6 +32,7 @@ export const strings = {
   } as Record<SpellSetting, string>,
   startMatch: 'Start match',
   restart: 'Restart',
+  resetView: 'Reset view',
   newMatch: 'New match',
   playAgain: 'Play again',
   randomIsland: 'Random island',
@@ -61,8 +62,9 @@ export const strings = {
   afterTurns: (turns: number) => `after ${turns} ${turns === 1 ? 'turn' : 'turns'}`,
   turnNumber: (turn: number) => `Turn ${turn}`,
   secondsLeft: (s: number) => `${s}s`,
-  controlsHintTouch: 'Tap a cell to place · drag to rotate and tilt · pinch to zoom',
-  controlsHintMouse: 'Click a cell to place · drag to rotate and tilt · scroll to zoom',
+  controlsHintTouch: 'Tap a cell to place · drag to rotate and tilt · pinch to zoom and move',
+  controlsHintMouse:
+    'Click a cell to place · drag to rotate and tilt · scroll to zoom · right-drag to move',
   chainReaction: 'Chain reaction',
   playerShort: (index: number) => `P${index + 1}`,
   chainCut: (lost: number) =>

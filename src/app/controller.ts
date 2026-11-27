@@ -28,7 +28,7 @@ import {
   loadIsland,
   type MapDefinition,
 } from '../maps/index.ts';
-import type { GreyboxRenderer } from '../render/greybox.ts';
+import type { BoardRenderer } from '../render/renderer.ts';
 import { emptyView, viewOfState } from '../render/viewModel.ts';
 import {
   type MatchSetup,
@@ -61,7 +61,7 @@ export function mapFor(setup: MatchSetup): MapDefinition {
 }
 
 export class MatchController {
-  private renderer: GreyboxRenderer | null = null;
+  private renderer: BoardRenderer | null = null;
   private state: MatchState | null = null;
   private island: Island | null = null;
   private seats: readonly SeatKind[] = [];
@@ -78,7 +78,7 @@ export class MatchController {
   /** Debug: the seed of the next match started without one. */
   nextSeed: number | null = null;
 
-  attach(renderer: GreyboxRenderer): void {
+  attach(renderer: BoardRenderer): void {
     this.renderer = renderer;
     this.show();
   }
@@ -105,6 +105,11 @@ export class MatchController {
 
   get seatKinds(): readonly SeatKind[] {
     return this.seats;
+  }
+
+  /** Eases the camera back to its default view. */
+  resetView(): void {
+    this.renderer?.resetCamera(true);
   }
 
   setSpeed(speed: number): void {

@@ -5,7 +5,7 @@
 
 import { type RefObject, useLayoutEffect } from 'react';
 import { create } from 'zustand';
-import type { Insets } from '../render/greybox.ts';
+import type { Insets } from '../render/renderer.ts';
 
 type Side = 'top' | 'bottom' | 'right' | 'auto';
 

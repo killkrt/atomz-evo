@@ -25,6 +25,29 @@ import {
 } from '../src/engine/index.ts';
 import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
 
+/**
+ * `--only=islands,random` keeps only those sections; `--viewport=desktop` only that viewport.
+ * Sections: setup, islands, angles, closeup, midgame, random, spells, pulverize, lattice, hud,
+ * players, chain, victory.
+ */
+const args = new Map(
+  process.argv.slice(2).map((a) => {
+    const [k, v] = a.replace(/^--/, '').split('=');
+    return [k as string, v ?? ''];
+  }),
+);
+const only = args.get('only')?.split(',').filter(Boolean) ?? [];
+const want = (section: string) => only.length === 0 || only.includes(section);
+const onlyViewport = args.get('viewport');
+
+/** Camera angles for the four views of every island: yaw and tilt. */
+const ANGLES = [
+  { yaw: Math.PI / 4, pitch: 1.0 },
+  { yaw: (Math.PI * 3) / 4, pitch: 0.8 },
+  { yaw: (Math.PI * 5) / 4, pitch: 1.2 },
+  { yaw: (Math.PI * 7) / 4, pitch: 0.72 },
+];
+
 const OUT = 'shots';
 const SHEETS = `${OUT}/sheets`;
 
@@ -84,7 +107,7 @@ async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))),
   );
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(350);
 }
 
 async function shoot(page: Page, vp: Viewport, name: string, sequence = false): Promise<void> {
@@ -191,7 +214,9 @@ async function main(): Promise<void> {
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   try {
-    for (const vp of [desktop, tabletPortrait, tabletLandscape]) {
+    for (const vp of [desktop, tabletPortrait, tabletLandscape].filter(
+      (v) => !onlyViewport || v.name === onlyViewport,
+    )) {
       const context = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         hasTouch: vp.touch,
@@ -201,49 +226,77 @@ async function main(): Promise<void> {
       page.on('pageerror', (e) => console.error('page error:', e.message));
       await page.goto(url);
       await page.waitForFunction(() => window.__atom !== undefined);
-      await settle(page);
-      await shoot(page, vp, '01-setup');
-      // Six seats with bots, then a random island.
-      await page.evaluate(() =>
-        window.__atom.showSetup({
-          seats: ['human', 'greedy', 'random', 'greedy', 'human', 'random'],
-          mapId: 'random',
-          islandSeed: 7,
-          spells: 'normal',
-        }),
+      // Tablets are shown on the tier they start on; ambient motion is stopped for stills.
+      await page.evaluate(
+        ({ tier }) => {
+          window.__atom.setQuality(tier);
+          window.__atom.setAmbientTime(14);
+        },
+        { tier: vp.touch ? ('medium' as const) : ('high' as const) },
       );
       await settle(page);
-      await shoot(page, vp, '01-setup-six-random');
+      if (want('setup')) await shoot(page, vp, '01-setup');
+      // Six seats with bots, then a random island.
+      if (want('setup')) {
+        await page.evaluate(() =>
+          window.__atom.showSetup({
+            seats: ['human', 'greedy', 'random', 'greedy', 'human', 'random'],
+            mapId: 'random',
+            islandSeed: 7,
+            spells: 'normal',
+          }),
+        );
+        await settle(page);
+        await shoot(page, vp, '01-setup-six-random');
+      }
 
-      // Every curated island at the start, and in mid-game with spells.
+      // Every curated island from four angles (desktop), or from the default one (tablets).
       const islands =
         vp === desktop
           ? curatedIslands
           : curatedIslands.filter((m) => ['citadel', 'archipelago'].includes(m.id));
-      for (const island of islands) {
-        await setupWithSpells(page, island.id, 2, [], 1);
-        await shoot(page, vp, `02-${island.id}-start`);
-        await setupWithSpells(page, island.id, 4, botMoves(island.id, 4, 44, 3), 3);
-        await shoot(page, vp, `03-${island.id}-midgame`);
-        if (vp === desktop && (island.id === 'ridge' || island.id === 'basin')) {
-          const angles = [
-            { yaw: Math.PI * 0.75, pitch: 0.72 },
-            { yaw: Math.PI * 1.25, pitch: 1.15 },
-          ];
+      if (want('islands') || want('angles')) {
+        for (const island of islands) {
+          await setupWithSpells(page, island.id, 2, [], 1);
+          const angles = vp === desktop && want('angles') ? ANGLES : ANGLES.slice(0, 1);
           for (const [i, pose] of angles.entries()) {
-            await page.evaluate((pose) => window.__atom.setCamera(pose), pose);
+            await page.evaluate((pose) => window.__atom.setCamera({ ...pose, zoom: 1 }), pose);
             await settle(page);
-            await shoot(page, vp, `04-${island.id}-angle${i + 1}`);
+            await shoot(page, vp, `02-${island.id}-angle${i + 1}`);
           }
           await page.evaluate(() =>
             window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
           );
         }
       }
+      // Close-ups, to judge the blocks, the scenery and the water up close.
+      if (want('closeup') && vp === desktop) {
+        for (const [id, pose] of [
+          ['terraces', { yaw: Math.PI / 4, pitch: 0.85, zoom: 2.6 }],
+          ['basin', { yaw: (Math.PI * 5) / 4, pitch: 0.95, zoom: 2.4 }],
+          ['citadel', { yaw: (Math.PI * 3) / 4, pitch: 0.75, zoom: 2.4 }],
+        ] as const) {
+          await setupWithSpells(page, id, 2, [], 1);
+          await page.evaluate((pose) => window.__atom.setCamera(pose), pose);
+          await settle(page);
+          await shoot(page, vp, `04-${id}-closeup`);
+        }
+        await page.evaluate(() =>
+          window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
+        );
+      }
+      // Mid-game with spells: pawns on the diorama.
+      if (want('midgame')) {
+        for (const island of islands) {
+          await setupWithSpells(page, island.id, 4, botMoves(island.id, 4, 44, 3), 3);
+          await shoot(page, vp, `03-${island.id}-midgame`);
+        }
+      }
 
-      // Random islands.
-      for (const [i, seed] of (vp === desktop ? [11, 12, 13, 14] : [11]).entries()) {
-        const players = 2 + i;
+      // Random islands: ten on desktop.
+      const seeds = vp === desktop ? [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : [11];
+      for (const [i, seed] of (want('random') ? seeds : []).entries()) {
+        const players = 2 + (i % 5);
         await page.evaluate(
           ({ seed, players }) =>
             window.__atom.newMatch({ mapId: 'random', islandSeed: seed, players, seed: 1 }),
@@ -253,142 +306,154 @@ async function main(): Promise<void> {
         await shoot(page, vp, `05-random-${seed}-${players}p`);
       }
 
-      // The four spells on the board, then the aim step of Pulverize.
-      const spellPosition = await page.evaluate(() => {
-        window.__atom.newMatch({ mapId: 'citadel', players: 2, seed: 1 });
-        const s = window.__atom.state();
-        if (!s) throw new Error('no match');
-        const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
-        return {
-          cells: [
-            { cell: at(1, 1), owner: 0, count: 2 },
-            { cell: at(2, 2), owner: 0, count: 1 },
-            { cell: at(6, 5), owner: 1, count: 2 },
-            { cell: at(5, 6), owner: 1, count: 3 },
-            { cell: at(3, 3), owner: 1, count: 1 },
-          ],
-          spells: [
-            { cell: at(1, 5), spell: 'skip' as const },
-            { cell: at(4, 1), spell: 'remove' as const },
-            { cell: at(6, 2), spell: 'pulverize' as const },
-            { cell: at(2, 6), spell: 'convert' as const },
-          ],
-          aim: at(6, 2),
-          target: at(5, 6),
-        };
-      });
-      await page.evaluate(
-        (p) =>
-          window.__atom.loadPosition('citadel', {
-            playerCount: 2,
-            cells: p.cells,
-            spells: p.spells,
-          }),
-        spellPosition,
-      );
-      await settle(page);
-      await shoot(page, vp, '06-spells-on-board');
-      await page.evaluate(async (cell) => {
-        window.__atom.setSpeed(0);
-        await window.__atom.play(cell);
-        await window.__atom.idle();
-        window.__atom.setSpeed(1);
-      }, spellPosition.aim);
-      await settle(page);
-      await shoot(page, vp, '07-aim-pulverize');
-      if (vp === desktop) {
-        // Pulverize frame by frame: the block crumbles and its pawns go with it.
-        await page.evaluate(() => window.__atom.setManualClock(true));
-        await page.evaluate((cell) => void window.__atom.play(cell), spellPosition.target);
-        for (let f = 0; f < 9; f++) {
-          await page.evaluate(() => window.__atom.stepAnimation(140));
-          await shoot(page, vp, `08-pulverize-frame${f}`, true);
-        }
-        await page.evaluate(() => window.__atom.setManualClock(false));
-        await page.evaluate(() => window.__atom.idle());
-      }
-
-      // A lattice broken in pieces by several Pulverize.
-      await page.evaluate(() => {
-        window.__atom.newMatch({ mapId: 'lattice', players: 3, seed: 1 });
-        const s = window.__atom.state();
-        if (!s) throw new Error('no match');
-        const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
-        window.__atom.loadPosition('lattice', {
-          playerCount: 3,
-          cells: [
-            { cell: at(1, 0), owner: 0, count: 1 },
-            { cell: at(1, 1), owner: 0, count: 2 },
-            { cell: at(7, 8), owner: 1, count: 1 },
-            { cell: at(7, 7), owner: 1, count: 2 },
-            { cell: at(7, 0), owner: 2, count: 1 },
-            { cell: at(4, 4), owner: 2, count: 3 },
-          ],
-          removed: [at(4, 1), at(2, 4), at(6, 4), at(4, 7), at(3, 4)],
+      if (want('spells')) {
+        // The four spells on the board, then the aim step of Pulverize.
+        const spellPosition = await page.evaluate(() => {
+          window.__atom.newMatch({ mapId: 'citadel', players: 2, seed: 1 });
+          const s = window.__atom.state();
+          if (!s) throw new Error('no match');
+          const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+          return {
+            cells: [
+              { cell: at(1, 1), owner: 0, count: 2 },
+              { cell: at(2, 2), owner: 0, count: 1 },
+              { cell: at(6, 5), owner: 1, count: 2 },
+              { cell: at(5, 6), owner: 1, count: 3 },
+              { cell: at(3, 3), owner: 1, count: 1 },
+            ],
+            spells: [
+              { cell: at(1, 5), spell: 'skip' as const },
+              { cell: at(4, 1), spell: 'remove' as const },
+              { cell: at(6, 2), spell: 'pulverize' as const },
+              { cell: at(2, 6), spell: 'convert' as const },
+            ],
+            aim: at(6, 2),
+            target: at(5, 6),
+          };
         });
-      });
-      await settle(page);
-      await shoot(page, vp, '09-lattice-broken');
-
-      // HUD: a bot thinking, and the turn timer.
-      await page.evaluate(() => {
-        window.__atom.setBotDelay(60_000);
-        window.__atom.newMatch({ mapId: 'terraces', seats: ['greedy', 'human'], seed: 2 });
-      });
-      await settle(page);
-      await shoot(page, vp, '10-bot-thinking');
-      await page.evaluate(() => {
-        window.__atom.setBotDelay(650);
-        window.__atom.newMatch({ mapId: 'terraces', players: 2, timer: 15, seed: 2 });
-      });
-      await settle(page);
-      await shoot(page, vp, '10-turn-timer');
-
-      // Six players, all still in, side by side, and count badges in every colour.
-      await setup(page, 'two-levels', 6, sixPlayersAllIn());
-      await shoot(page, vp, '11-six-players');
-      await page.evaluate(() => {
-        const cells = [0, 2, 4, 13, 15, 17].map((cell, owner) => ({
-          cell,
-          owner,
-          count: 5 + owner,
-        }));
-        const others = [7, 9, 11, 20, 22, 24, 26, 28, 30, 32, 34].map((cell, i) => ({
-          cell,
-          owner: i % 6,
-          count: 1 + (i % 3),
-        }));
-        window.__atom.loadPosition('flat', { playerCount: 6, cells: [...cells, ...others] });
-      });
-      await page.evaluate(() => window.__atom.idle());
-      await settle(page);
-      await shoot(page, vp, '11-count-badges');
-
-      // A long chain caught mid-flight.
-      {
-        const chain = findChainSetup('flat', 3, 7);
-        if (chain) {
-          await setup(page, 'flat', 3, chain.moves);
-          await page.evaluate(() => {
-            window.__atom.setSpeed(1);
-            window.__atom.setManualClock(true);
-          });
-          await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
-          for (const [i, ms] of [450, 403, 371].entries()) {
-            await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
-            await shoot(page, vp, `12-chain-midflight${i + 1}`);
+        await page.evaluate(
+          (p) =>
+            window.__atom.loadPosition('citadel', {
+              playerCount: 2,
+              cells: p.cells,
+              spells: p.spells,
+            }),
+          spellPosition,
+        );
+        await settle(page);
+        await shoot(page, vp, '06-spells-on-board');
+        await page.evaluate(async (cell) => {
+          window.__atom.setSpeed(0);
+          await window.__atom.play(cell);
+          await window.__atom.idle();
+          window.__atom.setSpeed(1);
+        }, spellPosition.aim);
+        await settle(page);
+        await shoot(page, vp, '07-aim-pulverize');
+        if (vp === desktop) {
+          // Pulverize frame by frame: the block crumbles and its pawns go with it.
+          await page.evaluate(() => window.__atom.setManualClock(true));
+          await page.evaluate((cell) => void window.__atom.play(cell), spellPosition.target);
+          for (let f = 0; f < 9; f++) {
+            await page.evaluate(() => window.__atom.stepAnimation(140));
+            await shoot(page, vp, `08-pulverize-frame${f}`, true);
           }
-          await page.evaluate(() => {
-            window.__atom.setManualClock(false);
-            window.__atom.setSpeed(0);
-          });
+          await page.evaluate(() => window.__atom.setManualClock(false));
           await page.evaluate(() => window.__atom.idle());
-        } else console.error('  no chain found for the mid-flight shot');
+        }
       }
 
-      // Victory.
-      await setup(page, 'flat', 2, movesToVictory('flat', 2, 11));
-      await shoot(page, vp, '13-victory');
+      if (want('lattice')) {
+        // A lattice broken in pieces by several Pulverize.
+        await page.evaluate(() => {
+          window.__atom.newMatch({ mapId: 'lattice', players: 3, seed: 1 });
+          const s = window.__atom.state();
+          if (!s) throw new Error('no match');
+          const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+          window.__atom.loadPosition('lattice', {
+            playerCount: 3,
+            cells: [
+              { cell: at(1, 0), owner: 0, count: 1 },
+              { cell: at(1, 1), owner: 0, count: 2 },
+              { cell: at(7, 8), owner: 1, count: 1 },
+              { cell: at(7, 7), owner: 1, count: 2 },
+              { cell: at(7, 0), owner: 2, count: 1 },
+              { cell: at(4, 4), owner: 2, count: 3 },
+            ],
+            removed: [at(4, 1), at(2, 4), at(6, 4), at(4, 7), at(3, 4)],
+          });
+        });
+        await settle(page);
+        await shoot(page, vp, '09-lattice-broken');
+      }
+
+      if (want('hud')) {
+        // HUD: a bot thinking, and the turn timer.
+        await page.evaluate(() => {
+          window.__atom.setBotDelay(60_000);
+          window.__atom.newMatch({ mapId: 'terraces', seats: ['greedy', 'human'], seed: 2 });
+        });
+        await settle(page);
+        await shoot(page, vp, '10-bot-thinking');
+        await page.evaluate(() => {
+          window.__atom.setBotDelay(650);
+          window.__atom.newMatch({ mapId: 'terraces', players: 2, timer: 15, seed: 2 });
+        });
+        await settle(page);
+        await shoot(page, vp, '10-turn-timer');
+      }
+
+      if (want('players')) {
+        // Six players, all still in, side by side, and count badges in every colour.
+        await setup(page, 'two-levels', 6, sixPlayersAllIn());
+        await shoot(page, vp, '11-six-players');
+        await page.evaluate(() => {
+          const cells = [0, 2, 4, 13, 15, 17].map((cell, owner) => ({
+            cell,
+            owner,
+            count: 5 + owner,
+          }));
+          const others = [7, 9, 11, 20, 22, 24, 26, 28, 30, 32, 34].map((cell, i) => ({
+            cell,
+            owner: i % 6,
+            count: 1 + (i % 3),
+          }));
+          window.__atom.loadPosition('flat', { playerCount: 6, cells: [...cells, ...others] });
+        });
+        await page.evaluate(() => window.__atom.idle());
+        await settle(page);
+        await shoot(page, vp, '11-count-badges');
+      }
+
+      if (want('chain')) {
+        // A long chain caught mid-flight.
+        {
+          const chain = findChainSetup('flat', 3, 7);
+          if (chain) {
+            await setup(page, 'flat', 3, chain.moves);
+            await page.evaluate(() => {
+              window.__atom.setSpeed(1);
+              window.__atom.setManualClock(true);
+            });
+            await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
+            for (const [i, ms] of [450, 403, 371].entries()) {
+              await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
+              await shoot(page, vp, `12-chain-midflight${i + 1}`);
+            }
+            await page.evaluate(() => {
+              window.__atom.setManualClock(false);
+              window.__atom.setSpeed(0);
+            });
+            await page.evaluate(() => window.__atom.idle());
+          } else console.error('  no chain found for the mid-flight shot');
+        }
+      }
+
+      if (want('victory')) {
+        // Victory.
+        await setup(page, 'flat', 2, movesToVictory('flat', 2, 11));
+        await shoot(page, vp, '13-victory');
+      }
       await context.close();
     }
     await writeSheets(browser);

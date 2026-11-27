@@ -9,6 +9,12 @@
  *   puts scenery on it, which blocks play (concept §5): `t` trees, `b` bushes,
  *   `r` ruins, `w` water. Scenery needs a block under it.
  *
+ * - `dressing` (optional, same size): how the renderer dresses a block. It has
+ *   no effect on play. On a playable cell, `s` paves it in sand stone (paths,
+ *   courtyards, causeways). On ruins, `a` builds an arch, `o` a tower and `l` a
+ *   low broken wall. On trees, a digit 1-3 is the number of trees. `.` lets the
+ *   renderer choose.
+ *
  * The engine only sees the playable cells: a block with scenery is not a cell,
  * so it is nobody's outlet. The renderer draws every block.
  */
@@ -35,7 +41,18 @@ export interface MapDefinition {
   readonly maxPlayers: number;
   readonly heights: readonly string[];
   readonly scenery?: readonly string[];
+  /** Visual dressing, no effect on play (see the format notes above). */
+  readonly dressing?: readonly string[];
 }
+
+/** Dressing codes allowed on each kind of block; `.` is always allowed. */
+const DRESSING_CODES: Readonly<Record<Scenery | 'cell', string>> = {
+  cell: 's',
+  ruin: 'aol',
+  tree: '123',
+  bush: '',
+  water: '',
+};
 
 /** One block of the island. */
 export interface Tile {
@@ -46,6 +63,8 @@ export interface Tile {
   readonly scenery: Scenery | null;
   /** Board cell of a playable block, or -1. */
   readonly cell: number;
+  /** Dressing code of the block, `.` when the renderer chooses (see the format notes). */
+  readonly dressing: string;
 }
 
 export interface Island {
@@ -65,19 +84,31 @@ export function loadIsland(map: MapDefinition): Island {
   const scenery = map.scenery ?? map.heights.map((r) => '.'.repeat(r.length));
   if (scenery.length !== depth)
     throw new Error(`Map ${map.id}: scenery has ${scenery.length} rows`);
-  const blocks: { x: number; z: number; height: number; scenery: Scenery | null }[] = [];
+  const dressing = map.dressing ?? map.heights.map((r) => '.'.repeat(r.length));
+  if (dressing.length !== depth)
+    throw new Error(`Map ${map.id}: dressing has ${dressing.length} rows`);
+  const blocks: {
+    x: number;
+    z: number;
+    height: number;
+    scenery: Scenery | null;
+    dressing: string;
+  }[] = [];
   const playable: (number | null)[] = [];
   for (let z = 0; z < depth; z++) {
     const row = map.heights[z] as string;
     const srow = scenery[z] as string;
-    if (row.length !== width || srow.length !== width) {
+    const drow = dressing[z] as string;
+    if (row.length !== width || srow.length !== width || drow.length !== width) {
       throw new Error(`Map ${map.id}: row ${z} does not have ${width} characters`);
     }
     for (let x = 0; x < width; x++) {
       const ch = row[x] as string;
       const sc = srow[x] as string;
+      const dc = drow[x] as string;
       if (ch === '.') {
         if (sc !== '.') throw new Error(`Map ${map.id}: scenery without a block at ${x},${z}`);
+        if (dc !== '.') throw new Error(`Map ${map.id}: dressing without a block at ${x},${z}`);
         playable.push(null);
         continue;
       }
@@ -86,8 +117,10 @@ export function loadIsland(map: MapDefinition): Island {
       const kind = sc === '.' ? null : SCENERY_CODES[sc];
       if (kind === undefined)
         throw new Error(`Map ${map.id}: invalid scenery '${sc}' at ${x},${z}`);
+      if (dc !== '.' && !DRESSING_CODES[kind ?? 'cell'].includes(dc))
+        throw new Error(`Map ${map.id}: invalid dressing '${dc}' at ${x},${z}`);
       const height = Number(ch);
-      blocks.push({ x, z, height, scenery: kind });
+      blocks.push({ x, z, height, scenery: kind, dressing: dc });
       playable.push(kind === null ? height : null);
     }
   }

@@ -44,7 +44,7 @@ export function generateIsland(seed: number, players: number): MapDefinition {
   const src: RandomSource = { rng: seedState((seed ^ Math.imul(players, 0x2545f491)) >>> 0) };
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const map = tryIsland(src, seed >>> 0, players);
-    if (map) return map;
+    if (map) return { ...map, dressing: dressIsland(map, seed >>> 0) };
   }
   throw new Error(`No island met the guarantees for seed ${seed}`);
 }
@@ -274,6 +274,63 @@ function tryIsland(src: RandomSource, seed: number, players: number): MapDefinit
     scenery: sceneryRows,
   };
   return meetsGuarantees(map, players) ? map : null;
+}
+
+/**
+ * Visual dressing of a random island (map format notes): the summit is paved
+ * when it is small, so are single-file corridors; ruins and trees get a style.
+ * It draws from a generator of its own, so the island itself never changes.
+ */
+function dressIsland(map: MapDefinition, seed: number): string[] {
+  const src: RandomSource = { rng: seedState((seed * 0x9e3779b1 + 0x51ed) >>> 0) };
+  const { heights } = map;
+  const scenery = map.scenery ?? heights.map((r) => '.'.repeat(r.length));
+  const depth = heights.length;
+  const width = (heights[0] as string).length;
+  const h = (x: number, z: number) => {
+    const c = x >= 0 && z >= 0 && x < width && z < depth ? (heights[z] as string)[x] : '.';
+    return c === undefined || c === '.' ? -1 : Number(c);
+  };
+  const playable = (x: number, z: number) => h(x, z) >= 0 && (scenery[z] as string)[x] === '.';
+  let top = -1;
+  let topCount = 0;
+  for (let z = 0; z < depth; z++)
+    for (let x = 0; x < width; x++) {
+      if (!playable(x, z)) continue;
+      const v = h(x, z);
+      if (v > top) {
+        top = v;
+        topCount = 0;
+      }
+      if (v === top) topCount++;
+    }
+  const rows: string[] = [];
+  for (let z = 0; z < depth; z++) {
+    let row = '';
+    for (let x = 0; x < width; x++) {
+      const sc = (scenery[z] as string)[x];
+      let code = '.';
+      if (h(x, z) < 0) code = '.';
+      else if (sc === 'r') code = 'aol'[nextInt(src, 3)] as string;
+      else if (sc === 't') code = String(1 + nextInt(src, 3));
+      else if (sc === '.') {
+        const alongX = playable(x - 1, z) && playable(x + 1, z);
+        const alongZ = playable(x, z - 1) && playable(x, z + 1);
+        const sides = [
+          playable(x - 1, z),
+          playable(x + 1, z),
+          playable(x, z - 1),
+          playable(x, z + 1),
+        ].filter(Boolean).length;
+        const corridor = sides === 2 && (alongX || alongZ);
+        const summit = h(x, z) === top && topCount <= 6;
+        if (corridor || summit) code = 's';
+      }
+      row += code;
+    }
+    rows.push(row);
+  }
+  return rows;
 }
 
 const ONSETS = [
