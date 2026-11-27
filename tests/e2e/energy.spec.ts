@@ -5,7 +5,7 @@
  */
 
 import { expect, type Page, test } from '@playwright/test';
-import { longChain } from './scripted.ts';
+import { longChain, scriptedMatch } from './scripted.ts';
 
 async function open(page: Page): Promise<void> {
   await page.goto('/');
@@ -206,4 +206,48 @@ test('each of six players has a symbol of their own, in the HUD as on the board'
   }
   expect(new Set(symbols).size).toBe(6);
   expect(symbols).not.toContain('');
+});
+
+test('a big stack shows its number, and the board matches the engine after a victory @desktop', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await open(page);
+  // A cell left without outlets holds nine pawns: five orbs and the number.
+  await page.evaluate(() => {
+    window.__atom.newMatch({ mapId: 'flat', players: 2, seed: 1 });
+    const s = window.__atom.state();
+    if (!s) throw new Error('no match');
+    const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+    window.__atom.loadPosition('flat', {
+      playerCount: 2,
+      cells: [
+        { cell: at(4, 4), owner: 1, count: 9 },
+        { cell: at(0, 0), owner: 0, count: 1 },
+      ],
+      removed: [at(4, 3), at(3, 4), at(5, 4), at(4, 5)],
+    });
+  });
+  await page.evaluate(() => window.__atom.idle());
+  const big = await page.evaluate(() => {
+    const s = window.__atom.state();
+    const c = s ? s.x.findIndex((cx, i) => cx === 4 && s.z[i] === 4) : -1;
+    return window.__atom.shown()[c];
+  });
+  expect(big).toMatchObject({ count: 9, orbs: 5, owner: 1 });
+  expect(await mismatches(page)).toEqual([]);
+  // A scripted match played to its end, animated: the final board matches the engine.
+  const { moves } = scriptedMatch('flat', 2, 3);
+  await page.evaluate(async (moves) => {
+    const atom = window.__atom;
+    atom.setSpeed(0);
+    atom.newMatch({ mapId: 'flat', players: 2, seed: 1 });
+    for (const m of moves.slice(0, -1)) await atom.play(m);
+    await atom.idle();
+    atom.setSpeed(6);
+    await atom.play(moves[moves.length - 1] as number);
+    await atom.idle();
+  }, moves);
+  expect((await page.evaluate(() => window.__atom.state()))?.winner).toBeGreaterThanOrEqual(0);
+  expect(await mismatches(page)).toEqual([]);
 });
