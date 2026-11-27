@@ -75,6 +75,8 @@ export interface DebugApi {
   /** Fast-forwards the move being shown. */
   fastForward(): void;
   setReducedMotion(on: boolean): void;
+  /** CPU time of the frames drawn since the last call, in ms. */
+  frameCpu(): number[];
 }
 
 export interface DebugSnapshot {
@@ -193,6 +195,10 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     sounds: () => [...sound.log],
     fastForward: () => controller.fastForward(),
     setReducedMotion: (on) => getRenderer()?.setReducedMotion(on),
+    frameCpu: () => {
+      const r = getRenderer();
+      return r ? r.frameCpu.splice(0, r.frameCpu.length) : [];
+    },
   };
   window.__atom = api;
 }

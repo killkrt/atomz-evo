@@ -134,6 +134,7 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 - **Scenery**: stylised conifers, cube bushes, ruined arches and towers, water channels ending in waterfalls that pour off the island's edge, birds in the distance. The stairs visible in the reference image are **not** part of the game.
 - **Soft lighting**, gentle shadows, no harsh contrast: calm and inviting even while the board is exploding.
 - **Pawns are orbs of energy**, glowing in their player's colour like unstable atoms. The number of orbs on a cell must be readable at a glance, and a cell close to bursting should look visibly unstable. The orbs are the one bright, abstract element set against the natural diorama.
+- **Every player has a colour and a symbol**: red circle, blue square, yellow triangle, aqua diamond, violet cross, magenta star. The symbol is painted on each cell the player owns and shown wherever the player is named, so players can be told apart without relying on colour. The colours stay distinguishable for the common kinds of colour blindness.
 
 ## 8. Platform, language and sound
 

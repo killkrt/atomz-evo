@@ -707,7 +707,9 @@ export class BoardRenderer {
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
-      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.35 + 0.35 * pulse, 2);
+      else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.8, 2);
+      // Targets glow at the rim, so a board where every cell is a target stays readable.
+      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.45 + 0.35 * pulse, 1);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
       else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
@@ -1508,8 +1510,12 @@ export class BoardRenderer {
 
   // ------------------------------------------------------------- per frame
 
+  /** CPU time of recent frames, in ms (performance checks). */
+  readonly frameCpu: number[] = [];
+
   private readonly tick = (now: number): void => {
     if (this.disposed) return;
+    const started = performance.now();
     const dt = Math.min(100, now - this.lastTime);
     this.lastTime = now;
     if (!this.manualClock) {
@@ -1560,6 +1566,8 @@ export class BoardRenderer {
       const next = this.watch.sample(dt, this.tier, this.animating || shadows);
       if (next) this.setQuality(next, false);
     }
+    this.frameCpu.push(performance.now() - started);
+    if (this.frameCpu.length > 600) this.frameCpu.splice(0, 300);
     this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -1599,7 +1607,7 @@ export class BoardRenderer {
       const bob = calm ? 0 : 0.018 * Math.sin(seconds * 1.7 + c * 0.9);
       const throb = full ? 0.5 + 0.5 * Math.sin(seconds * 7.5 + c) : 0;
       const pop = 1 + 0.32 * (this.pops[c] as number);
-      const victory = this.winner === o ? 0.22 + 0.12 * Math.sin(seconds * 3 + c) : 0;
+      const victory = this.winner === o ? 0.1 + 0.06 * Math.sin(seconds * 3 + c) : 0;
       let glow = 1 + (full ? 0.06 + 0.16 * throb : 0) + victory;
       glow *= 1 - 0.45 * Math.min(1, frost * 1.6);
       const size = pop * (full && !calm ? 1 + 0.05 * throb : 1);

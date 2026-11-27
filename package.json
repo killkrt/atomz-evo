@@ -18,7 +18,8 @@
     "bench": "node tools/bench.ts",
     "shots": "node tools/shots.ts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run bench && npm run e2e",
-    "sim": "node tools/sim.ts"
+    "sim": "node tools/sim.ts",
+    "perf": "node tools/perf.ts"
   },
   "dependencies": {
     "idb": "^8.0.4",

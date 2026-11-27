@@ -101,7 +101,7 @@ void main() {
     float fill = 1.0 - smoothstep(-saa, saa, s);
     float pool = inside * (1.0 - smoothstep(0.0, 0.5, length(vUv))) ;
     // vStyle.z: 0 at rest, 1 on a full cell (stronger fill).
-    alpha = max(line * 0.92, max(fill * mix(0.16, 0.36, vStyle.z), pool * 0.2));
+    alpha = max(line * 0.92, max(fill * mix(0.1, 0.24, vStyle.z), pool * 0.12));
   } else {
     // Spell sigil: a ring of dashes turning slowly, with a soft inner disc.
     float r = length(vUv);
