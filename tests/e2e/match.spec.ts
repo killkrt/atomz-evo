@@ -63,13 +63,13 @@ test('a scripted hot-seat match is played to victory through the interface', asy
 });
 
 // One match against a bot on every curated island, from the setup panel to the victory.
-// The tablet runs one island with touch; the desktop runs them all.
+// The desktop runs them all; the tablet runs Lattice with touch (the others are tagged @desktop).
 for (const island of curatedIslands) {
-  test(`a match against a bot is played from setup to victory on ${island.name}`, async ({
+  const tag = island.id === 'lattice' ? '' : ' @desktop';
+  test(`a match against a bot is played from setup to victory on ${island.name}${tag}`, async ({
     page,
   }, info) => {
     const touch = info.project.name === 'tablet';
-    test.skip(touch && island.id !== 'lattice', 'the tablet plays one island');
     const { seed } = quickBotMatchSeed(island.id);
     await open(page);
     await page.getByTestId('players-2').click();

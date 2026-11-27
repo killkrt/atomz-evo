@@ -18,7 +18,7 @@ export default defineConfig({
     },
     {
       name: 'tablet',
-      grepInvert: /@mouse/,
+      grepInvert: /@mouse|@desktop/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 820, height: 1180 },
