@@ -39,9 +39,10 @@ export async function faded(page: Page): Promise<void> {
  * Opens the game on the title screen, with its font loaded and its panels at rest. The
  * low quality tier draws the scene several times faster in a software-rendered browser:
  * these tests check behaviour, while the look is checked at the top tier in world.spec.ts.
+ * A test that times the animations passes `auto`, the tier a player gets.
  */
-export async function open(page: Page): Promise<void> {
-  await page.goto('/?quality=low');
+export async function open(page: Page, quality: 'low' | 'auto' = 'low'): Promise<void> {
+  await page.goto(quality === 'low' ? '/?quality=low' : '/');
   await page.waitForFunction(() => window.__atom !== undefined);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(page.getByTestId('title-screen')).toBeVisible();

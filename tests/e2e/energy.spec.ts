@@ -128,7 +128,8 @@ test('moves are heard: a placement, a burst and a capture each play their sound 
 test('fast-forward appears during a chain reaction and shortens it @desktop', async ({ page }) => {
   test.setTimeout(slow(180_000));
   const chain = longChain('flat', 3, 9);
-  await open(page);
+  // Timed against the length of the chain: at the tier a player gets, as the drawing costs.
+  await open(page, 'auto');
   const timeChain = async (fastForward: boolean): Promise<number> => {
     await page.evaluate(async (moves) => {
       window.__atom.setSpeed(0);
