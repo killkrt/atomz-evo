@@ -304,6 +304,35 @@ function dressIsland(map: MapDefinition, seed: number): string[] {
       }
       if (v === top) topCount++;
     }
+  // A path or two: the longest straight runs of playable cells at one height.
+  const runs: { cells: [number, number][]; alongX: boolean }[] = [];
+  for (const alongX of [true, false]) {
+    const outer = alongX ? depth : width;
+    const inner = alongX ? width : depth;
+    for (let o = 0; o < outer; o++) {
+      let run: [number, number][] = [];
+      for (let i = 0; i <= inner; i++) {
+        const x = alongX ? i : o;
+        const z = alongX ? o : i;
+        const prev = run[run.length - 1];
+        const ok = i < inner && playable(x, z) && (!prev || h(x, z) === h(prev[0], prev[1]));
+        if (ok) run.push([x, z]);
+        else {
+          if (run.length >= 4) runs.push({ cells: run, alongX });
+          run = i < inner && playable(x, z) ? [[x, z]] : [];
+        }
+      }
+    }
+  }
+  runs.sort((p, q) => q.cells.length - p.cells.length || nextInt(src, 3) - 1);
+  const paths = new Set<number>();
+  const first = runs[0];
+  if (first) {
+    for (const [x, z] of first.cells) paths.add(z * width + x);
+    const second = runs.find((r) => r.alongX !== first.alongX);
+    if (second && nextRandom(src) < 0.6)
+      for (const [x, z] of second.cells) paths.add(z * width + x);
+  }
   const rows: string[] = [];
   for (let z = 0; z < depth; z++) {
     let row = '';
@@ -324,7 +353,7 @@ function dressIsland(map: MapDefinition, seed: number): string[] {
         ].filter(Boolean).length;
         const corridor = sides === 2 && (alongX || alongZ);
         const summit = h(x, z) === top && topCount <= 6;
-        if (corridor || summit) code = 's';
+        if (corridor || summit || paths.has(z * width + x)) code = 's';
       }
       row += code;
     }

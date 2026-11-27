@@ -440,6 +440,7 @@ export class BoardRenderer {
       disposeObject(child);
     }
     this.pickColumns?.geometry.dispose();
+    (this.pickColumns?.material as THREE.Material | undefined)?.dispose();
     const board = this.board as Board;
     const n = board.cellCount;
 
@@ -481,9 +482,12 @@ export class BoardRenderer {
     const chevrons = new THREE.InstancedMesh(
       chevronGeometry,
       new THREE.MeshBasicMaterial({
-        color: '#24301a',
+        // Each notch darkens the ground under it by its own grey: faint on open ground,
+        // clearer on owned, hovered and pressed cells, where the flow matters now.
+        color: '#ffffff',
         transparent: true,
-        opacity: 0.24,
+        blending: THREE.MultiplyBlending,
+        premultipliedAlpha: true,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -1,
@@ -492,6 +496,7 @@ export class BoardRenderer {
       Math.max(1, chevronCount),
     );
     chevrons.count = chevronCount;
+    chevrons.setColorAt(0, new THREE.Color(1, 1, 1));
     chevrons.renderOrder = 4;
     this.chevronLinks = new Int32Array(chevronCount * 2);
     this.chevronMatrices = [];
@@ -582,12 +587,24 @@ export class BoardRenderer {
       overlay.frame(c, full ? (this.playerColors[o] as THREE.Color) : null, 0.95);
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
-      else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.95, 1);
+      else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.35 + 0.35 * pulse, 2);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
       else overlay.glow(c, null, 0);
     }
     overlay.commit();
+    const chevrons = this.chevrons;
+    if (chevrons?.instanceColor) {
+      const grey = new THREE.Color();
+      for (let j = 0; j < this.chevronMatrices.length; j++) {
+        const from = this.chevronLinks[j * 2] as number;
+        const marked =
+          (owner[from] as number) >= 0 || from === this.hovered || from === this.pressed;
+        const k = marked ? 0.62 : 0.86;
+        chevrons.setColorAt(j, grey.setRGB(k, k, k));
+      }
+      chevrons.instanceColor.needsUpdate = true;
+    }
   }
 
   // ------------------------------------------------------------- animation
@@ -918,8 +935,12 @@ export class BoardRenderer {
     this.rig.update(dt);
     const cam = this.rig.current;
     const canvas = this.opts.canvas;
-    this.world.update(this.ambient, cam, canvas.clientWidth / Math.max(1, canvas.clientHeight));
-    const shadows = this.animating || this.shadowDirty;
+    const lightMoved = this.world.update(
+      this.ambient,
+      cam,
+      canvas.clientWidth / Math.max(1, canvas.clientHeight),
+    );
+    const shadows = this.animating || this.shadowDirty || lightMoved;
     if (shadows) {
       this.renderer.shadowMap.needsUpdate = true;
       // One more refresh after the animation ends, for the final position.

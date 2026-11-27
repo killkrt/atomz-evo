@@ -87,6 +87,7 @@ export class CameraRig {
     return (
       !this.coasting &&
       this.reset === null &&
+      (this.pose.zoom > 1.001 || this.pan.lengthSq() === 0) &&
       Math.abs(this.pose.zoom - this.targetZoom) < 1e-4 &&
       a.top === b.top &&
       a.right === b.right &&
@@ -98,6 +99,7 @@ export class CameraRig {
   /** Sets the pose at once (debug, tests). */
   set(pose: Partial<CameraPose>): void {
     this.stop();
+    this.zoomPoint = null;
     this.pose = {
       yaw: pose.yaw ?? this.pose.yaw,
       pitch: clamp(pose.pitch ?? this.pose.pitch, MIN_PITCH, MAX_PITCH),
@@ -150,12 +152,11 @@ export class CameraRig {
     if (!this.coasting) this.velocity.yaw = this.velocity.pitch = 0;
   }
 
-  /** Stops any coasting or reset, e.g. when a new drag begins. */
+  /** Stops any coasting or reset, e.g. when a new drag begins. A zoom in progress carries on. */
   stop(): void {
     this.coasting = false;
     this.velocity.yaw = this.velocity.pitch = 0;
     this.reset = null;
-    this.pose.zoom = this.targetZoom;
   }
 
   /**
@@ -308,7 +309,7 @@ export class CameraRig {
     const fx = Math.max(0.35, (w - insets.left - insets.right) / w);
     const fy = Math.max(0.35, (h - insets.top - insets.bottom) / h);
     const half =
-      (Math.max((maxU - minU) / (2 * fy), (maxR - minR) / (2 * fx * aspect)) * 1.06) / zoom;
+      (Math.max((maxU - minU) / (2 * fy), (maxR - minR) / (2 * fx * aspect)) * 1.1) / zoom;
     const cR = (minR + maxR) / 2;
     const cU = (minU + maxU) / 2;
     const nx = (insets.left - insets.right) / w;

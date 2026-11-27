@@ -11,14 +11,14 @@ export const playerColors: readonly string[] = [
   '#e5484d', // red
   '#3b82f6', // blue
   '#f5b700', // amber
-  '#22a861', // green
+  '#12b5a5', // teal: a green would sink into the grass
   '#9b5de5', // violet
   '#ec5fa8', // pink
 ];
 
 export const world: WorldPalette = {
   grass: { low: '#93b545', high: '#a9c454', lip: '#76a03c' },
-  cliff: { light: '#d1978a', dark: '#b27a70', under: '#9a7a86' },
+  cliff: { light: '#dcaa9c', dark: '#c28e86', under: '#a58b96' },
   stone: { light: '#ead8c2', dark: '#d2b9a0' },
   water: { shallow: '#6cc5cf', deep: '#3f9db4', foam: '#dff4ef' },
   foliage: {

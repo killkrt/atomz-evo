@@ -49,7 +49,9 @@ for (const map of curatedIslands) {
       { yaw: (Math.PI * 5) / 4, pitch: 0.7, zoom: 1 },
     ]) {
       await page.evaluate((pose) => window.__atom.setCamera(pose), pose);
+      const mapId = map.id;
       const stats = await page.evaluate(() => window.__atom.frameStats());
+      console.log(`${mapId} yaw ${pose.yaw.toFixed(2)}: ${JSON.stringify(stats)}`);
       expect(stats).not.toBeNull();
       expect(stats?.tier).toBe('high');
       expect(stats?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);

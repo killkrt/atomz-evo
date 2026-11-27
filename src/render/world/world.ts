@@ -86,8 +86,8 @@ export class WorldScene {
     this.alive = alive.slice();
 
     // Framing and haze.
-    const xs = island.tiles.map((t) => t.x);
-    const zs = island.tiles.map((t) => t.z);
+    const xs = layout.blocks.map((t) => t.x);
+    const zs = layout.blocks.map((t) => t.z);
     const minX = Math.min(...xs);
     const maxX = Math.max(...xs);
     const minZ = Math.min(...zs);
@@ -97,7 +97,8 @@ export class WorldScene {
     this.centre.set((minX + maxX) / 2, (base + topY) / 2, (minZ + maxZ) / 2);
     this.radius = Math.hypot(maxX - minX + 1, maxZ - minZ + 1) / 2;
     this.outline = [];
-    for (const t of island.tiles) {
+    // Every block, outcrops included, stays in the frame.
+    for (const t of layout.blocks) {
       const top = t.height * LEVEL + (t.scenery ? DRESSING_HEIGHT : 0.35);
       for (const [dx, dz] of [
         [-0.5, -0.5],
@@ -113,11 +114,9 @@ export class WorldScene {
     worldUniforms.uHazeRadius.value.set(this.radius + 1.5, this.radius + 13);
     worldUniforms.uHazeDepth.value.set(1.0, 7.5);
 
-    // The sun follows the island so its shadows always fit.
-    const [sx, sy, sz] = this.palette.light.sunDirection;
-    const dir = new THREE.Vector3(sx, sy, sz).normalize();
-    this.sun.position.copy(this.centre).addScaledVector(dir, 40);
-    this.sun.target.position.copy(this.centre);
+    // The sun is aimed at the island, so its shadows always fit (see placeSun).
+    this.sunYaw = Number.NaN;
+    this.placeSun(DEFAULT_POSE.yaw);
     const cam = this.sun.shadow.camera;
     const r = this.radius + 1.5;
     cam.left = -r;
@@ -173,13 +172,40 @@ export class WorldScene {
   }
 
   /** Per frame: the clock of the ambient motion and the camera the sky follows. */
-  update(seconds: number, camera: { yaw: number; pitch: number }, aspect: number): void {
+  /**
+   * Per frame: the clock of the ambient motion, and the camera the sky and the
+   * light follow. Returns true when the light moved (shadows need a redraw).
+   */
+  update(seconds: number, camera: { yaw: number; pitch: number }, aspect: number): boolean {
     worldUniforms.uTime.value = seconds;
+    const lightMoved = this.placeSun(camera.yaw);
     // The islets turn with the camera, a little slower, so they stay beside the island.
     this.islets.rotation.y = (camera.yaw - DEFAULT_POSE.yaw) * 0.85;
     skyUniforms.uYaw.value = camera.yaw;
     skyUniforms.uPitch.value = camera.pitch;
     skyUniforms.uAspect.value = aspect;
+    return lightMoved;
+  }
+
+  private sunYaw = Number.NaN;
+
+  /**
+   * The key light keeps its place as seen from the camera: high on the viewer's
+   * left and a little in front of the island, like the light of the style reference,
+   * whichever way the island is turned. Its direction in the tokens is the one
+   * seen from the default camera.
+   */
+  private placeSun(yaw: number): boolean {
+    if (Math.abs(yaw - this.sunYaw) < 1e-4) return false;
+    this.sunYaw = yaw;
+    const [sx, sy, sz] = this.palette.light.sunDirection;
+    const dir = new THREE.Vector3(sx, sy, sz)
+      .normalize()
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw - DEFAULT_POSE.yaw);
+    this.sun.position.copy(this.centre).addScaledVector(dir, 40);
+    this.sun.target.position.copy(this.centre);
+    this.sun.target.updateMatrixWorld();
+    return true;
   }
 
   dispose(): void {
@@ -222,7 +248,8 @@ export class WorldScene {
     this.island.add(terrain);
     const scenery = new THREE.Mesh(buildScenery(layout, this.palette), this.sceneryMaterial);
     scenery.castShadow = true;
-    scenery.receiveShadow = true;
+    // Scenery casts shadows but takes none: self-shadowing washed out the tall ruins.
+    scenery.receiveShadow = false;
     this.island.add(scenery);
     if (parts.water) {
       this.island.add(new THREE.Mesh(parts.water.surface, this.water));

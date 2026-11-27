@@ -204,6 +204,23 @@ export function buildIslets(
       [0, 1],
       [1, 1],
     ],
+    [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [1, 1],
+    ],
+    [
+      [0, 0],
+      [0, 1],
+      [1, 1],
+      [1, 2],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ],
   ];
   // Angle (in the ground plane) of the direction away from the camera.
   const behind = Math.atan2(-Math.cos(viewYaw), -Math.sin(viewYaw));
@@ -214,13 +231,13 @@ export function buildIslets(
       return {
         x: x as number,
         z: z as number,
-        height: dice.int(2),
+        height: dice.int(3),
         scenery: tree ? 'tree' : null,
         dressing: tree ? String(1 + dice.int(2)) : '.',
         cell: -1,
       };
     });
-    const layout = new IslandLayout(blocks, seed + k * 31, 1.6 + dice.next() * 2.2);
+    const layout = new IslandLayout(blocks, seed + k * 31, 0.6 + dice.next() * 1.4);
     const parts = buildTerrain(layout, palette, () => true);
     const props = buildScenery(layout, palette);
     props.deleteAttribute('sway');
@@ -229,11 +246,11 @@ export function buildIslets(
     const side = k % 2 === 0 ? 1 : -1;
     const rank = Math.floor(k / 2);
     const perSide = Math.ceil(count / 2);
-    const angle = behind + side * (1.05 + (0.85 * (rank + dice.next() * 0.5)) / perSide);
-    const dist = radius + 3.5 + rank * 2.5 + dice.next() * 2;
-    const s = dice.range(0.5, 0.75);
+    const angle = behind + side * (1.35 + (0.6 * (rank + dice.next() * 0.5)) / perSide);
+    const dist = radius + 4 + rank * 2.2 + dice.next() * 1.5;
+    const s = dice.range(0.42, 0.62);
     const m = new THREE.Matrix4()
-      .makeTranslation(Math.cos(angle) * dist, dice.range(-3.5, -0.5), Math.sin(angle) * dist)
+      .makeTranslation(Math.cos(angle) * dist, dice.range(-4.6, -2.4), Math.sin(angle) * dist)
       .multiply(new THREE.Matrix4().makeScale(s, s, s))
       .multiply(new THREE.Matrix4().makeTranslation(-0.5, 0, -0.5));
     parts.terrain.applyMatrix4(m);
@@ -266,8 +283,8 @@ export function createBirds(
   const dice = new Dice(seed ^ 0xb1d5);
   const pos: number[] = [];
   const params: number[] = [];
-  const span = radius * 2 + 26;
-  const flock = { depth: radius + 4 + dice.next() * 4, height: 2.5 + dice.next() * 2 };
+  const span = radius * 2 + 12;
+  const flock = { depth: radius + 2 + dice.next() * 3, height: 1.8 + dice.next() * 1.4 };
   for (let k = 0; k < count; k++) {
     const p = [
       flock.depth + dice.range(-1.2, 1.2), // distance behind the island
@@ -282,11 +299,7 @@ export function createBirds(
     ];
     for (const w of wing) {
       for (let v = 0; v < 3; v++) {
-        pos.push(
-          (w[v * 3] as number) * 0.1,
-          w[v * 3 + 1] as number,
-          (w[v * 3 + 2] as number) * 1.4,
-        );
+        pos.push((w[v * 3] as number) * 0.15, w[v * 3 + 1] as number, (w[v * 3 + 2] as number) * 2);
         params.push(...(p as [number, number, number, number]));
       }
     }
@@ -336,7 +349,7 @@ varying float vShade;
 ${HAZE_FRAGMENT_PARS}
 void main() {
   vec3 col = uBird * vShade;
-  gl_FragColor = vec4(mix(col, uHazeColor, hazeAmount(vHazeWorld) * 0.6), 1.0);
+  gl_FragColor = vec4(mix(col, uHazeColor, hazeAmount(vHazeWorld) * 0.3), 1.0);
   #include <colorspace_fragment>
 }
 `,

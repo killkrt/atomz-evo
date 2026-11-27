@@ -82,9 +82,13 @@ void main() {
   vec3 col = mix(uShallow, uFoam, 0.45 + 0.5 * streak);
   // Whiter where it tips over the edge.
   col = mix(col, uFoam, (1.0 - smoothstep(0.0, 0.35, fallen)) * 0.5);
-  float edge = smoothstep(0.0, 0.14, u) * smoothstep(1.0, 0.86, u);
-  float thin = 1.0 - smoothstep(1.2, 5.5, fallen);
-  float alpha = edge * (0.55 + 0.4 * thin) * (0.82 + 0.18 * streak);
+  // Soft sides only where the sheet ends (flags: 1 = start, 2 = end).
+  float flags = vData.z;
+  float startSoft = mod(flags, 2.0);
+  float endSoft = step(1.5, flags);
+  float edge = mix(1.0, smoothstep(0.0, 0.16, u), startSoft) * mix(1.0, smoothstep(1.0, 0.84, u), endSoft);
+  float thin = 1.0 - smoothstep(1.4, 3.8, fallen);
+  float alpha = edge * thin * (0.86 + 0.14 * streak);
   float haze = hazeAmount(vHazeWorld);
   gl_FragColor = vec4(mix(col, uHazeColor, haze), alpha * (1.0 - haze * 0.85));
   #include <colorspace_fragment>

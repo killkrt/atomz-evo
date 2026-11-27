@@ -18,10 +18,12 @@ export const LEVEL = 0.5;
 export const WATER_FLOOR = 0.2;
 /** How far the water surface sits below the tile top. */
 export const WATER_SURFACE = 0.085;
+/** Height of one course of cliff blocks: two levels, so cliffs read as stacked cubes. */
+const COURSE = 2 * LEVEL;
 /** Bevel of a block's top edges. */
 const BEVEL = 0.055;
-/** How far waterfalls fall before they are lost in the clouds. */
-const FALL_DEPTH = 5.5;
+/** How far below the island's underside the waterfalls thin out into mist. */
+const FALL_DEPTH = 0.8;
 
 /** A block of the island as the builder needs it. */
 export interface Block {
@@ -57,8 +59,9 @@ export class IslandLayout {
   constructor(blocks: readonly Block[], seed: number, deepen = 0) {
     this.blocks = blocks;
     this.seed = seed;
+    // Decorative outcrops stand apart: they are not anyone's neighbour.
     blocks.forEach((b, i) => {
-      this.grid.set(key(b.x, b.z), i);
+      if (!b.decor) this.grid.set(key(b.x, b.z), i);
     });
     const map = blocks.filter((b) => !b.decor);
     this.minHeight = Math.min(...map.map((b) => b.height));
@@ -67,6 +70,7 @@ export class IslandLayout {
     this.depthIn = blocks.map(() => 0);
     let frontier: number[] = [];
     blocks.forEach((b, i) => {
+      if (b.decor) return;
       if (DIRS.some(([dx, dz]) => !this.grid.has(key(b.x + dx, b.z + dz)))) {
         this.depthIn[i] = 1;
         frontier.push(i);
@@ -89,9 +93,10 @@ export class IslandLayout {
       frontier = next;
     }
     this.bottoms = blocks.map((b, i) => {
+      if (b.decor) return b.height * LEVEL - 0.9 - 1.2 * hash(b.x, b.z, seed, 1);
       const depth = this.depthIn[i] as number;
-      const base = this.minHeight * LEVEL - 0.9;
-      return base - deepen - 0.62 * Math.min(depth, 5) - 0.4 * hash(b.x, b.z, seed, 1);
+      const base = this.minHeight * LEVEL - 0.6;
+      return base - deepen - 0.75 * Math.min(depth, 4) - 0.7 * hash(b.x, b.z, seed, 1);
     });
   }
 
@@ -160,6 +165,10 @@ export function buildTerrain(
     const b = layout.blocks[i] as Block;
     const top = layout.solidTop(i);
     const bottom = layout.bottom(i);
+    if (b.decor) {
+      rockPillar(out, P, b, top, bottom, seed);
+      continue;
+    }
     const x0 = b.x - 0.5;
     const x1 = b.x + 0.5;
     const z0 = b.z - 0.5;
@@ -173,11 +182,15 @@ export function buildTerrain(
     if (water) surface = scale(P.waterDeep, 0.75);
     else if (paved)
       surface = vary(mix(P.stoneLight, P.stoneDark, hash(b.x, b.z, seed, 2) * 0.55), 0.03 * levelT);
+    else if (b.scenery === 'tree' || b.scenery === 'bush')
+      // Shaded forest floor under trees and bushes: blocked ground never looks like a cell.
+      surface = mix(P.grassLip, scale(P.grassLow, 0.62), 0.45);
     else surface = mix(P.grassLow, P.grassHigh, levelT);
+    // Tile-to-tile variation: lighter or darker, yellower or greener, as if painted by hand.
     surface = vary(
       surface,
-      (hash(b.x, b.z, seed, 3) - 0.5) * 0.09,
-      (hash(b.x, b.z, seed, 4) - 0.5) * 0.04,
+      (hash(b.x, b.z, seed, 3) - 0.5) * (paved ? 0.1 : 0.16),
+      (hash(b.x, b.z, seed, 4) - 0.5) * (paved ? 0.04 : 0.1),
     );
 
     // Occlusion on the top from higher neighbours (sides and corners), fading inwards.
@@ -205,9 +218,10 @@ export function buildTerrain(
       return Math.max(0.6, k);
     };
     // Painted light across the tile, lighter towards the sun, with a few brush strokes.
-    const sheen = (u: number, v: number) => 1 + 0.035 * (-u * 0.6 + v * 0.8);
+    const turn = hash(b.x, b.z, seed, 22) < 0.5 ? 1 : -1;
+    const sheen = (u: number, v: number) => 1 + 0.05 * (-u * 0.6 * turn + v * 0.8);
     const stroke = (iu: number, iv: number) =>
-      1 + (hash(b.x * 5 + iu, b.z * 5 + iv, seed, 21) - 0.5) * (water ? 0 : 0.07);
+      1 + (hash(b.x * 5 + iu, b.z * 5 + iv, seed, 21) - 0.5) * (water ? 0 : 0.1);
     const h = 0.5 - BEVEL;
     const grid = [-1, -1 / 3, 1 / 3, 1];
     const topAt = (iu: number, iv: number): V3 => [
@@ -338,10 +352,10 @@ export function buildTerrain(
           }
           // Cliff courses, one per level, so blocks read as stacked cubes.
           while (y > lo + 0.001) {
-            const course = Math.floor((y - 0.0005) / LEVEL);
-            const yb = Math.max(lo, course * LEVEL);
-            const cTop = cliffColour(P, b.x, b.z, course, side, half, y, seed);
-            const cBottom = cliffColour(P, b.x, b.z, course, side, half, yb, seed);
+            const course = Math.floor((y - 0.0005) / COURSE);
+            const yb = Math.max(lo, course * COURSE);
+            const cTop = cliffColour(P, b.x, b.z, course, side, y, seed);
+            const cBottom = cliffColour(P, b.x, b.z, course, side, yb, seed);
             const shadeTop = 1.04;
             let shadeBottom = 0.9;
             if (concave && yb <= lo + 0.001) shadeBottom *= 0.78;
@@ -358,60 +372,29 @@ export function buildTerrain(
             );
             y = yb;
           }
-          // Now and then a stone juts out of an outer cliff face.
-          const outer = !alive(j);
-          const room = top2 - lo;
-          if (outer && room > 0.5 && hash(b.x, b.z, side * 2 + half, seed + 5) < 0.3) {
-            const w = 0.14 + 0.12 * hash(b.x, b.z, side, seed + 6);
-            const hgt = 0.1 + 0.08 * hash(b.x, b.z, half, seed + 7);
-            const out2 = 0.05 + 0.05 * hash(b.x, b.z, side + half, seed + 8);
-            const cy = lo + 0.2 + (room - 0.5) * hash(b.x, b.z, side * 3 + half, seed + 9);
-            const mx = (ax + bx) / 2;
-            const mz = (az + bz) / 2;
-            const along: V3 = [Math.abs(dz), 0, Math.abs(dx)];
-            const tone = vary(cliffColour(P, b.x, b.z, 99, side, half, cy, seed), 0.06);
-            out.bevelBox(
-              [
-                mx - along[0] * w - (dx < 0 ? out2 : 0),
-                cy - hgt / 2,
-                mz - along[2] * w - (dz < 0 ? out2 : 0),
-              ],
-              [
-                mx + along[0] * w + (dx > 0 ? out2 : 0),
-                cy + hgt / 2,
-                mz + along[2] * w + (dz > 0 ? out2 : 0),
-              ],
-              0.025,
-              (nrm) => scale(tone, nrm[1] > 0.5 ? 1.08 : nrm[1] < -0.5 ? 0.75 : 0.95),
-            );
-          }
         }
       }
     });
 
-    // ---- hanging rocks under the middle of the island, so the underside tapers
+    // ---- hanging pillars under the island, longer towards the middle, so the underside tapers
     const depth = layout.depth(i);
-    if (depth >= 2 && hash(b.x, b.z, seed, 11) < 0.55 + 0.1 * depth) {
-      const inset = 0.1 + 0.18 * hash(b.x, b.z, seed, 12);
-      const len = 0.35 + 0.35 * depth * hash(b.x, b.z, seed, 13);
-      const under = P.under;
-      out.bevelBox(
-        [x0 + inset, bottom - len, z0 + inset],
-        [x1 - inset, bottom + 0.02, z1 - inset],
-        0.05,
-        (nrm) => scale(under, nrm[1] < -0.5 ? 0.7 : 0.92 + 0.08 * nrm[0]),
-        ['+y'],
-      );
-      if (depth >= 3 && hash(b.x, b.z, seed, 14) < 0.6) {
-        const in2 = inset + 0.12;
-        const len2 = 0.3 + 0.5 * hash(b.x, b.z, seed, 15);
+    if (hash(b.x, b.z, seed, 11) < 0.35 + 0.15 * depth) {
+      let y = bottom + 0.02;
+      let inset = 0.06 + 0.1 * hash(b.x, b.z, seed, 12);
+      const pieces = 1 + Math.floor(hash(b.x, b.z, seed, 13) * Math.min(3, depth + 0.5));
+      for (let k = 0; k < pieces; k++) {
+        const len = 0.4 + (0.3 + 0.25 * depth) * hash(b.x, b.z, seed, 14 + k);
+        const tone = scale(P.under, 0.95 - 0.06 * k);
         out.bevelBox(
-          [x0 + in2, bottom - len - len2, z0 + in2],
-          [x1 - in2, bottom - len + 0.02, z1 - in2],
-          0.04,
-          (nrm) => scale(under, nrm[1] < -0.5 ? 0.66 : 0.86),
+          [x0 + inset, y - len, z0 + inset],
+          [x1 - inset, y, z1 - inset],
+          0.05,
+          (nrm) => scale(tone, nrm[1] < -0.5 ? 0.72 : 0.94 + 0.06 * nrm[0]),
           ['+y'],
         );
+        y -= len - 0.02;
+        inset += 0.08 + 0.08 * hash(b.x, b.z, seed, 18 + k);
+        if (inset > 0.4) break;
       }
     }
   }
@@ -457,12 +440,11 @@ function cliffColour(
   z: number,
   course: number,
   side: number,
-  half: number,
   y: number,
   seed: number,
 ): RGB {
-  const v = hash(x * 2 + half, z * 2 + half, course + 64, seed + side);
-  const base = mix(P.cliffLight, P.cliffDark, 0.05 + 0.8 * v);
+  const v = hash(x, z, course + 64, seed + side);
+  const base = mix(P.cliffLight, P.cliffDark, 0.1 + 0.65 * v);
   const deep = Math.min(1, Math.max(0, -y / 2.8));
   return vary(mix(base, P.under, deep * 0.85), (hash(x, z, course, 77) - 0.5) * 0.05);
 }
@@ -525,14 +507,28 @@ function buildWater(
       const qx = dx !== 0 ? edgeX : b.x + 0.4;
       const qz = dz !== 0 ? edgeZ : b.z + 0.4;
       const outward: V3 = [dx, 0, dz];
+      // A sheet spans the whole edge; it softens only where the next block along has none.
+      const perpX = dx !== 0 ? 0 : 1;
+      const perpZ = dx !== 0 ? 1 : 0;
+      const fallsToo = (k: number) => {
+        const n = layout.index(b.x + perpX * k, b.z + perpZ * k);
+        if (n < 0 || !present(n) || !layout.isWater(n)) return false;
+        const m = layout.index(b.x + perpX * k + dx, b.z + perpZ * k + dz);
+        return m < 0 || !present(m) || (layout.isWater(m) && layout.top(m) < layout.top(n));
+      };
+      const ends = (fallsToo(-1) ? 0 : 1) + (fallsToo(1) ? 0 : 2);
+      const sx0 = dx !== 0 ? edgeX : b.x - 0.5;
+      const sz0 = dz !== 0 ? edgeZ : b.z - 0.5;
+      const sx1 = dx !== 0 ? edgeX : b.x + 0.5;
+      const sz1 = dz !== 0 ? edgeZ : b.z + 0.5;
       if (j < 0 || !present(j)) {
-        // Off the edge of the island: a waterfall that falls into the clouds.
+        // Off the edge of the island: a waterfall that thins into mist below the island.
         const bottom = layout.bottom(i) - FALL_DEPTH;
-        addFall(falls, px, pz, qx, qz, outward, y, bottom);
-        fallEnds.push([(px + qx) / 2 + dx * 0.3, bottom + 1.2, (pz + qz) / 2 + dz * 0.3]);
+        addFall(falls, sx0, sz0, sx1, sz1, outward, y, bottom, ends);
+        fallEnds.push([(px + qx) / 2 + dx * 0.3, bottom + 0.6, (pz + qz) / 2 + dz * 0.3]);
       } else if (layout.isWater(j) && layout.top(j) < layout.top(i)) {
         // Down to a lower pool: a short cascade.
-        addFall(falls, px, pz, qx, qz, outward, y, layout.top(j) - WATER_SURFACE);
+        addFall(falls, sx0, sz0, sx1, sz1, outward, y, layout.top(j) - WATER_SURFACE, ends);
       } else if (!layout.isWater(j) && layout.top(j) < layout.top(i)) {
         // A lower dry block: a low stone curb holds the water in.
         const t = 0.07;
@@ -570,6 +566,7 @@ function addFall(
   outward: V3,
   top: number,
   bottom: number,
+  ends: number,
 ): void {
   const profile: [number, number][] = [
     [0, 0],
@@ -604,10 +601,10 @@ function addFall(
         at(u1, o1, d1),
         at(u0, o1, d1),
         n,
-        [u0, -d0, 0],
-        [u1, -d0, 0],
-        [u1, -d1, 0],
-        [u0, -d1, 0],
+        [u0, -d0, ends],
+        [u1, -d0, ends],
+        [u1, -d1, ends],
+        [u0, -d1, ends],
       );
     }
   }
@@ -651,19 +648,73 @@ export function outcrops(blocks: readonly Block[], seed: number): Block[] {
         (b): b is Block => b !== undefined,
       );
       if (around.length === 0 || around.some((b) => b.scenery === 'water')) continue;
-      if (hash(x, z, seed, 31) > 0.16) continue;
+      if (hash(x, z, seed, 31) > 0.26) continue;
       const low = Math.min(...around.map((b) => b.height));
-      const tree = hash(x, z, seed, 32) < 0.55;
+      const r = hash(x, z, seed, 32);
+      const kind = r < 0.45 ? 'tree' : r < 0.68 ? 'bush' : 'ruin';
       out.push({
         x,
         z,
-        height: low - 1 - (hash(x, z, seed, 33) < 0.3 ? 1 : 0),
-        scenery: tree ? 'tree' : 'bush',
-        dressing: tree ? String(1 + Math.floor(hash(x, z, seed, 34) * 2)) : '.',
+        height: low - 1 - (hash(x, z, seed, 33) < 0.4 ? 1 : 0),
+        scenery: kind,
+        dressing:
+          kind === 'tree'
+            ? String(1 + Math.floor(hash(x, z, seed, 34) * 2))
+            : kind === 'ruin'
+              ? hash(x, z, seed, 35) < 0.5
+                ? 'o'
+                : 'l'
+              : '.',
         cell: -1,
         decor: true,
       });
     }
   }
   return out;
+}
+
+/** A decorative outcrop: a rough rock pillar with a mossy top, narrower than a cell. */
+function rockPillar(
+  out: MeshBuilder,
+  P: Tones,
+  b: Block,
+  top: number,
+  bottom: number,
+  seed: number,
+): void {
+  const inset = 0.1 + 0.06 * hash(b.x, b.z, seed, 41);
+  const moss = vary(
+    mix(P.grassLip, scale(P.grassLow, 0.6), 0.5),
+    (hash(b.x, b.z, seed, 42) - 0.5) * 0.1,
+  );
+  const rock = mix(P.cliffDark, P.under, 0.3);
+  // A rock body, and a mossy cap on it a little wider, like a tuft of turf.
+  out.bevelBox(
+    [b.x - 0.5 + inset, bottom, b.z - 0.5 + inset],
+    [b.x + 0.5 - inset, top - 0.1, b.z + 0.5 - inset],
+    0.06,
+    (nrm, p) => {
+      const deep = Math.min(1, Math.max(0, (top - p[1]) / 2.2));
+      return scale(mix(rock, P.under, deep), (nrm[1] > 0.5 ? 1 : 0.9) + 0.08 * nrm[0]);
+    },
+    ['-y'],
+  );
+  const capIn = inset - 0.03;
+  out.bevelBox(
+    [b.x - 0.5 + capIn, top - 0.14, b.z - 0.5 + capIn],
+    [b.x + 0.5 - capIn, top, b.z + 0.5 - capIn],
+    0.05,
+    (nrm) => (nrm[1] > 0.5 ? moss : scale(moss, 0.78)),
+    ['-y'],
+  );
+  // A narrower piece hangs below it.
+  const in2 = inset + 0.12;
+  const len = 0.4 + 0.6 * hash(b.x, b.z, seed, 43);
+  out.bevelBox(
+    [b.x - 0.5 + in2, bottom - len, b.z - 0.5 + in2],
+    [b.x + 0.5 - in2, bottom + 0.02, b.z + 0.5 - in2],
+    0.05,
+    (nrm) => scale(P.under, nrm[1] < -0.5 ? 0.7 : 0.9),
+    ['+y'],
+  );
 }

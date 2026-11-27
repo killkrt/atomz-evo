@@ -243,58 +243,71 @@ function stone(
   );
 }
 
-/** A square tower of big stacked blocks, with doorways on two sides and a broken top. */
+/** A square tower of four big courses, a doorway on one side and a broken crown. */
 function tower(out: MeshBuilder, x: number, z: number, y: number, dice: Dice, t: Tones): void {
-  const half = 0.38;
-  const wallT = 0.2;
-  const course = 0.3;
-  const courses = 4 + dice.int(2);
-  const doorHalf = 0.12;
-  const doorCourses = 2;
+  const half = 0.36;
+  const wallT = 0.16;
+  const course = 0.32;
+  const courses = 4;
+  const doorFront = dice.next() < 0.5;
   for (let k = 0; k < courses; k++) {
     const y0 = y + k * course;
-    const y1 = y0 + course - 0.01;
-    const last = k === courses - 1;
-    // Four walls; the corners alternate course by course, like real masonry.
-    const flip = k % 2 === 0;
-    const walls: [number, number, number, number, boolean][] = flip
+    const y1 = y0 + course - 0.012;
+    // Long walls alternate between the two axes, so the corners interlock.
+    const xLong = k % 2 === 0;
+    const walls: [number, number, number, number, boolean][] = xLong
       ? [
           [-half, -half, half, -half + wallT, false],
-          [-half, half - wallT, half, half, true],
+          [-half, half - wallT, half, half, doorFront],
           [-half, -half + wallT, -half + wallT, half - wallT, false],
-          [half - wallT, -half + wallT, half, half - wallT, true],
+          [half - wallT, -half + wallT, half, half - wallT, !doorFront],
         ]
       : [
           [-half + wallT, -half, half - wallT, -half + wallT, false],
-          [-half + wallT, half - wallT, half - wallT, half, true],
+          [-half + wallT, half - wallT, half - wallT, half, doorFront],
           [-half, -half, -half + wallT, half, false],
-          [half - wallT, -half, half, half, true],
+          [half - wallT, -half, half, half, !doorFront],
         ];
-    for (const [ax, az, bx, bz, hasDoor] of walls) {
+    for (const [ax, az, bx, bz, door] of walls) {
       const alongX = bx - ax > bz - az;
       const len = alongX ? bx - ax : bz - az;
-      const door = hasDoor && k < doorCourses;
-      const split = len / 2 + (flip ? 0.06 : -0.06);
-      const pieces: [number, number][] = door
-        ? [
-            [0, len / 2 - doorHalf],
-            [len / 2 + doorHalf, len],
-          ]
-        : [
-            [0, split],
-            [split, len],
-          ];
+      // The doorway: the lower two courses of one wall leave a gap in the middle.
+      const pieces: [number, number][] =
+        door && k < 2
+          ? [
+              [0, len / 2 - 0.11],
+              [len / 2 + 0.11, len],
+            ]
+          : [[0, len]];
       for (const [s0, s1] of pieces) {
-        if (last && dice.next() < 0.4) continue;
         const min: V3 = alongX ? [x + ax + s0, y0, z + az] : [x + ax, y0, z + az + s0];
-        const max: V3 = alongX
-          ? [x + ax + s1 - 0.01, y1, z + bz]
-          : [x + bx, y1, z + az + s1 - 0.01];
-        stone(out, min, max, dice, t, last ? 0.5 : 0, 0.3);
+        const max: V3 = alongX ? [x + ax + s1, y1, z + bz] : [x + bx, y1, z + az + s1];
+        stone(out, min, max, dice, t, 0, 0.22);
       }
     }
   }
-  rubble(out, x, z, y, half + 0.04, 2, dice, t);
+  // The crown: a block on three of the four corners, the fourth one fallen.
+  const fallen = dice.int(4);
+  const crownY = y + courses * course;
+  [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].forEach(([sx, sz], i) => {
+    if (i === fallen) return;
+    const cx = x + (sx as number) * (half - 0.11);
+    const cz = z + (sz as number) * (half - 0.11);
+    stone(
+      out,
+      [cx - 0.11, crownY, cz - 0.11],
+      [cx + 0.11, crownY + 0.2, cz + 0.11],
+      dice,
+      t,
+      0.6,
+      0.22,
+    );
+  });
 }
 
 /** An arch: two pillars and a lintel, from (ax, az) to (bx, bz). */
@@ -310,88 +323,67 @@ function arch(
 ): void {
   const alongX = Math.abs(bx - ax) > Math.abs(bz - az);
   const span = Math.max(Math.abs(bx - ax), Math.abs(bz - az));
-  const pillar = span > 0.8 ? 0.3 : 0.22;
-  const depth = span > 0.8 ? 0.34 : 0.26;
-  const height = span > 0.8 ? 1.25 : 0.95;
-  const course = height / 5;
+  const wide = span > 0.8;
+  const pillar = wide ? 0.3 : 0.24;
+  const depth = wide ? 0.32 : 0.26;
+  const height = wide ? 1.15 : 0.9;
   const pillarAt = (px: number, pz: number) => {
-    for (let k = 0; k < 5; k++) {
-      const w = pillar * (k % 2 === 0 ? 1 : 0.94);
-      const d = depth * (k % 2 === 0 ? 0.96 : 1);
-      const hx = alongX ? w / 2 : d / 2;
-      const hz = alongX ? d / 2 : w / 2;
+    // Two tall blocks per pillar.
+    for (let k = 0; k < 2; k++) {
+      const hx = alongX ? pillar / 2 : depth / 2;
+      const hz = alongX ? depth / 2 : pillar / 2;
+      const y0 = y + (k * height) / 2;
       stone(
         out,
-        [px - hx, y + k * course, pz - hz],
-        [px + hx, y + (k + 1) * course - 0.008, pz + hz],
+        [px - hx, y0, pz - hz],
+        [px + hx, y0 + height / 2 - 0.012, pz + hz],
         dice,
         t,
-        0.05,
+        0,
+        0.22,
       );
     }
   };
   pillarAt(ax, az);
   pillarAt(bx, bz);
-  // Lintel in two or three blocks, one of them sometimes fallen.
-  const pieces = span > 0.8 ? 3 : 2;
-  const len = span + pillar;
-  const startX = Math.min(ax, bx) - (alongX ? pillar / 2 : depth / 2);
-  const startZ = Math.min(az, bz) - (alongX ? depth / 2 : pillar / 2);
-  const broken = dice.next() < 0.35 ? dice.int(pieces) : -1;
-  for (let p = 0; p < pieces; p++) {
-    if (p === broken && p !== 1) continue;
-    const s0 = (p / pieces) * len;
-    const s1 = ((p + 1) / pieces) * len - 0.008;
-    const y0 = y + height;
-    const y1 = y0 + course * 1.1;
-    const min: V3 = alongX ? [startX + s0, y0, startZ] : [startX, y0, startZ + s0];
-    const max: V3 = alongX ? [startX + s1, y1, startZ + depth] : [startX + depth, y1, startZ + s1];
-    stone(out, min, max, dice, t, 0.5);
-  }
-  // Corbels under the lintel round the opening off.
-  const inner = 0.09;
-  for (const [px, pz, sgn] of [
-    [ax, az, 1],
-    [bx, bz, -1],
-  ] as const) {
-    const ox = alongX ? sgn * (pillar / 2 + inner / 2) : 0;
-    const oz = alongX ? 0 : sgn * (pillar / 2 + inner / 2);
-    const hx = alongX ? inner / 2 : depth / 2 - 0.02;
-    const hz = alongX ? depth / 2 - 0.02 : inner / 2;
-    stone(
-      out,
-      [px + ox - hx, y + height - course * 0.8, pz + oz - hz],
-      [px + ox + hx, y + height - 0.004, pz + oz + hz],
-      dice,
-      t,
-      0,
-    );
-  }
-  rubble(out, (ax + bx) / 2, (az + bz) / 2, y, 0.4, 2, dice, t);
+  // One lintel across the top, a little longer than the span.
+  const len = span + pillar + 0.08;
+  const midX = (ax + bx) / 2;
+  const midZ = (az + bz) / 2;
+  const hx = alongX ? len / 2 : depth / 2 + 0.01;
+  const hz = alongX ? depth / 2 + 0.01 : len / 2;
+  stone(
+    out,
+    [midX - hx, y + height, midZ - hz],
+    [midX + hx, y + height + 0.24, midZ + hz],
+    dice,
+    t,
+    0.55,
+    0.22,
+  );
+  rubble(out, midX, midZ, y, 0.36, 1, dice, t);
 }
 
-/** A low broken wall across the block, with fallen blocks around it. */
+/** A low broken wall across the block: two courses of long blocks, the top one broken. */
 function wall(out: MeshBuilder, x: number, z: number, y: number, dice: Dice, t: Tones): void {
   const alongX = dice.next() < 0.5;
-  const course = 0.18;
-  const thick = 0.22;
-  const counts = [4, 3, 2];
-  counts.forEach((n, k) => {
-    const len = 0.84;
-    const step = len / 4;
-    const start = -len / 2 + (k % 2) * step * 0.5;
-    for (let p = 0; p < n; p++) {
-      if (k > 0 && dice.next() < 0.25) continue;
-      const s0 = start + p * step;
-      const s1 = s0 + step - 0.008;
-      const y0 = y + k * course;
-      const y1 = y0 + course - 0.008;
-      const min: V3 = alongX ? [x + s0, y0, z - thick / 2] : [x - thick / 2, y0, z + s0];
-      const max: V3 = alongX ? [x + s1, y1, z + thick / 2] : [x + thick / 2, y1, z + s1];
-      stone(out, min, max, dice, t, k === n - 1 ? 0.4 : 0.15);
-    }
-  });
-  rubble(out, x, z, y, 0.32, 3, dice, t);
+  const course = 0.26;
+  const thick = 0.24;
+  const runs: [number, number, number][] = [
+    // course, start, end (along the wall)
+    [0, -0.42, 0.02],
+    [0, 0.03, 0.42],
+    [1, -0.42, -0.12],
+    [1, -0.11, 0.18],
+  ];
+  for (const [k, s0, s1] of runs) {
+    const y0 = y + k * course;
+    const y1 = y0 + course - 0.012;
+    const min: V3 = alongX ? [x + s0, y0, z - thick / 2] : [x - thick / 2, y0, z + s0];
+    const max: V3 = alongX ? [x + s1, y1, z + thick / 2] : [x + thick / 2, y1, z + s1];
+    stone(out, min, max, dice, t, k === 1 ? 0.5 : 0.1, 0.22);
+  }
+  rubble(out, x, z, y, 0.3, 2, dice, t);
 }
 
 function rubble(
