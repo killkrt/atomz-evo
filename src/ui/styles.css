@@ -3,12 +3,13 @@
 @theme {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-ink: #1f262c;
-  --color-ink-soft: #5b6670;
-  --color-panel: rgb(255 255 255 / 0.72);
-  --color-panel-strong: rgb(255 255 255 / 0.9);
-  --color-line: rgb(31 38 44 / 0.1);
-  --color-accent: #1f262c;
+  /* Defaults only: the values come from the design tokens in app/palette.ts at start-up. */
+  --color-ink: #22302c;
+  --color-ink-soft: #56665f;
+  --color-panel: rgb(250 252 248 / 0.72);
+  --color-panel-strong: rgb(252 253 250 / 0.9);
+  --color-line: rgb(34 48 44 / 0.1);
+  --color-accent: #22302c;
 }
 
 html,
@@ -17,7 +18,7 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #dfe4e8;
+  background: linear-gradient(to bottom, var(--sky-top, #7fa89e), var(--sky-horizon, #cfdccf));
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;

@@ -33,6 +33,16 @@ export const citadel: MapDefinition = {
     '.......t',
     '.b....t.',
   ],
+  dressing: [
+    '.2......', //
+    '1.......',
+    '..soss..',
+    '..s..s..',
+    '..s..s..',
+    '..ssos..',
+    '.......2',
+    '......1.',
+  ],
 };
 
 /** Broad steps down a hillside: every step pours onto the one below. */
@@ -60,6 +70,15 @@ export const terraces: MapDefinition = {
     '........',
     '.......w',
     '.....ww.',
+  ],
+  dressing: [
+    '3.......', //
+    '.ss.....',
+    '..ss....',
+    '..2ss...',
+    '....ss..',
+    '.....s..',
+    '........',
   ],
 };
 
@@ -91,6 +110,16 @@ export const basin: MapDefinition = {
     '........',
     '.t....r.',
   ],
+  dressing: [
+    '.o....2.', //
+    '........',
+    '..ssss..',
+    '..s..s..',
+    '..s..s..',
+    '..ssss..',
+    '........',
+    '.2....a.',
+  ],
 };
 
 /** A long ridge with one peak splits two plains of different height. */
@@ -118,6 +147,15 @@ export const ridge: MapDefinition = {
     '.........',
     '.w.......',
     '......t..',
+  ],
+  dressing: [
+    '..2......', //
+    '.l.......',
+    '.........',
+    '.sssssss.',
+    '.........',
+    '.........',
+    '......2..',
   ],
 };
 
@@ -155,6 +193,19 @@ export const archipelago: MapDefinition = {
     '..........',
     'b........t',
   ],
+  dressing: [
+    '2.........', //
+    '...ssss...',
+    '..........',
+    '.s......s.',
+    '.s......s.',
+    '.sss..sss.',
+    '.s......s.',
+    '.s......s.',
+    '..........',
+    '...ssss...',
+    '.........2',
+  ],
 };
 
 /** A lattice of thin paths: one Pulverize in the right place splits it in two. */
@@ -186,6 +237,17 @@ export const lattice: MapDefinition = {
     '.........',
     '.........',
     'b.......t',
+  ],
+  dressing: [
+    '2........', //
+    '.........',
+    '..s...s..',
+    's.s.s.s.s',
+    'sssssssss',
+    's.s.s.s.s',
+    '..s...s..',
+    '.........',
+    '........2',
   ],
 };
 

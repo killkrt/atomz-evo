@@ -62,6 +62,15 @@ export function Hud() {
         </section>
         {playing && (
           <div className="pointer-events-auto flex gap-2">
+            <Button
+              aria-label={strings.resetView}
+              title={strings.resetView}
+              data-testid="reset-view"
+              className="!px-0"
+              onClick={() => controller.resetView()}
+            >
+              <ResetViewIcon />
+            </Button>
             <Button onClick={() => controller.restart()}>{strings.restart}</Button>
             <Button onClick={() => controller.toSetup()}>{strings.newMatch}</Button>
           </div>
@@ -153,5 +162,26 @@ function Countdown({ deadline }: { deadline: number }) {
     >
       {strings.secondsLeft(s)}
     </span>
+  );
+}
+
+/** A circling arrow around a dot: back to the default view. */
+function ResetViewIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+    </svg>
   );
 }

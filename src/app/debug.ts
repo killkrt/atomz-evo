@@ -12,7 +12,7 @@ import {
   SPELLS,
 } from '../engine/index.ts';
 import { curatedIslands, randomMapId, testMaps } from '../maps/index.ts';
-import type { CameraPose, GreyboxRenderer } from '../render/greybox.ts';
+import type { BoardRenderer, CameraPose, FrameStats, QualityTier } from '../render/renderer.ts';
 import { controller } from './controller.ts';
 import { defaultSetup, type MatchSetup, type SeatKind, useHud } from './store.ts';
 
@@ -49,6 +49,17 @@ export interface DebugApi {
   stepAnimation(ms: number): Promise<void>;
   camera(): CameraPose | null;
   setCamera(pose: Partial<CameraPose>): void;
+  /** Eases the camera back to the default view. */
+  resetCamera(): void;
+  /** Fixes a quality tier (no automatic step-down). */
+  setQuality(tier: QualityTier): void;
+  quality(): QualityTier | null;
+  /** The cells the terrain marks as hovered and pressed (-1 for none). */
+  pointerMarks(): { hovered: number; pressed: number } | null;
+  /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
+  setAmbientTime(seconds: number | null): void;
+  /** Draw calls and triangles of a frame that also draws the shadows. */
+  frameStats(): Promise<FrameStats | null>;
   lastEvents(): unknown[];
 }
 
@@ -79,7 +90,7 @@ function setupOf(d: DebugSetup): MatchSetup {
   return { ...defaultSetup, spells: 'off', ...rest, seats };
 }
 
-export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
+export function installDebug(getRenderer: () => BoardRenderer | null): void {
   const api: DebugApi = {
     maps: [...curatedIslands, ...testMaps].map((m) => m.id),
     randomMapId: (seed, players) => randomMapId(seed, players),
@@ -157,6 +168,12 @@ export function installDebug(getRenderer: () => GreyboxRenderer | null): void {
     },
     camera: () => getRenderer()?.getCamera() ?? null,
     setCamera: (pose) => getRenderer()?.setCamera(pose),
+    resetCamera: () => getRenderer()?.resetCamera(true),
+    setQuality: (tier) => getRenderer()?.setQuality(tier),
+    quality: () => getRenderer()?.quality ?? null,
+    pointerMarks: () => getRenderer()?.pointerMarks ?? null,
+    setAmbientTime: (seconds) => getRenderer()?.setAmbientTime(seconds),
+    frameStats: async () => (await getRenderer()?.measureFrame()) ?? null,
     lastEvents: () => [...controller.events],
   };
   window.__atom = api;
