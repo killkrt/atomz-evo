@@ -111,7 +111,7 @@ async function main(): Promise<void> {
         if (vp === desktop) await shoot(page, `${vp.name}-02-${map.id}-start`);
         await setup(page, map.id, 4, movesFor(map.id, 4, 40, 3));
         await shoot(page, `${vp.name}-03-${map.id}-midgame`);
-        if (vp === desktop) {
+        if (vp === desktop || map.id === 'basin-ridge') {
           const angles = [
             { yaw: Math.PI * 0.75, pitch: 0.65 },
             { yaw: Math.PI * 1.25, pitch: 1.15 },
@@ -149,10 +149,17 @@ async function main(): Promise<void> {
       await settle(page);
       await shoot(page, `${vp.name}-05-count-badges`);
 
-      // A long chain caught mid-flight.
-      const chain = findChainSetup('flat', 3);
-      if (chain) {
-        await setup(page, 'flat', 3, chain.moves);
+      // Long chains caught mid-flight, on flat ground and across two levels.
+      for (const [mapId, players] of [
+        ['flat', 3],
+        ['two-levels', 2],
+      ] as const) {
+        const chain = findChainSetup(mapId, players, mapId === 'flat' ? 7 : 4);
+        if (!chain) {
+          console.error(`  no chain found on ${mapId} for the mid-flight shot`);
+          continue;
+        }
+        await setup(page, mapId, players, chain.moves);
         // The animation clock is stopped and stepped to the middle of waves 1, 2 and 3.
         await page.evaluate(() => {
           window.__atom.setSpeed(1);
@@ -161,19 +168,17 @@ async function main(): Promise<void> {
         await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
         for (const [i, ms] of [450, 403, 371].entries()) {
           await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
-          await shoot(page, `${vp.name}-06-chain-midflight${i + 1}`);
+          await shoot(page, `${vp.name}-06-${mapId}-chain-midflight${i + 1}`);
         }
         await page.evaluate(() => {
           window.__atom.setManualClock(false);
           window.__atom.setSpeed(0);
         });
         await page.evaluate(() => window.__atom.idle());
-      } else {
-        console.error('  no chain found for the mid-flight shot');
       }
 
-      if (vp === desktop) {
-        // A chain on two levels that loops and is cut, frame by frame.
+      {
+        // A chain in the basin that loops and is cut: frame by frame on desktop, then the notice.
         const loop = findChainSetup('basin-ridge', 2, 5, true);
         if (loop) {
           await setup(page, 'basin-ridge', 2, loop.moves);
@@ -185,7 +190,9 @@ async function main(): Promise<void> {
           // Frames until the chain is over, including the cut at the end.
           for (let f = 0; f < 40; f++) {
             await page.evaluate(() => window.__atom.stepAnimation(200));
-            await shoot(page, `${vp.name}-08-loop-frame${String(f).padStart(2, '0')}`);
+            if (vp === desktop) {
+              await shoot(page, `${vp.name}-08-loop-frame${String(f).padStart(2, '0')}`);
+            }
             if (!(await page.evaluate(() => window.__atom.busy()))) break;
           }
           await page.evaluate(() => window.__atom.setManualClock(false));

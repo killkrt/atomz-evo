@@ -6,7 +6,6 @@ import { MAX_PLAYERS, MIN_PLAYERS } from '../engine/index.ts';
 import { testMaps } from '../maps/index.ts';
 import { Button } from './Button.tsx';
 import { useOccupy } from './occupy.ts';
-import { PlayerDot } from './PlayerDot.tsx';
 
 const playerOptions = Array.from(
   { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
@@ -58,12 +57,6 @@ export function SetupPanel() {
               >
                 {n}
               </button>
-            ))}
-          </div>
-          <div className="mt-3 flex h-4 items-center gap-1.5" aria-hidden="true">
-            {Array.from({ length: setup.players }, (_, p) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: one dot per seat
-              <PlayerDot key={p} player={p} size={10} />
             ))}
           </div>
         </fieldset>

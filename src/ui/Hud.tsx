@@ -101,7 +101,10 @@ function TurnBar({
       </output>
       {/* One line under the pill: a notice about the last move, else the controls hint. */}
       {notice ? (
-        <p data-testid="notice" className="text-[14px] font-medium text-ink">
+        <p
+          data-testid="notice"
+          className="rounded-full bg-ink px-4 py-1.5 text-[14px] font-semibold text-white shadow-sm"
+        >
           {notice}
         </p>
       ) : (
