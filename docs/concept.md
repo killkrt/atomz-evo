@@ -71,7 +71,7 @@ A match is played in one of two modes, chosen when setting up the match. **Class
 - **A point is an enemy pawn captured.** When a burst captures a cell owned by an opponent, the bursting player scores one point for every pawn that was already on that cell. With Convert, they score one point for every pawn converted. Capturing an empty cell scores nothing, and so do the pawn that arrives with the burst, Remove and Pulverize. Points are never lost, not even when the board turns against the player.
 - **The target is the island's capacity**: the total of the capacities of all its playable cells, which is how many pawns the island holds at rest (for example Citadel 148, Lattice 108). It depends only on the shape of the island, so every map, curated or random, has its own target. It is set when the match starts and stays the same when Pulverize shrinks the map.
 - **The check works like the stop of a chain** (§3.4). It is made at the end of each wave and after a spell's effect: the wave in which the target is reached is completed, then the match ends. If several players pass the target in the same wave, which can happen only after a Pulverize, the one with more points wins. On a tie, the winner is the first of them in turn order, starting from the player who aimed the spell.
-- **Eliminations come first.** At the end of a wave the players left without pawns are out before the target is checked (M5). A player knocked out in that wave cannot win on points, and when only one player is left, they win as the last one standing, even if they also reached the target in that wave.
+- **Eliminations come first.** At the end of a wave the players left without pawns are out before the target is checked (decided in M5, confirmed by the user at the M5 review). A player knocked out in that wave cannot win on points, and when only one player is left, they win as the last one standing, even if they also reached the target in that wave.
 - In the balance lab (M5, greedy bots, [balance report](balance-report.md#points-mode-m5)) 58–98% of points matches end on points, depending on the island and the number of players, the median around turn 85–215; the rest end by elimination first. With four players the mode shortens the longest matches the most: on Archipelago the median goes from 422 turns to 241, on Sunken Garden from 327 to 137.
 
 ### 3.7 Captured pawns
@@ -132,7 +132,7 @@ The list of spells is expected to grow.
 ## 6. Players and AI
 
 - Each of the 2–6 seats is taken by either a **human** or an **AI** player, in any combination.
-- Human players share **the same device** and pass the turn to each other. There is no online play. When the turn passes from one human to another, the screen shows the next player's mark and name for a moment, without stopping play.
+- Human players share **the same device** and pass the turn to each other. There is no online play. When the turn passes from one human to another, the screen shows the next player's mark and name for a moment, without stopping play (confirmed at the M5 review: no hand-over screen to tap through).
 - The player can create **several AIs, each with its own name** and its own training history. An AI starts out clueless and gets stronger the more it trains, so difficulty comes naturally from picking a lightly or heavily trained AI as opponent.
 - An AI **learns by playing against itself**. Training is a feature the player starts and controls, not a hidden process.
 - Training matches can be **watched live**, at a speed from **0.5×** up to the maximum the machine allows.
