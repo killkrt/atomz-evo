@@ -83,7 +83,7 @@ void main() {
   float alpha;
   if (style < 0.5) {
     // Frame: a crisp band just inside the edge.
-    alpha = smoothstep(-0.06 - aa, -0.06, d) * inside;
+    alpha = smoothstep(-0.045 - aa, -0.045, d) * inside;
   } else if (style < 1.5) {
     // Rim glow (hover).
     alpha = inside * (0.28 + 0.72 * smoothstep(-0.2, -0.01, d));
@@ -101,7 +101,7 @@ void main() {
     float fill = 1.0 - smoothstep(-saa, saa, s);
     float pool = inside * (1.0 - smoothstep(0.0, 0.5, length(vUv))) ;
     // vStyle.z: 0 at rest, 1 on a full cell (stronger fill).
-    alpha = max(line * 0.92, max(fill * mix(0.06, 0.1, vStyle.z), pool * 0.06));
+    alpha = max(line, max(fill * mix(0.06, 0.1, vStyle.z), pool * 0.06));
   } else {
     // Spell sigil: a ring of dashes turning slowly, with a soft inner disc.
     float r = length(vUv);
@@ -112,7 +112,10 @@ void main() {
     float disc = (1.0 - smoothstep(0.2, 0.36, r)) * 0.22;
     alpha = max(max(ring * dashes, inner * 0.7), disc);
   }
-  gl_FragColor = vec4(vColour.rgb, alpha * vColour.a);
+  vec3 rgb = vColour.rgb;
+  // Owner lines a shade deeper, so a light colour on pale stone stays itself, not a pastel.
+  if (style < 0.5 || (style > 2.5 && style < 3.5)) rgb *= 0.84;
+  gl_FragColor = vec4(rgb, alpha * vColour.a);
   #include <colorspace_fragment>
 }
 `,

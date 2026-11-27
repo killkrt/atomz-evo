@@ -56,8 +56,10 @@ varying vec2 vUv;
 void main() {
   vec4 texel = texture2D( tDiffuse, vUv );
   float m = max( max( texel.r, texel.g ), texel.b );
-  float alpha = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, m );
-  gl_FragColor = mix( vec4( defaultColor.rgb, defaultOpacity ), texel, alpha );
+  // Only the light above the threshold spreads: a hot core glows, the rest of an orb
+  // does not, so a board full of orbs is not washed in their colour.
+  float excess = max( m - luminosityThreshold, 0.0 ) * smoothstep( 0.0, smoothWidth, m - luminosityThreshold );
+  gl_FragColor = vec4( texel.rgb * ( excess / max( m, 1e-3 ) ), 1.0 );
 }`;
 
 export interface BloomSettings {

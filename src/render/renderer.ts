@@ -700,7 +700,7 @@ export class BoardRenderer {
       if (o >= 0) {
         this.ownerColour(c, o, colour);
         overlay.emblem(c, colour, o, full ? 1 : 0, 0.95);
-        overlay.frame(c, full ? colour : null, 0.8);
+        overlay.frame(c, full ? colour : null, 1);
       } else {
         overlay.emblem(c, null, 0, 0);
         overlay.frame(c, null);
@@ -1260,8 +1260,8 @@ export class BoardRenderer {
       if (this.view.owner[c] === player && this.view.alive[c]) cells.push(c);
     }
     if (cells.length === 0) return;
-    // Every owned cell flares at once.
-    for (const c of cells) this.burstEffect(c, player, 99);
+    // Every owned cell sends up a ring of light.
+    for (const c of cells) this.landing(c, player, 0.9);
     if (this.reducedMotion) return;
     const rockets = 10;
     for (let k = 0; k < rockets; k++) {
@@ -1292,15 +1292,15 @@ export class BoardRenderer {
         x: p.x,
         y: apex,
         z: p.z,
-        size: 0.9,
-        sizeEnd: 2.4,
+        size: 0.5,
+        sizeEnd: 1.3,
         colour: hue,
-        intensity: 1.6,
-        alpha: 0.8,
-        life: 0.45,
+        intensity: 1.4,
+        alpha: 0.7,
+        life: 0.35,
         delay: delay + rise,
       });
-      for (let s = 0; s < 34; s++) {
+      for (let s = 0; s < 24; s++) {
         const a = this.rand() * Math.PI * 2;
         const b = Math.acos(2 * this.rand() - 1);
         const sp = 2.2 + this.rand() * 1.2;
@@ -1314,12 +1314,12 @@ export class BoardRenderer {
           vz: Math.sin(b) * Math.sin(a) * sp,
           gravity: 1.6,
           drag: 0.35,
-          size: 0.26,
-          sizeEnd: 0.1,
+          size: 0.22,
+          sizeEnd: 0.08,
           colour: hue,
-          intensity: 2,
+          intensity: 1.5,
           alpha: 1,
-          alphaEnd: 0.25,
+          alphaEnd: 0,
           life: 1.3 + this.rand() * 0.5,
           delay: delay + rise,
         });
@@ -1613,7 +1613,7 @@ export class BoardRenderer {
       const bob = calm ? 0 : 0.018 * Math.sin(seconds * 1.7 + c * 0.9);
       const throb = full ? 0.5 + 0.5 * Math.sin(seconds * 7.5 + c) : 0;
       const pop = 1 + 0.32 * (this.pops[c] as number);
-      const victory = this.winner === o ? 0.1 + 0.06 * Math.sin(seconds * 3 + c) : 0;
+      const victory = this.winner === o ? 0.04 * Math.sin(seconds * 3 + c) : 0;
       let glow = 1 + (full ? 0.06 + 0.16 * throb : 0) + victory;
       glow *= 1 - 0.45 * Math.min(1, frost * 1.6);
       const size = pop * (full && !calm ? 1 + 0.05 * throb : 1);

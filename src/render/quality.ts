@@ -29,7 +29,7 @@ export const QUALITY: Readonly<Record<QualityTier, QualitySettings>> = {
     clouds: 22,
     islets: 6,
     birds: 7,
-    bloom: { enabled: true, strength: 0.7, radius: 0.1 },
+    bloom: { enabled: true, strength: 2.4, radius: 0.1 },
   },
   medium: {
     pixelRatio: 1.5,
@@ -38,7 +38,7 @@ export const QUALITY: Readonly<Record<QualityTier, QualitySettings>> = {
     clouds: 14,
     islets: 4,
     birds: 5,
-    bloom: { enabled: true, strength: 0.7, radius: 0.1 },
+    bloom: { enabled: true, strength: 2.4, radius: 0.1 },
   },
   low: {
     pixelRatio: 1,
