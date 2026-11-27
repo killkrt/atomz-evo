@@ -5,7 +5,15 @@
  */
 
 import * as THREE from 'three';
-import type { Board, MatchEvent } from '../engine/index.ts';
+import {
+  type Board,
+  type BurstThreshold,
+  limitFor,
+  type MatchEvent,
+  SPELLS,
+  type SpellKind,
+} from '../engine/index.ts';
+import type { Island, Scenery } from '../maps/index.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
 
 export interface RendererColors {
@@ -15,6 +23,10 @@ export interface RendererColors {
   readonly side: string;
   readonly edge: string;
   readonly hover: string;
+  /** Top colour of a block taken by scenery, per kind. */
+  readonly scenery: Readonly<Record<Scenery, string>>;
+  /** Tint of the cells a spell can be aimed at. */
+  readonly target: string;
 }
 
 export interface RendererOptions {
@@ -25,6 +37,8 @@ export interface RendererOptions {
   readonly onCellTap: (cell: number) => void;
   /** Whether a hovered cell should be highlighted as playable. */
   readonly isPlayable: (cell: number) => boolean;
+  /** Short label of each spell for its marker on the board (interface text). */
+  readonly spellLabels: Readonly<Record<SpellKind, string>>;
 }
 
 export interface Insets {
@@ -97,6 +111,8 @@ interface Step {
   flights: Flight[];
   /** Cells that burst in this step; they are lit while it plays. */
   bursting?: readonly number[];
+  /** A cell crumbling away while this step plays (Pulverize). */
+  crumbling?: number;
   end: () => void;
 }
 
@@ -112,13 +128,27 @@ export class GreyboxRenderer {
   private readonly resizeObserver: ResizeObserver;
 
   private board: Board | null = null;
-  private view: BoardView = emptyView(0);
+  private island: Island | null = null;
+  private threshold: BurstThreshold = 'over';
+  private view: BoardView = emptyView(new Int32Array(0));
   private columns: THREE.InstancedMesh | null = null;
   private labels: (HTMLDivElement | null)[] = [];
   private pops: Float32Array = new Float32Array(0);
   private flash: Float32Array = new Float32Array(0);
   private frames: THREE.InstancedMesh | null = null;
   private burstRings: THREE.InstancedMesh | null = null;
+  private chevrons: THREE.InstancedMesh | null = null;
+  /** Source and target cell of each chevron (one per outlet of the board). */
+  private chevronLinks: Int32Array = new Int32Array(0);
+  private chevronMatrices: THREE.Matrix4[] = [];
+  private columnMatrices: THREE.Matrix4[] = [];
+  private spellMarkers: THREE.InstancedMesh | null = null;
+  private spellLabels: (HTMLDivElement | null)[] = [];
+  /** Spell markers growing in (1 → 0) or shrinking out (-1 → 0). */
+  private spellPops: Float32Array = new Float32Array(0);
+  /** Cells a spell can be aimed at now, or null outside the targeting step. */
+  private targets: Uint8Array | null = null;
+  private edges: THREE.LineSegments | null = null;
   /** Corner points of the island, for framing it exactly. */
   private outline: THREE.Vector3[] = [];
   /** The match is won: the board stops showing full cells. */
@@ -252,28 +282,45 @@ export class GreyboxRenderer {
 
   private readonly sun: THREE.DirectionalLight;
 
-  /** Replaces the board and shows `view` at once, without animation. */
-  setBoard(board: Board, view: BoardView): void {
+  /**
+   * Replaces the island and shows `view` at once, without animation.
+   * `targets` lists the cells a waiting spell can be aimed at, if any.
+   */
+  setIsland(
+    island: Island,
+    view: BoardView,
+    threshold: BurstThreshold,
+    targets: readonly number[] | null = null,
+  ): void {
     this.cancelAnimation();
+    const board = island.board;
+    this.island = island;
     this.board = board;
+    this.threshold = threshold;
     this.view = copyView(view);
     this.shadowDirty = true;
     this.pops = new Float32Array(board.cellCount);
     this.flash = new Float32Array(board.cellCount);
+    this.spellPops = new Float32Array(board.cellCount);
     this.over = false;
     this.hovered = -1;
-    this.buildTerrain(board);
+    this.targets = null;
+    if (targets) this.setTargets(targets);
+    this.buildTerrain(island);
     for (const l of this.labels) l?.remove();
     this.labels = new Array(board.cellCount).fill(null);
+    for (const l of this.spellLabels) l?.remove();
+    this.spellLabels = new Array(board.cellCount).fill(null);
     this.resetCamera();
   }
 
-  /** Shows a view at once, dropping any animation in progress. */
-  setView(view: BoardView): void {
-    this.cancelAnimation();
-    this.shadowDirty = true;
-    this.over = false;
-    this.view = copyView(view);
+  private setTargets(cells: readonly number[] | null): void {
+    if (!cells || !this.board) {
+      this.targets = null;
+      return;
+    }
+    this.targets = new Uint8Array(this.board.cellCount);
+    for (const c of cells) this.targets[c] = 1;
   }
 
   /** Animation speed multiplier. 0 means instant. */
@@ -377,6 +424,7 @@ export class GreyboxRenderer {
     canvas.removeEventListener('pointerleave', this.onPointerLeave);
     canvas.removeEventListener('wheel', this.onWheel);
     for (const l of this.labels) l?.remove();
+    for (const l of this.spellLabels) l?.remove();
     this.renderer.dispose();
   }
 
@@ -392,55 +440,45 @@ export class GreyboxRenderer {
     return new THREE.Vector3(board.x[cell] as number, this.cellTopY(cell), board.z[cell] as number);
   }
 
-  private buildTerrain(board: Board): void {
+  private buildTerrain(island: Island): void {
     for (const child of [...this.boardGroup.children]) {
       this.boardGroup.remove(child);
       disposeObject(child);
     }
+    const board = island.board;
     const { colors } = this.opts;
     const n = board.cellCount;
 
-    // Columns: one instanced box per cell, from the base to its top.
+    // Columns: one instanced box per playable cell, from the base to its top.
     const box = new THREE.BoxGeometry(1, 1, 1);
     box.translate(0, 0.5, 0);
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
-    // Side faces darker than tops so that levels read clearly.
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vTopness;')
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvTopness = step(0.5, normal.y);',
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vTopness;')
-        .replace(
-          '#include <color_fragment>',
-          '#include <color_fragment>\n diffuseColor.rgb *= mix(0.72, 1.0, vTopness);',
-        );
-    };
-    const columns = new THREE.InstancedMesh(box, material, n);
+    const material = columnMaterial();
+    const columns = new THREE.InstancedMesh(box, material, Math.max(1, n));
     columns.castShadow = true;
     columns.receiveShadow = true;
     const m = new THREE.Matrix4();
     let maxTop = 0;
     this.outline = [];
+    this.columnMatrices = [];
     for (let c = 0; c < n; c++) {
       const top = this.cellTopY(c);
-      maxTop = Math.max(maxTop, top);
       const x = board.x[c] as number;
       const z = board.z[c] as number;
-      m.makeScale(0.98, top - BASE_Y, 0.98);
-      m.setPosition(x, BASE_Y, z);
-      columns.setMatrixAt(c, m);
+      const cm = new THREE.Matrix4().makeScale(0.98, top - BASE_Y, 0.98).setPosition(x, BASE_Y, z);
+      this.columnMatrices.push(cm);
+      columns.setMatrixAt(c, cm);
+    }
+    for (const t of island.tiles) {
+      const top = t.height * LEVEL_HEIGHT;
+      maxTop = Math.max(maxTop, top);
       for (const [dx, dz] of [
         [-0.5, -0.5],
         [0.5, -0.5],
         [0.5, 0.5],
         [-0.5, 0.5],
       ] as const) {
-        this.outline.push(new THREE.Vector3(x + dx, top + 0.4, z + dz));
-        this.outline.push(new THREE.Vector3(x + dx, BASE_Y, z + dz));
+        this.outline.push(new THREE.Vector3(t.x + dx, top + 0.4, t.z + dz));
+        this.outline.push(new THREE.Vector3(t.x + dx, BASE_Y, t.z + dz));
       }
     }
     this.columns = columns;
@@ -448,24 +486,32 @@ export class GreyboxRenderer {
     this.boardGroup.add(columns);
     columns.updateMatrixWorld(true);
 
-    // Outline of every column, for crisp edges.
-    const edgePositions: number[] = [];
-    for (let c = 0; c < n; c++) {
-      const x = board.x[c] as number;
-      const z = board.z[c] as number;
-      const top = this.cellTopY(c);
-      pushBoxEdges(edgePositions, x - 0.49, BASE_Y, z - 0.49, x + 0.49, top + 0.001, z + 0.49);
+    // Blocks taken by scenery: same columns, their own top colour, and a simple prop on top.
+    const blocked = island.tiles.filter((t) => t.scenery !== null);
+    if (blocked.length > 0) {
+      const rocks = new THREE.InstancedMesh(box, columnMaterial(), blocked.length);
+      rocks.castShadow = true;
+      rocks.receiveShadow = true;
+      const color = new THREE.Color();
+      blocked.forEach((t, i) => {
+        const top = t.height * LEVEL_HEIGHT - (t.scenery === 'water' ? 0.08 : 0);
+        rocks.setMatrixAt(i, m.makeScale(0.98, top - BASE_Y, 0.98).setPosition(t.x, BASE_Y, t.z));
+        rocks.setColorAt(i, color.set(colors.scenery[t.scenery as Scenery]));
+      });
+      this.boardGroup.add(rocks);
+      this.boardGroup.add(...sceneryProps(blocked));
     }
-    const edgeGeometry = new THREE.BufferGeometry();
-    edgeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(edgePositions, 3));
-    const edges = new THREE.LineSegments(
-      edgeGeometry,
+
+    // Outline of every block, for crisp edges.
+    this.edges = new THREE.LineSegments(
+      new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({ color: colors.edge, transparent: true, opacity: 0.55 }),
     );
-    this.boardGroup.add(edges);
+    this.buildEdges();
+    this.boardGroup.add(this.edges);
 
     // A chevron on each cell pointing to each of its outlets: which way pawns flow, and how
-    // many outlets (the capacity) the cell has. They take the owner's colour when the cell is full.
+    // many outlets (the capacity) the cell has. A pulverized cell takes its chevrons with it.
     const shape = new THREE.Shape();
     shape.moveTo(-0.13, 0);
     shape.lineTo(0.13, 0);
@@ -480,7 +526,8 @@ export class GreyboxRenderer {
       Math.max(1, chevronCount),
     );
     chevrons.count = chevronCount;
-    let k = 0;
+    this.chevronLinks = new Int32Array(chevronCount * 2);
+    this.chevronMatrices = [];
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     for (let c = 0; c < n; c++) {
@@ -493,15 +540,18 @@ export class GreyboxRenderer {
         const dz = (board.z[t] as number) - z;
         // Geometry points to -z; turn it to face (dx, dz).
         q.setFromAxisAngle(up, Math.atan2(-dx, -dz));
-        m.compose(
+        const cm = new THREE.Matrix4().compose(
           new THREE.Vector3(x + dx * 0.33, top + 0.006, z + dz * 0.33),
           q,
           new THREE.Vector3(1, 1, 1),
         );
-        chevrons.setMatrixAt(k, m);
-        k++;
+        this.chevronMatrices.push(cm);
+        this.chevronLinks[j * 2] = c;
+        this.chevronLinks[j * 2 + 1] = t;
       }
     }
+    this.chevrons = chevrons;
+    this.paintChevrons();
     this.boardGroup.add(chevrons);
 
     // A frame around the top of every full cell (one more pawn bursts it), in the owner's colour.
@@ -520,7 +570,11 @@ export class GreyboxRenderer {
     frameShape.holes.push(hole);
     const frameGeometry = new THREE.ShapeGeometry(frameShape);
     frameGeometry.rotateX(-Math.PI / 2);
-    const frames = new THREE.InstancedMesh(frameGeometry, new THREE.MeshBasicMaterial(), n);
+    const frames = new THREE.InstancedMesh(
+      frameGeometry,
+      new THREE.MeshBasicMaterial(),
+      Math.max(1, n),
+    );
     frames.setColorAt(0, new THREE.Color());
     this.frames = frames;
     this.boardGroup.add(frames);
@@ -536,16 +590,32 @@ export class GreyboxRenderer {
     this.burstRings = new THREE.InstancedMesh(
       ringGeometry,
       new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-      n,
+      Math.max(1, n),
     );
     this.burstRings.count = 0;
     this.boardGroup.add(this.burstRings);
 
+    // Spell markers: a pale crystal floating over the cell. Not glowing: the orbs are the
+    // only bright things on the board.
+    const crystal = new THREE.OctahedronGeometry(0.17, 0);
+    crystal.scale(1, 1.35, 1);
+    this.spellMarkers = new THREE.InstancedMesh(
+      crystal,
+      new THREE.MeshStandardMaterial({ color: '#f4efe2', roughness: 0.5, flatShading: true }),
+      Math.max(1, n),
+    );
+    this.spellMarkers.castShadow = true;
+    this.spellMarkers.count = 0;
+    this.spellMarkers.frustumCulled = false;
+    this.boardGroup.add(this.spellMarkers);
+
     // A soft ground disc under the island to catch its shadow.
-    const minX = Math.min(...board.x);
-    const maxX = Math.max(...board.x);
-    const minZ = Math.min(...board.z);
-    const maxZ = Math.max(...board.z);
+    const xs = island.tiles.map((t) => t.x);
+    const zs = island.tiles.map((t) => t.z);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
     this.center.set((minX + maxX) / 2, (maxTop + BASE_Y) / 2, (minZ + maxZ) / 2);
     this.radius = Math.hypot(maxX - minX + 1, maxZ - minZ + 1) / 2;
     const shadowCatcher = new THREE.Mesh(
@@ -570,6 +640,67 @@ export class GreyboxRenderer {
     this.sun.target.position.copy(this.center);
   }
 
+  /** Outlines of the blocks still on the map. */
+  private buildEdges(): void {
+    const island = this.island;
+    const edges = this.edges;
+    if (!island || !edges) return;
+    const positions: number[] = [];
+    for (const t of island.tiles) {
+      if (t.cell >= 0 && !this.view.alive[t.cell]) continue;
+      const top = t.height * LEVEL_HEIGHT - (t.scenery === 'water' ? 0.08 : 0);
+      pushBoxEdges(positions, t.x - 0.49, BASE_Y, t.z - 0.49, t.x + 0.49, top + 0.001, t.z + 0.49);
+    }
+    edges.geometry.dispose();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    edges.geometry = g;
+  }
+
+  /** Hides the chevrons of pulverized cells and those pointing at them. */
+  private paintChevrons(): void {
+    const chevrons = this.chevrons;
+    if (!chevrons) return;
+    const alive = this.view.alive;
+    for (let j = 0; j < this.chevronMatrices.length; j++) {
+      const from = this.chevronLinks[j * 2] as number;
+      const to = this.chevronLinks[j * 2 + 1] as number;
+      const show = alive[from] === 1 && alive[to] === 1;
+      chevrons.setMatrixAt(j, show ? (this.chevronMatrices[j] as THREE.Matrix4) : ZERO);
+    }
+    chevrons.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Column matrices: pulverized cells are gone, a crumbling one sinks and shrinks. */
+  private placeColumns(): void {
+    const columns = this.columns;
+    const board = this.board;
+    if (!columns || !board) return;
+    const crumbling = this.active?.step.crumbling ?? -1;
+    const t = this.active ? Math.min(1, this.active.elapsed / this.active.step.duration) : 0;
+    const m = new THREE.Matrix4();
+    for (let c = 0; c < board.cellCount; c++) {
+      if (c === crumbling) {
+        const top = this.cellTopY(c);
+        const k = 1 - t * t;
+        m.makeScale(
+          0.98 * (0.4 + 0.6 * k),
+          Math.max(0.001, (top - BASE_Y) * k),
+          0.98 * (0.4 + 0.6 * k),
+        );
+        m.setPosition(board.x[c] as number, BASE_Y - t * 1.2, board.z[c] as number);
+        columns.setMatrixAt(c, m);
+      } else {
+        columns.setMatrixAt(
+          c,
+          this.view.alive[c] ? (this.columnMatrices[c] as THREE.Matrix4) : ZERO,
+        );
+      }
+    }
+    columns.instanceMatrix.needsUpdate = true;
+    columns.computeBoundingSphere();
+  }
+
   private paintColumns(): void {
     const board = this.board;
     const columns = this.columns;
@@ -580,10 +711,13 @@ export class GreyboxRenderer {
     const minH = Math.min(...heights);
     const hover = new THREE.Color(colors.hover);
     const flash = new THREE.Color('#7d868e');
+    const target = new THREE.Color(colors.target);
     const color = new THREE.Color();
+    const pulse = 0.5 + 0.12 * Math.sin(performance.now() / 260);
     for (let c = 0; c < board.cellCount; c++) {
       const level = Math.min(levels.length - 1, (board.height[c] as number) - minH);
       color.copy(levels[level] as THREE.Color);
+      if (this.targets?.[c]) color.lerp(target, pulse);
       if (c === this.hovered) color.lerp(hover, 0.7);
       const f = this.flash[c] as number;
       if (f > 0) color.lerp(flash, f);
@@ -633,11 +767,10 @@ export class GreyboxRenderer {
         while (i < events.length) {
           const g = events[i] as MatchEvent;
           if (
-            g.type === 'wave' ||
-            g.type === 'chainCut' ||
-            g.type === 'won' ||
-            g.type === 'turn' ||
-            g.type === 'placed'
+            g.type !== 'burst' &&
+            g.type !== 'transferred' &&
+            g.type !== 'captured' &&
+            g.type !== 'eliminated'
           )
             break;
           group.push(g);
@@ -700,6 +833,93 @@ export class GreyboxRenderer {
           flights,
           end: () => {
             for (const { cell } of e.cells) this.pops[cell] = 1;
+          },
+        });
+        i++;
+      } else if (
+        e.type === 'spellSpawned' ||
+        e.type === 'spellLost' ||
+        e.type === 'spellActivated'
+      ) {
+        applyEvent(sim, e);
+        const appear = e.type === 'spellSpawned';
+        steps.push({
+          duration: appear ? 320 : 120,
+          begin: () => {
+            applyEvent(this.view, e);
+            if (appear) this.spellPops[e.cell] = 1;
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
+      } else if (e.type === 'targetRequested' || e.type === 'targetChosen') {
+        const targets = e.type === 'targetRequested' ? e.targets : null;
+        steps.push({
+          duration: e.type === 'targetChosen' ? 200 : 0,
+          begin: () => {
+            this.setTargets(targets);
+            if (e.type === 'targetChosen') this.flash[e.cell] = 1;
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
+      } else if (e.type === 'pawnRemoved') {
+        // The removed pawn rises and fades away.
+        const owner = sim.owner[e.cell] as number;
+        applyEvent(sim, e);
+        const from = this.cellTop(e.cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+        steps.push({
+          duration: 700,
+          begin: () => applyEvent(this.view, e),
+          flights: [
+            {
+              from,
+              to: from.clone().add(new THREE.Vector3(0, 1.6, 0)),
+              arc: 0,
+              player: owner,
+              vanish: true,
+            },
+          ],
+          end: () => {
+            this.pops[e.cell] = 1;
+          },
+        });
+        i++;
+      } else if (e.type === 'converted') {
+        applyEvent(sim, e);
+        steps.push({
+          duration: 420,
+          begin: () => {
+            applyEvent(this.view, e);
+            this.pops[e.cell] = 1;
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
+      } else if (e.type === 'pulverized') {
+        // The block sinks and crumbles away; its pawns fade as they go.
+        applyEvent(sim, e);
+        const from = this.cellTop(e.cell).add(new THREE.Vector3(0, ORB_RADIUS + 0.2, 0));
+        const flights: Flight[] = [];
+        for (let r = 0; r < Math.min(e.pawns, 6); r++) {
+          const to = from.clone().add(new THREE.Vector3((r - 1) * 0.16, -1.6, 0));
+          flights.push({ from, to, arc: 0.3, player: e.owner, vanish: true });
+        }
+        steps.push({
+          duration: 950,
+          crumbling: e.cell,
+          begin: () => {
+            applyEvent(this.view, e);
+            this.shadowDirty = true;
+          },
+          flights,
+          end: () => {
+            this.paintChevrons();
+            this.buildEdges();
+            this.shadowDirty = true;
           },
         });
         i++;
@@ -803,10 +1023,13 @@ export class GreyboxRenderer {
       this.shadowDirty = this.animating;
     }
     this.paintColumns();
+    this.placeColumns();
     this.updateOrbs(now);
     this.paintBurstRings();
+    this.updateSpellMarkers(now);
     this.renderer.render(this.scene, this.camera);
     this.updateLabels();
+    this.updateSpellLabels(now);
     this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -814,6 +1037,7 @@ export class GreyboxRenderer {
     for (let c = 0; c < this.pops.length; c++) {
       this.pops[c] = Math.max(0, (this.pops[c] as number) - dt / 260);
       this.flash[c] = Math.max(0, (this.flash[c] as number) - dt / 400);
+      this.spellPops[c] = Math.max(0, (this.spellPops[c] as number) - dt / 320);
     }
   }
 
@@ -837,9 +1061,8 @@ export class GreyboxRenderer {
       if (n <= 0 || o < 0) continue;
       const layout = LAYOUTS[Math.min(n, 5)] as ReadonlyArray<readonly [number, number, number]>;
       const top = this.cellTop(c);
-      const cap = board.capacity[c] as number;
       // A cell one pawn away from bursting breathes gently.
-      const full = cap > 0 && n >= cap;
+      const full = this.isFull(c);
       const pulse = full ? 1 + 0.07 * Math.sin(now / 140 + c) : 1;
       const pop = 1 + 0.35 * (this.pops[c] as number);
       for (const [ox, oy, oz] of layout) {
@@ -902,12 +1125,11 @@ export class GreyboxRenderer {
     const board = this.board;
     const frames = this.frames;
     if (!board || !frames) return;
-    const { owner, count } = this.view;
+    const { owner } = this.view;
     const m = new THREE.Matrix4();
     for (let c = 0; c < board.cellCount; c++) {
       const o = owner[c] as number;
-      const cap = board.capacity[c] as number;
-      const full = !this.over && o >= 0 && cap > 0 && (count[c] as number) >= cap;
+      const full = !this.over && o >= 0 && this.isFull(c);
       const s = full ? 1 : 0;
       m.makeScale(s, s, s);
       m.setPosition(board.x[c] as number, this.cellTopY(c) + 0.008, board.z[c] as number);
@@ -916,6 +1138,73 @@ export class GreyboxRenderer {
     }
     frames.instanceMatrix.needsUpdate = true;
     if (frames.instanceColor) frames.instanceColor.needsUpdate = true;
+  }
+
+  /** One more pawn would burst the cell. */
+  private isFull(c: number): boolean {
+    const cap = this.view.capacity[c] as number;
+    if (cap <= 0 || this.view.owner[c] === -1) return false;
+    return (this.view.count[c] as number) >= limitFor(cap, this.threshold);
+  }
+
+  private spellTop(c: number, now: number): THREE.Vector3 {
+    const bob = 0.05 * Math.sin(now / 420 + c * 1.7);
+    return this.cellTop(c).add(new THREE.Vector3(0, 0.95 + bob, 0));
+  }
+
+  private updateSpellMarkers(now: number): void {
+    const markers = this.spellMarkers;
+    const board = this.board;
+    if (!markers || !board) return;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    let k = 0;
+    for (let c = 0; c < board.cellCount; c++) {
+      if ((this.view.spell[c] as number) < 0 || !this.view.alive[c]) continue;
+      const grow = 1 - (this.spellPops[c] as number);
+      q.setFromAxisAngle(UP, now / 900 + c);
+      const sz = Math.max(0.001, grow);
+      scale.set(sz, sz, sz);
+      m.compose(this.spellTop(c, now), q, scale);
+      markers.setMatrixAt(k++, m);
+    }
+    markers.count = k;
+    markers.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A small label naming the spell, just above each marker. */
+  private updateSpellLabels(now: number): void {
+    const board = this.board;
+    if (!board) return;
+    const layer = this.opts.labelLayer;
+    const width = layer.clientWidth;
+    const height = layer.clientHeight;
+    for (let c = 0; c < board.cellCount; c++) {
+      const k = this.view.spell[c] as number;
+      let label = this.spellLabels[c] ?? null;
+      if (k < 0 || !this.view.alive[c]) {
+        if (label) label.style.display = 'none';
+        continue;
+      }
+      if (!label) {
+        label = document.createElement('div');
+        label.className = 'spell-label';
+        label.dataset.cell = String(c);
+        layer.appendChild(label);
+        this.spellLabels[c] = label;
+      }
+      const spell = SPELLS[k] as SpellKind;
+      const text = this.opts.spellLabels[spell];
+      if (label.textContent !== text) label.textContent = text;
+      if (label.dataset.spell !== spell) label.dataset.spell = spell;
+      const p = this.spellTop(c, now)
+        .add(new THREE.Vector3(0, 0.32, 0))
+        .project(this.camera);
+      label.style.display = 'block';
+      label.style.opacity = String(1 - (this.spellPops[c] as number));
+      label.style.transform = `translate(${((p.x + 1) / 2) * width}px, ${((1 - p.y) / 2) * height}px) translate(-50%, -100%)`;
+    }
   }
 
   private paintBurstRings(): void {
@@ -1044,8 +1333,12 @@ export class GreyboxRenderer {
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hit = this.raycaster.intersectObject(this.columns, false)[0];
-    return hit?.instanceId ?? -1;
+    // Pulverized cells are gone: never picked, even while their column still crumbles.
+    for (const hit of this.raycaster.intersectObject(this.columns, false)) {
+      const c = hit.instanceId ?? -1;
+      if (c >= 0 && this.view.alive[c]) return c;
+    }
+    return -1;
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -1134,6 +1427,91 @@ export class GreyboxRenderer {
 }
 
 const WHITE = new THREE.Color('#ffffff');
+const UP = new THREE.Vector3(0, 1, 0);
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Column material: side faces darker than tops so that levels read clearly. */
+function columnMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vTopness;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvTopness = step(0.5, normal.y);',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTopness;')
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\n diffuseColor.rgb *= mix(0.72, 1.0, vTopness);',
+      );
+  };
+  return material;
+}
+
+/**
+ * Greybox props on the blocks taken by scenery: a cone for trees, a cube for
+ * bushes, a broken pillar for ruins; water is a sunken blue top. Plain shapes:
+ * M3 replaces them with the real scenery.
+ */
+function sceneryProps(
+  tiles: readonly { x: number; z: number; height: number; scenery: Scenery | null }[],
+): THREE.Object3D[] {
+  const out: THREE.Object3D[] = [];
+  const make = (
+    geometry: THREE.BufferGeometry,
+    color: string,
+    list: { x: number; y: number; z: number; s: number }[],
+  ) => {
+    if (list.length === 0) return;
+    const mesh = new THREE.InstancedMesh(
+      geometry,
+      new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true }),
+      list.length,
+    );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    const m = new THREE.Matrix4();
+    list.forEach((p, i) => {
+      mesh.setMatrixAt(i, m.makeScale(p.s, p.s, p.s).setPosition(p.x, p.y, p.z));
+    });
+    out.push(mesh);
+  };
+  const top = (t: { height: number }) => t.height * LEVEL_HEIGHT;
+  const trees = tiles.filter((t) => t.scenery === 'tree');
+  const cone = new THREE.ConeGeometry(0.3, 0.78, 6);
+  cone.translate(0, 0.39 + 0.12, 0);
+  make(
+    cone,
+    '#4f6b4a',
+    trees.map((t) => ({ x: t.x, y: top(t), z: t.z, s: 1 })),
+  );
+  const trunk = new THREE.CylinderGeometry(0.06, 0.07, 0.14, 6);
+  trunk.translate(0, 0.07, 0);
+  make(
+    trunk,
+    '#6b5a48',
+    trees.map((t) => ({ x: t.x, y: top(t), z: t.z, s: 1 })),
+  );
+  const bush = new THREE.BoxGeometry(0.46, 0.34, 0.46);
+  bush.translate(0, 0.17, 0);
+  make(
+    bush,
+    '#66805c',
+    tiles.filter((t) => t.scenery === 'bush').map((t) => ({ x: t.x, y: top(t), z: t.z, s: 1 })),
+  );
+  const pillar = new THREE.BoxGeometry(0.26, 0.7, 0.26);
+  pillar.translate(-0.16, 0.35, 0);
+  const stub = new THREE.BoxGeometry(0.26, 0.32, 0.26);
+  stub.translate(0.18, 0.16, 0.08);
+  const ruins = tiles
+    .filter((t) => t.scenery === 'ruin')
+    .map((t) => ({ x: t.x, y: top(t), z: t.z, s: 1 }));
+  make(pillar, '#b9ad97', ruins);
+  make(stub, '#b9ad97', ruins);
+  return out;
+}
 
 /** A soft round spot, drawn in code: white in the middle fading to black at the rim. */
 function softSpotTexture(): THREE.Texture {

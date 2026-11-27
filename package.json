@@ -17,7 +17,8 @@
     "e2e": "playwright test",
     "bench": "node tools/bench.ts",
     "shots": "node tools/shots.ts",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run bench && npm run e2e"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run bench && npm run e2e",
+    "sim": "node tools/sim.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

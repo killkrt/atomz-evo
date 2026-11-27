@@ -11,15 +11,19 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { type Browser, chromium, type Page } from '@playwright/test';
 import { createServer } from 'vite';
+import { rulesFor } from '../src/app/controller.ts';
+import { defaultSetup } from '../src/app/store.ts';
+import { botSeed, createBot } from '../src/bots/index.ts';
 import {
   applyMove,
   cloneMatch,
+  coreRules,
   createMatch,
   legalMoves,
   type MatchEvent,
   nextInt,
 } from '../src/engine/index.ts';
-import { boardFromMap, findMap, testMaps } from '../src/maps/index.ts';
+import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
 
 const OUT = 'shots';
 const SHEETS = `${OUT}/sheets`;
@@ -48,7 +52,7 @@ function movesFor(mapId: string, players: number, count: number, seed: number): 
   const map = findMap(mapId);
   if (!map) throw new Error(mapId);
   const board = boardFromMap(map);
-  const s = createMatch(board, players, seed);
+  const s = createMatch(board, players, seed, coreRules);
   const random = { rng: seed * 7919 + 13 };
   const buf = new Int32Array(board.cellCount);
   const moves: number[] = [];
@@ -129,6 +133,51 @@ async function writeSheets(browser: Browser): Promise<void> {
   await page.close();
 }
 
+/** Rules of a match set up with spells every 8 turns. */
+function spellRules(players: number) {
+  return rulesFor({
+    ...defaultSetup,
+    seats: new Array(players).fill('human'),
+    spells: 'normal',
+  });
+}
+
+/** Greedy bot moves on a curated island under spell rules, `count` turns in. */
+function botMoves(mapId: string, players: number, count: number, seed: number): number[] {
+  const map = findMap(mapId);
+  if (!map) throw new Error(mapId);
+  const s = createMatch(boardFromMap(map), players, seed, spellRules(players));
+  const bots = Array.from({ length: players }, (_, p) => createBot('greedy', botSeed(seed, p)));
+  const moves: number[] = [];
+  while (moves.length < count && s.winner < 0) {
+    const cell = (bots[s.current] as ReturnType<typeof createBot>).choose(s);
+    applyMove(s, cell, null);
+    moves.push(cell);
+  }
+  return moves;
+}
+
+async function setupWithSpells(
+  page: Page,
+  mapId: string,
+  players: number,
+  moves: number[],
+  seed: number,
+): Promise<void> {
+  await page.evaluate(
+    async ({ mapId, players, moves, seed }) => {
+      const atom = window.__atom;
+      atom.setSpeed(0);
+      atom.newMatch({ mapId, players, seed, spells: 'normal' });
+      for (const m of moves) await atom.play(m);
+      await atom.idle();
+      atom.setSpeed(1);
+    },
+    { mapId, players, moves, seed },
+  );
+  await settle(page);
+}
+
 async function main(): Promise<void> {
   await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
@@ -153,15 +202,30 @@ async function main(): Promise<void> {
       await page.goto(url);
       await page.waitForFunction(() => window.__atom !== undefined);
       await settle(page);
-      await shoot(page, vp, `01-setup`);
+      await shoot(page, vp, '01-setup');
+      // Six seats with bots, then a random island.
+      await page.evaluate(() =>
+        window.__atom.showSetup({
+          seats: ['human', 'greedy', 'random', 'greedy', 'human', 'random'],
+          mapId: 'random',
+          islandSeed: 7,
+          spells: 'normal',
+        }),
+      );
+      await settle(page);
+      await shoot(page, vp, '01-setup-six-random');
 
-      const maps = vp === desktop ? testMaps : testMaps.slice(1, 3);
-      for (const map of maps) {
-        await setup(page, map.id, 2, []);
-        if (vp === desktop) await shoot(page, vp, `02-${map.id}-start`);
-        await setup(page, map.id, 4, movesFor(map.id, 4, 40, 3));
-        await shoot(page, vp, `03-${map.id}-midgame`);
-        if (vp === desktop || map.id === 'basin-ridge') {
+      // Every curated island at the start, and in mid-game with spells.
+      const islands =
+        vp === desktop
+          ? curatedIslands
+          : curatedIslands.filter((m) => ['citadel', 'archipelago'].includes(m.id));
+      for (const island of islands) {
+        await setupWithSpells(page, island.id, 2, [], 1);
+        await shoot(page, vp, `02-${island.id}-start`);
+        await setupWithSpells(page, island.id, 4, botMoves(island.id, 4, 44, 3), 3);
+        await shoot(page, vp, `03-${island.id}-midgame`);
+        if (vp === desktop && (island.id === 'ridge' || island.id === 'basin')) {
           const angles = [
             { yaw: Math.PI * 0.75, pitch: 0.72 },
             { yaw: Math.PI * 1.25, pitch: 1.15 },
@@ -169,7 +233,7 @@ async function main(): Promise<void> {
           for (const [i, pose] of angles.entries()) {
             await page.evaluate((pose) => window.__atom.setCamera(pose), pose);
             await settle(page);
-            await shoot(page, vp, `04-${map.id}-angle${i + 1}`);
+            await shoot(page, vp, `04-${island.id}-angle${i + 1}`);
           }
           await page.evaluate(() =>
             window.__atom.setCamera({ yaw: Math.PI / 4, pitch: 1.0, zoom: 1 }),
@@ -177,11 +241,112 @@ async function main(): Promise<void> {
         }
       }
 
-      // Six players, all still in, side by side.
-      await setup(page, 'two-levels', 6, sixPlayersAllIn());
-      await shoot(page, vp, `05-six-players`);
+      // Random islands.
+      for (const [i, seed] of (vp === desktop ? [11, 12, 13, 14] : [11]).entries()) {
+        const players = 2 + i;
+        await page.evaluate(
+          ({ seed, players }) =>
+            window.__atom.newMatch({ mapId: 'random', islandSeed: seed, players, seed: 1 }),
+          { seed, players },
+        );
+        await settle(page);
+        await shoot(page, vp, `05-random-${seed}-${players}p`);
+      }
 
-      // Count badges in every colour: positions with stacks above the orb layout.
+      // The four spells on the board, then the aim step of Pulverize.
+      const spellPosition = await page.evaluate(() => {
+        window.__atom.newMatch({ mapId: 'citadel', players: 2, seed: 1 });
+        const s = window.__atom.state();
+        if (!s) throw new Error('no match');
+        const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+        return {
+          cells: [
+            { cell: at(1, 1), owner: 0, count: 2 },
+            { cell: at(2, 2), owner: 0, count: 1 },
+            { cell: at(6, 5), owner: 1, count: 2 },
+            { cell: at(5, 6), owner: 1, count: 3 },
+            { cell: at(3, 3), owner: 1, count: 1 },
+          ],
+          spells: [
+            { cell: at(1, 5), spell: 'skip' as const },
+            { cell: at(4, 1), spell: 'remove' as const },
+            { cell: at(6, 2), spell: 'pulverize' as const },
+            { cell: at(2, 6), spell: 'convert' as const },
+          ],
+          aim: at(6, 2),
+          target: at(5, 6),
+        };
+      });
+      await page.evaluate(
+        (p) =>
+          window.__atom.loadPosition('citadel', {
+            playerCount: 2,
+            cells: p.cells,
+            spells: p.spells,
+          }),
+        spellPosition,
+      );
+      await settle(page);
+      await shoot(page, vp, '06-spells-on-board');
+      await page.evaluate(async (cell) => {
+        window.__atom.setSpeed(0);
+        await window.__atom.play(cell);
+        await window.__atom.idle();
+        window.__atom.setSpeed(1);
+      }, spellPosition.aim);
+      await settle(page);
+      await shoot(page, vp, '07-aim-pulverize');
+      if (vp === desktop) {
+        // Pulverize frame by frame: the block crumbles and its pawns go with it.
+        await page.evaluate(() => window.__atom.setManualClock(true));
+        await page.evaluate((cell) => void window.__atom.play(cell), spellPosition.target);
+        for (let f = 0; f < 9; f++) {
+          await page.evaluate(() => window.__atom.stepAnimation(140));
+          await shoot(page, vp, `08-pulverize-frame${f}`, true);
+        }
+        await page.evaluate(() => window.__atom.setManualClock(false));
+        await page.evaluate(() => window.__atom.idle());
+      }
+
+      // A lattice broken in pieces by several Pulverize.
+      await page.evaluate(() => {
+        window.__atom.newMatch({ mapId: 'lattice', players: 3, seed: 1 });
+        const s = window.__atom.state();
+        if (!s) throw new Error('no match');
+        const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+        window.__atom.loadPosition('lattice', {
+          playerCount: 3,
+          cells: [
+            { cell: at(1, 0), owner: 0, count: 1 },
+            { cell: at(1, 1), owner: 0, count: 2 },
+            { cell: at(7, 8), owner: 1, count: 1 },
+            { cell: at(7, 7), owner: 1, count: 2 },
+            { cell: at(7, 0), owner: 2, count: 1 },
+            { cell: at(4, 4), owner: 2, count: 3 },
+          ],
+          removed: [at(4, 1), at(2, 4), at(6, 4), at(4, 7), at(3, 4)],
+        });
+      });
+      await settle(page);
+      await shoot(page, vp, '09-lattice-broken');
+
+      // HUD: a bot thinking, and the turn timer.
+      await page.evaluate(() => {
+        window.__atom.setBotDelay(60_000);
+        window.__atom.newMatch({ mapId: 'terraces', seats: ['greedy', 'human'], seed: 2 });
+      });
+      await settle(page);
+      await shoot(page, vp, '10-bot-thinking');
+      await page.evaluate(() => {
+        window.__atom.setBotDelay(650);
+        window.__atom.newMatch({ mapId: 'terraces', players: 2, timer: 15, seed: 2 });
+      });
+      await settle(page);
+      await shoot(page, vp, '10-turn-timer');
+
+      // Six players, all still in, side by side, and count badges in every colour.
+      await setup(page, 'two-levels', 6, sixPlayersAllIn());
+      await shoot(page, vp, '11-six-players');
       await page.evaluate(() => {
         const cells = [0, 2, 4, 13, 15, 17].map((cell, owner) => ({
           cell,
@@ -197,66 +362,33 @@ async function main(): Promise<void> {
       });
       await page.evaluate(() => window.__atom.idle());
       await settle(page);
-      await shoot(page, vp, `05-count-badges`);
+      await shoot(page, vp, '11-count-badges');
 
-      // Long chains caught mid-flight, on flat ground and across two levels.
-      for (const [mapId, players] of [
-        ['flat', 3],
-        ['two-levels', 2],
-      ] as const) {
-        const chain = findChainSetup(mapId, players, mapId === 'flat' ? 7 : 4);
-        if (!chain) {
-          console.error(`  no chain found on ${mapId} for the mid-flight shot`);
-          continue;
-        }
-        await setup(page, mapId, players, chain.moves);
-        // The animation clock is stopped and stepped to the middle of waves 1, 2 and 3.
-        await page.evaluate(() => {
-          window.__atom.setSpeed(1);
-          window.__atom.setManualClock(true);
-        });
-        await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
-        for (const [i, ms] of [450, 403, 371].entries()) {
-          await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
-          await shoot(page, vp, `06-${mapId}-chain-midflight${i + 1}`);
-        }
-        await page.evaluate(() => {
-          window.__atom.setManualClock(false);
-          window.__atom.setSpeed(0);
-        });
-        await page.evaluate(() => window.__atom.idle());
-      }
-
+      // A long chain caught mid-flight.
       {
-        // A chain in the basin that loops and is cut: frame by frame on desktop, then the notice.
-        const loop = findChainSetup('basin-ridge', 2, 5, true);
-        if (loop) {
-          await setup(page, 'basin-ridge', 2, loop.moves);
+        const chain = findChainSetup('flat', 3, 7);
+        if (chain) {
+          await setup(page, 'flat', 3, chain.moves);
           await page.evaluate(() => {
             window.__atom.setSpeed(1);
             window.__atom.setManualClock(true);
           });
-          await page.evaluate((cell) => void window.__atom.play(cell), loop.cell);
-          // Frames until the chain is over, including the cut at the end.
-          for (let f = 0; f < 40; f++) {
-            await page.evaluate(() => window.__atom.stepAnimation(200));
-            if (vp === desktop) {
-              await shoot(page, vp, `08-loop-frame${String(f).padStart(2, '0')}`, true);
-            }
-            if (!(await page.evaluate(() => window.__atom.busy()))) break;
+          await page.evaluate((cell) => void window.__atom.play(cell), chain.cell);
+          for (const [i, ms] of [450, 403, 371].entries()) {
+            await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
+            await shoot(page, vp, `12-chain-midflight${i + 1}`);
           }
-          await page.evaluate(() => window.__atom.setManualClock(false));
+          await page.evaluate(() => {
+            window.__atom.setManualClock(false);
+            window.__atom.setSpeed(0);
+          });
           await page.evaluate(() => window.__atom.idle());
-          await settle(page);
-          await shoot(page, vp, `08-loop-after`);
-        } else {
-          console.error('  no cut chain found for the frame sequence');
-        }
+        } else console.error('  no chain found for the mid-flight shot');
       }
 
       // Victory.
       await setup(page, 'flat', 2, movesToVictory('flat', 2, 11));
-      await shoot(page, vp, `07-victory`);
+      await shoot(page, vp, '13-victory');
       await context.close();
     }
     await writeSheets(browser);
@@ -278,7 +410,7 @@ function findChainSetup(
   const board = boardFromMap(map);
   const buf = new Int32Array(board.cellCount);
   for (let seed = 1; seed < 400; seed++) {
-    const s = createMatch(board, players, seed);
+    const s = createMatch(board, players, seed, coreRules);
     const random = { rng: seed * 31 + 7 };
     const moves: number[] = [];
     while (s.winner < 0 && moves.length < 200) {
@@ -309,7 +441,7 @@ function sixPlayersAllIn(): number[] {
   const board = boardFromMap(map);
   for (let count = 90; count > 6; count -= 4) {
     const moves = movesFor('two-levels', 6, count, 5);
-    const s = createMatch(board, 6, 1);
+    const s = createMatch(board, 6, 1, coreRules);
     for (const m of moves) applyMove(s, m, null);
     if (s.eliminated.every((e) => e === 0)) return moves;
   }
@@ -320,7 +452,7 @@ function movesToVictory(mapId: string, players: number, seed: number): number[] 
   const map = findMap(mapId);
   if (!map) throw new Error(mapId);
   const board = boardFromMap(map);
-  const s = createMatch(board, players, seed);
+  const s = createMatch(board, players, seed, coreRules);
   const random = { rng: seed };
   const buf = new Int32Array(board.cellCount);
   const moves: number[] = [];

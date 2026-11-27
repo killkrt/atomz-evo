@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { controller } from '../app/controller.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
@@ -7,7 +7,7 @@ import { useOccupy } from './occupy.ts';
 import { PlayerDot } from './PlayerDot.tsx';
 
 export function Hud() {
-  const { current, eliminated, phase, turn, chain, notice } = useHud();
+  const { current, eliminated, phase, seats } = useHud();
   const playing = phase === 'playing';
   const headerRef = useRef<HTMLElement>(null);
   useOccupy(headerRef, 'top');
@@ -23,6 +23,7 @@ export function Hud() {
         >
           {eliminated.map((out, p) => {
             const active = playing && p === current;
+            const bot = seats[p] !== undefined && seats[p] !== 'human';
             return (
               <div
                 // biome-ignore lint/suspicious/noArrayIndexKey: seats are fixed for the whole match
@@ -30,9 +31,10 @@ export function Hud() {
                 data-testid={`seat-${p}`}
                 data-active={active || undefined}
                 data-out={out || undefined}
+                data-bot={bot || undefined}
                 className={`flex h-9 items-center gap-2 rounded-full px-3 text-[14px] font-medium transition-colors ${
                   active ? 'bg-white text-ink shadow-sm' : 'text-ink-soft'
-                } ${out ? 'text-ink-soft' : ''}`}
+                }`}
               >
                 <span className={out ? 'opacity-40' : ''}>
                   <PlayerDot player={p} size={12} />
@@ -44,6 +46,11 @@ export function Hud() {
                 <span aria-hidden="true" className={`lg:hidden ${out ? 'line-through' : ''}`}>
                   {strings.playerShort(p)}
                 </span>
+                {bot && (
+                  <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
+                    {strings.botTag}
+                  </span>
+                )}
                 {out && (
                   <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
                     {strings.out}
@@ -60,26 +67,22 @@ export function Hud() {
           </div>
         )}
       </header>
-      {playing && <TurnBar current={current} turn={turn} chain={chain} notice={notice} />}
+      {playing && <TurnBar />}
     </>
   );
 }
 
 const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-function TurnBar({
-  current,
-  turn,
-  chain,
-  notice,
-}: {
-  current: number;
-  turn: number;
-  chain: boolean;
-  notice: string | null;
-}) {
+function TurnBar() {
+  const { current, turn, chain, notice, thinking, pending, deadline, seats } = useHud();
   const ref = useRef<HTMLDivElement>(null);
   useOccupy(ref, 'bottom');
+  const name = strings.playerName(current);
+  const human = seats[current] === 'human';
+  let hint: string;
+  if (pending) hint = strings.spellEffect[pending];
+  else hint = coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse;
   return (
     <div
       ref={ref}
@@ -88,7 +91,10 @@ function TurnBar({
       <output
         aria-live="polite"
         data-testid="turn"
-        className="flex items-center gap-2.5 rounded-full bg-panel-strong px-5 py-2.5 text-[17px] font-semibold shadow-sm ring-1 ring-line backdrop-blur-md"
+        data-pending={pending ?? undefined}
+        className={`flex items-center gap-2.5 rounded-full px-5 py-2.5 text-[17px] font-semibold shadow-sm ring-1 backdrop-blur-md ${
+          pending ? 'bg-[#fff6dc] ring-[#e7c766]' : 'bg-panel-strong ring-line'
+        }`}
       >
         <PlayerDot player={current} />
         {chain ? (
@@ -96,17 +102,21 @@ function TurnBar({
         ) : (
           <>
             <span>
-              {strings.playerName(current)}{' '}
-              <span className="font-normal text-ink-soft">{strings.toPlay}</span>
+              {name}{' '}
+              <span className="font-normal text-ink-soft">
+                {pending ? '' : thinking || !human ? strings.thinking : strings.toPlay}
+              </span>
+              {pending && <span data-testid="aim">{strings.aimPrompt(pending)}</span>}
             </span>
             <span className="ml-2 text-[13px] font-normal text-ink-soft tabular-nums">
               {strings.turnNumber(Math.floor(turn) + 1)}
             </span>
+            {deadline !== null && <Countdown deadline={deadline} />}
           </>
         )}
       </output>
-      {/* One fixed-height line under the pill: a notice about the last move, else the
-          controls hint. Its height never changes, so the camera framing stays still. */}
+      {/* One fixed-height line under the pill: a notice about the last move, else a hint.
+          Its height never changes, so the camera framing stays still. */}
       <div className="flex h-8 items-center">
         {notice ? (
           <p
@@ -116,11 +126,32 @@ function TurnBar({
             {notice}
           </p>
         ) : (
-          <p className={`text-[13px] text-ink-soft ${chain ? 'invisible' : ''}`}>
-            {coarsePointer ? strings.controlsHintTouch : strings.controlsHintMouse}
+          <p
+            className={`text-[13px] text-ink-soft ${chain || (!human && !pending) ? 'invisible' : ''}`}
+          >
+            {hint}
           </p>
         )}
       </div>
     </div>
+  );
+}
+
+function Countdown({ deadline }: { deadline: number }) {
+  const [left, setLeft] = useState(() => Math.max(0, deadline - performance.now()));
+  useEffect(() => {
+    const id = setInterval(() => setLeft(Math.max(0, deadline - performance.now())), 200);
+    return () => clearInterval(id);
+  }, [deadline]);
+  const s = Math.ceil(left / 1000);
+  return (
+    <span
+      data-testid="countdown"
+      className={`ml-1 rounded-full px-2.5 py-0.5 text-[14px] font-semibold tabular-nums ${
+        s <= 5 ? 'bg-[#e5484d] text-white' : 'bg-ink/8 text-ink'
+      }`}
+    >
+      {strings.secondsLeft(s)}
+    </span>
   );
 }

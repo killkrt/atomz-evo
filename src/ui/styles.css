@@ -44,3 +44,27 @@ body,
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
+
+.spell-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.92);
+  border: 1px solid rgb(31 38 44 / 0.18);
+  color: #1f262c;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
+  pointer-events: none;
+}
+
+/* The setup panel scrolls when it does not fit: its last lines fade out, so the cut reads as more to come. */
+.setup-scroll {
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+}
