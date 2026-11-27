@@ -69,7 +69,7 @@ Every few turns, at irregular intervals, a spell appears on a random cell, **emp
 - A spell appears on a cell still in play: never on scenery or on a pulverized cell.
 - A spell is activated **only by a player placing a pawn** on its cell during their turn. Pawns thrown by a burst do not activate it.
 - A burst can still change who owns the spell's cell, and therefore who is able to place a pawn there and claim the spell.
-- A spell stays on its cell until someone activates it **(assumption)**. The balance lab tested spells that vanish after a few rounds instead; the match setup offers both (see [Open questions](#open-questions)).
+- A spell stays on its cell until someone activates it **(assumption)**. The balance lab tested spells that vanish after a few rounds and come more often as the match goes on; the match setup offers both ("Spells last: until claimed / 3 rounds", where a round is counted as one turn per seat the match started with; see [Open questions](#open-questions)).
 - The placement that claims a spell, and any chain reaction it starts, resolve first. Then, if the match is not over, the same player aims the spell, still in the same turn.
 - Spells that need a target can be aimed at **any cell on the map**, including the fortified high ground: Remove at any cell holding pawns, the player's own included; Convert at any cell of an opponent; Pulverize at any cell still on the map, empty or own included. Scenery cannot be aimed at.
 - A spell that has no possible target when it is claimed (Convert before any opponent owns a cell) is lost without effect.
