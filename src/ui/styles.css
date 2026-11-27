@@ -119,8 +119,11 @@ body {
 }
 
 /* A scrolling panel body: its last lines fade out, so the cut reads as more to come. */
+.panel-scroll[data-more] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
+}
+
 .panel-scroll {
-  mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
   scrollbar-width: thin;
   scrollbar-color: rgb(34 48 44 / 0.2) transparent;
 }

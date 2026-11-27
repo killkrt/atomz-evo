@@ -77,7 +77,7 @@ function MapCard({ map, setup, ok }: { map: MapDefinition; setup: MatchSetup; ok
         sound.ui('click');
         chooseSetup({ mapId: map.id });
       }}
-      className={`flex flex-col rounded-card p-3 text-left ring-1 transition-[box-shadow,background-color] duration-150 disabled:opacity-45 ${
+      className={`flex flex-col rounded-card p-3 text-left ring-1 transition-[box-shadow,background-color] duration-150 disabled:opacity-70 disabled:bg-surface/30 ${
         on
           ? 'bg-surface shadow-lift ring-2 ring-accent'
           : 'bg-surface/60 ring-line hover:bg-surface/90'
@@ -93,7 +93,7 @@ function MapCard({ map, setup, ok }: { map: MapDefinition; setup: MatchSetup; ok
         )}
       </span>
       <span className="mt-0.5 text-small text-ink-soft">{map.description}</span>
-      <span className="mt-auto pt-2 text-caption font-medium text-ink-soft">
+      <span className="mt-auto pt-2 text-caption font-medium text-ink">
         {ok
           ? strings.playersRange(map.minPlayers, map.maxPlayers)
           : strings.notForPlayers(setup.seats.length)}

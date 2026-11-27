@@ -111,7 +111,7 @@ function PlayersBar() {
                 <span className="sr-only">{strings.pointsOf(score, target)}</span>
                 <span
                   aria-hidden="true"
-                  className="relative h-1.5 w-10 overflow-hidden rounded-full bg-ink/10"
+                  className="relative h-2 w-14 overflow-hidden rounded-full bg-ink/12"
                 >
                   <span
                     className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
@@ -144,6 +144,8 @@ const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: 
 /** The line at the bottom: whose turn it is, the timer, the spell to aim, and the last notice. */
 function TurnBar({ lesson }: { lesson: boolean }) {
   const { current, turn, chain, notice, thinking, pending, deadline, seats } = useHud();
+  // The controls are explained in the first two rounds only.
+  const early = turn < seats.length * 2;
   const ref = useRef<HTMLDivElement>(null);
   useOccupy(ref, 'bottom');
   const name = strings.playerName(current);
@@ -192,7 +194,7 @@ function TurnBar({ lesson }: { lesson: boolean }) {
               <span className="sr-only">{name} · </span>
               <span data-testid="aim">{strings.aimPrompt(pending)}</span>
             </span>
-            <span className="text-small font-normal text-ink-soft">
+            <span className="text-small font-normal text-pretty text-ink-soft">
               {strings.spellEffect[pending]}
             </span>
           </span>
@@ -213,7 +215,9 @@ function TurnBar({ lesson }: { lesson: boolean }) {
       </output>
       {/* A fixed-height hint line, so the framing of the island stays still. */}
       <p
-        className={`flex h-5 items-center text-small text-ink-soft ${chain || !human || pending ? 'invisible' : ''}`}
+        className={`flex h-6 items-center rounded-full bg-panel px-3 text-small text-ink-soft backdrop-blur-md ${
+          chain || !human || pending || !early ? 'invisible' : ''
+        }`}
       >
         {hint}
       </p>
@@ -268,10 +272,12 @@ function SpellTray() {
             <SpellIcon spell={s.spell} size={30} />
             <span className="min-w-0 leading-tight">
               <span className="block text-small font-semibold">{strings.spellName(s.spell)}</span>
-              <span className="block text-caption text-ink-soft">
-                {strings.spellRule[s.spell]}
-                {s.turnsLeft !== null && ` · ${strings.spellTurnsLeft(s.turnsLeft)}`}
-              </span>
+              <span className="block text-caption text-ink-soft">{strings.spellRule[s.spell]}</span>
+              {s.turnsLeft !== null && (
+                <span className="block text-caption text-ink-faint">
+                  {strings.spellTurnsLeft(s.turnsLeft)}
+                </span>
+              )}
             </span>
           </motion.div>
         ))}
@@ -289,7 +295,11 @@ function Handover() {
   const handover = useHud((s) => s.handover);
   const [shown, setShown] = useState<{ player: number; key: number } | null>(null);
   useEffect(() => {
-    if (!handover) return;
+    // Gone as soon as the player acts (the next move clears it), or after a moment.
+    if (!handover) {
+      setShown(null);
+      return;
+    }
     setShown(handover);
     const id = setTimeout(() => setShown(null), 1500);
     return () => clearTimeout(id);

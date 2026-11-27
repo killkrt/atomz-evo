@@ -18,9 +18,9 @@ export function SeatCard({
   return (
     <div
       data-testid={`seat-setup-${seat}`}
-      className="rounded-card bg-surface/70 p-2 pt-2.5 ring-1 ring-line"
+      className="rounded-card bg-surface/70 p-1.5 pt-2 ring-1 ring-line"
     >
-      <div className="mb-2 flex items-center gap-2 px-1.5">
+      <div className="mb-1.5 flex items-center gap-2 px-1.5">
         <PlayerDot player={seat} size={16} />
         <span className="text-body font-semibold">{strings.playerName(seat)}</span>
       </div>

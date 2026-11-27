@@ -102,21 +102,22 @@ export function SetupScreen() {
               testId: `mode-${m}`,
             }))}
           />
-          <p className="mt-2 min-h-9 text-small text-ink-soft" data-testid="mode-hint">
+          <p className="mt-1.5 text-small text-pretty text-ink-soft" data-testid="mode-hint">
             {strings.modeHint[setup.mode]}
           </p>
         </Field>
 
-        <Field label={strings.playersLabel}>
-          <Segmented
-            label={strings.playersLabel}
-            value={setup.seats.length}
-            onChange={setPlayers}
-            options={playerOptions.map((n) => ({ value: n, label: n, testId: `players-${n}` }))}
-          />
-        </Field>
-
-        <Field label={strings.seatsLabel}>
+        <section className="mb-3.5" aria-label={strings.seatsLabel}>
+          <div className="mb-2 grid grid-cols-[88px_1fr] items-center gap-x-3">
+            <span className="text-small font-medium">{strings.playersLabel}</span>
+            <Segmented
+              compact
+              label={strings.playersLabel}
+              value={setup.seats.length}
+              onChange={setPlayers}
+              options={playerOptions.map((n) => ({ value: n, label: n, testId: `players-${n}` }))}
+            />
+          </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {setup.seats.map((kind, seat) => (
               <SeatCard
@@ -128,38 +129,40 @@ export function SetupScreen() {
               />
             ))}
           </div>
-        </Field>
+        </section>
 
         <Field label={strings.mapLabel}>
           <IslandCard setup={setup} />
         </Field>
 
-        <Field label={strings.timerLabel}>
-          <Segmented
-            compact
-            label={strings.timerLabel}
-            value={setup.timer}
-            onChange={(timer) => chooseSetup({ timer })}
-            options={timers.map((t) => ({
-              value: t,
-              label: t === 0 ? strings.timerOff : strings.timerSeconds(t),
-              testId: `timer-${t}`,
-            }))}
-          />
-        </Field>
-        <Field label={strings.spellsLabel}>
-          <Segmented
-            compact
-            label={strings.spellsLabel}
-            value={setup.spells}
-            onChange={(spells) => chooseSetup({ spells })}
-            options={spellSettings.map((k) => ({
-              value: k,
-              label: strings.spellSettings[k],
-              testId: `spells-${k}`,
-            }))}
-          />
-          <p className="mt-2 text-small text-ink-soft" data-testid="rules-hint">
+        <Field label={strings.rulesLabel}>
+          <div className="grid grid-cols-[88px_1fr] items-center gap-x-3 gap-y-2">
+            <span className="text-small font-medium">{strings.timerLabel}</span>
+            <Segmented
+              compact
+              label={strings.timerLabel}
+              value={setup.timer}
+              onChange={(timer) => chooseSetup({ timer })}
+              options={timers.map((t) => ({
+                value: t,
+                label: t === 0 ? strings.timerOff : strings.timerSeconds(t),
+                testId: `timer-${t}`,
+              }))}
+            />
+            <span className="text-small font-medium">{strings.spellsLabel}</span>
+            <Segmented
+              compact
+              label={strings.spellsLabel}
+              value={setup.spells}
+              onChange={(spells) => chooseSetup({ spells })}
+              options={spellSettings.map((k) => ({
+                value: k,
+                label: strings.spellSettings[k],
+                testId: `spells-${k}`,
+              }))}
+            />
+          </div>
+          <p className="mt-1.5 text-small text-pretty text-ink-soft" data-testid="rules-hint">
             {strings.spellsHint[setup.spells]}
           </p>
         </Field>
@@ -174,18 +177,20 @@ function IslandCard({ setup }: { setup: MatchSetup }) {
   const island = useMemo(() => loadIsland(map), [map]);
   const random = setup.mapId === RANDOM_CHOICE;
   return (
-    <div className="flex items-center gap-3 rounded-card bg-surface/70 p-3 ring-1 ring-line">
-      <IslandMiniature island={island} className="h-16 w-24 shrink-0" />
+    <div className="flex items-center gap-3 rounded-card bg-surface/70 px-3 py-2.5 ring-1 ring-line">
+      <IslandMiniature island={island} className="h-14 w-20 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="text-body font-semibold" data-testid="island-name">
           {random ? strings.randomIsland : map.name}
         </p>
         <p className="text-small text-ink-soft" data-testid={random ? 'random-name' : undefined}>
           {random ? map.name : map.description}
-          {setup.mode === 'points' && (
-            <span className="text-ink"> · {strings.targetPoints(pointsTarget(island.board))}</span>
-          )}
         </p>
+        {setup.mode === 'points' && (
+          <p className="text-small font-medium text-ink">
+            {strings.targetPoints(pointsTarget(island.board))}
+          </p>
+        )}
       </div>
       <Button data-testid="change-island" onClick={() => controller.showMaps()}>
         {strings.changeIsland}
@@ -196,7 +201,7 @@ function IslandCard({ setup }: { setup: MatchSetup }) {
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section className="mb-5">
+    <section className="mb-3.5">
       <Label>{label}</Label>
       {children}
     </section>

@@ -21,7 +21,7 @@ export function Label({ children, id }: { children: React.ReactNode; id?: string
   return (
     <p
       id={id}
-      className="mb-2 text-caption font-semibold uppercase tracking-[0.08em] text-ink-soft"
+      className="mb-1.5 text-caption font-semibold uppercase tracking-[0.08em] text-ink-soft"
     >
       {children}
     </p>

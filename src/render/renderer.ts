@@ -755,6 +755,8 @@ export class BoardRenderer {
         overlay.emblem(c, null, 0, 0);
         overlay.frame(c, null);
       }
+      // The keyboard cursor: a crisp dark frame like the interface's focus ring, clear on any ground.
+      if (c === this.cursor) overlay.frame(c, CURSOR, 1);
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
       else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
@@ -763,8 +765,6 @@ export class BoardRenderer {
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.3 + 0.25 * pulse, 1);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
       else if (this.hints?.[c]) overlay.glow(c, this.marks.target, 0.7 + 0.3 * pulse, 1);
-      // The keyboard cursor on a cell that cannot be played now: a quieter mark.
-      else if (c === this.cursor) overlay.glow(c, this.marks.refuse, 0.55, 1);
       else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
       overlay.sigil(c, spell ? this.marks.spell : null, 0.85 * (1 - (this.spellPops[c] as number)));
@@ -2002,6 +2002,8 @@ export class BoardRenderer {
 }
 
 const WHITE = new THREE.Color('#ffffff');
+/** The keyboard cursor's ring: the interface ink. */
+const CURSOR = new THREE.Color('#22302c');
 const TMP = new THREE.Color();
 const TMPV = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);

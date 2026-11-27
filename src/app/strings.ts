@@ -37,23 +37,21 @@ export const strings = {
   modes: { classic: 'Classic', points: 'Points' } as Record<MatchMode, string>,
   modeHint: {
     classic: 'The last player with pawns on the island wins.',
-    points:
-      'The last player standing wins, or the first to capture as many enemy pawns as the island holds.',
+    points: 'Last one standing wins, or the first to capture the island’s target in enemy pawns.',
   } as Record<MatchMode, string>,
   playersLabel: 'Players',
   seatsLabel: 'Seats',
   mapLabel: 'Island',
   changeIsland: 'Change',
   chooseIsland: 'Choose an island',
+  rulesLabel: 'Rules',
   timerLabel: 'Turn timer',
   spellsLabel: 'Spells',
   spellsHint: {
     off: 'No spells appear.',
-    rare: 'About every 16 turns. Each vanishes after three rounds; they come faster as the match goes on.',
-    normal:
-      'About every 8 turns. Each vanishes after three rounds; they come faster as the match goes on.',
-    frequent:
-      'About every 4 turns. Each vanishes after three rounds; they come faster as the match goes on.',
+    rare: 'A spell about every 16 turns, more often later. Each lasts three rounds.',
+    normal: 'A spell about every 8 turns, more often later. Each lasts three rounds.',
+    frequent: 'A spell about every 4 turns, more often later. Each lasts three rounds.',
   } as Record<SpellSetting, string>,
   startMatch: 'Start match',
   playerName: (index: number) => `Player ${index + 1}`,

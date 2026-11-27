@@ -35,7 +35,11 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
     <button
       ref={ref}
       type="button"
-      className={`inline-flex items-center whitespace-nowrap font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 ${shape} ${looks[variant]} ${className}`}
+      className={`inline-flex items-center whitespace-nowrap font-semibold transition-colors duration-150 disabled:pointer-events-none ${
+        variant === 'primary'
+          ? 'disabled:bg-ink/8 disabled:text-ink-faint disabled:shadow-none'
+          : 'disabled:opacity-40'
+      } ${shape} ${looks[variant]} ${className}`}
       onClick={(e) => {
         sound.ui('click');
         onClick?.(e);

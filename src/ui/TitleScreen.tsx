@@ -70,7 +70,6 @@ export function TitleScreen() {
               {strings.howToPlay}
             </Button>
             <Button
-              variant="quiet"
               size="lg"
               data-testid="open-settings"
               className="!justify-start"
