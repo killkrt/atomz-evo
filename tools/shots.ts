@@ -911,10 +911,11 @@ async function trainingShots(page: Page, vp: Viewport): Promise<void> {
   const builtin = await readFile('src/ai/builtin.json', 'utf8');
   const ids = await page.evaluate(async (text) => {
     const a = window.__atom;
-    a.ai.configure({ bots: 4, step: 4 });
+    a.ai.configure({});
     for (const old of await a.ai.list()) await a.ai.delete(old.id);
     const long = await a.ai.import(text, 'keep');
-    const fresh = await a.ai.create('Juniper', true);
+    // A new AI with the game's own settings, so its curve and steps are what a player sees.
+    const fresh = await a.ai.create('Juniper');
     const step = (await a.ai.list()).find((x) => x.id === long)?.steps.at(-1) ?? 0;
     return { long, fresh, step };
   }, builtin);

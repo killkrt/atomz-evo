@@ -40,6 +40,8 @@ export function TrainingScreen() {
     const id = setInterval(() => {
       const m = controller.watchedMatch;
       setWatching(m ? { island: useHud.getState().islandName, players: m.players } : null);
+      // The speed can also be set from outside the slider (the debug interface).
+      setSpeed(controller.watchingSpeed);
     }, 500);
     return () => clearInterval(id);
   }, []);
@@ -219,7 +221,7 @@ function NewStep({ step }: { step: { number: number; key: number } | null }) {
       className="pointer-events-none absolute inset-x-0 top-6 flex justify-center lg:right-[540px]"
       aria-live="polite"
     >
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {shown && (
           <motion.div
             key={shown.key}
@@ -228,7 +230,7 @@ function NewStep({ step }: { step: { number: number; key: number } | null }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="rounded-full bg-ink px-5 py-2.5 text-body font-semibold text-accent-ink shadow-lift"
+            className="whitespace-nowrap rounded-full bg-ink px-5 py-2.5 text-body font-semibold text-accent-ink shadow-lift"
           >
             {strings.newStep(shown.number)}
           </motion.div>
@@ -287,9 +289,9 @@ export function StrengthCurve({
     .join('');
   const yTicks: number[] = [];
   for (let v = yMin; v <= yMax; v += yStep) yTicks.push(v);
-  const xStep = niceStep(maxMatches, 3);
+  const xStep = Math.max(1, niceStep(maxMatches, 3));
   const xTicks: number[] = [];
-  for (let m = 0; m <= maxMatches; m += xStep) xTicks.push(m);
+  if (history.length > 1) for (let m = 0; m <= maxMatches; m += xStep) xTicks.push(m);
   const description = strings.strengthDescription(
     history.map((c) => `${c.matches.toLocaleString('en')}: ${c.rating}`).join(', ') || '–',
   );
