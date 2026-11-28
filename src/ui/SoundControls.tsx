@@ -1,6 +1,8 @@
 import { Popover } from 'radix-ui';
+import { type CSSProperties, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSettings } from '../app/settings.ts';
 import { strings } from '../app/strings.ts';
+import { music } from '../audio/music.ts';
 import { sound } from '../audio/sound.ts';
 import { Button } from './kit/Button.tsx';
 import { Icon } from './kit/Icon.tsx';
@@ -27,6 +29,7 @@ export function SoundSettings({ idPrefix = '' }: { idPrefix?: string }) {
         testId={`${idPrefix}music-volume`}
         onChange={(musicVolume) => useSettings.setState({ musicVolume })}
       />
+      <NowPlaying silent={muted || musicVolume === 0} idPrefix={idPrefix} />
       <VolumeRow
         label={strings.effectsVolume}
         value={volume}
@@ -37,6 +40,95 @@ export function SoundSettings({ idPrefix = '' }: { idPrefix?: string }) {
         onCommit={() => sound.ui('click')}
       />
     </>
+  );
+}
+
+/** The title of the track playing, a pause button and a button to the next track. */
+function NowPlaying({ silent, idPrefix }: { silent: boolean; idPrefix: string }) {
+  const { title, paused } = useSyncExternalStore(music.subscribe, music.getView);
+  const off = silent || title === null;
+  return (
+    <div className="flex min-h-11 items-center gap-3">
+      <Marquee
+        text={off ? strings.musicSilent : (title ?? '')}
+        label={off ? '' : `${strings.musicNowPlaying}: `}
+        testId={`${idPrefix}music-title`}
+      />
+      <Button
+        icon
+        variant="quiet"
+        disabled={off}
+        aria-label={paused ? strings.musicPlay : strings.musicPause}
+        title={paused ? strings.musicPlay : strings.musicPause}
+        data-testid={`${idPrefix}music-pause`}
+        onClick={() => music.setPaused(!paused)}
+      >
+        <Icon name={paused ? 'play' : 'pause'} size={18} />
+      </Button>
+      <Button
+        icon
+        variant="quiet"
+        disabled={off}
+        aria-label={strings.musicNext}
+        title={strings.musicNext}
+        data-testid={`${idPrefix}music-next`}
+        onClick={() => music.skip()}
+      >
+        <Icon name="skip" size={18} />
+      </Button>
+    </div>
+  );
+}
+
+/** Pixels per second the overflowing part of a line slides at. */
+const MARQUEE_SPEED = 28;
+
+/**
+ * One line of small text; when it does not fit, it slides to its end and back
+ * (still, cut with an ellipsis, under reduced motion).
+ */
+function Marquee({ text, label, testId }: { text: string; label: string; testId: string }) {
+  const reduced = useSettings((s) => s.reducedMotion);
+  const box = useRef<HTMLParagraphElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the overflow is measured again for each text.
+  useLayoutEffect(() => {
+    const b = box.current;
+    const l = line.current;
+    if (!b || !l) return;
+    const measure = () => {
+      const pad = getComputedStyle(b);
+      const room = b.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
+      setShift(Math.max(0, Math.ceil(l.getBoundingClientRect().width - room)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(b);
+    return () => observer.disconnect();
+  }, [text]);
+  const moving = shift > 0 && !reduced;
+  // One way: the slide takes 60% of the time, the rests the other 40%.
+  const style = moving
+    ? ({
+        '--marquee-shift': `-${shift}px`,
+        '--marquee-time': `${(shift / MARQUEE_SPEED / 0.6).toFixed(2)}s`,
+      } as CSSProperties)
+    : undefined;
+  return (
+    <p
+      ref={box}
+      className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap text-small text-ink-soft ${
+        moving ? 'marquee-box' : 'text-ellipsis'
+      }`}
+      title={text}
+      data-testid={testId}
+    >
+      <span className="sr-only">{label}</span>
+      <span ref={line} className={moving ? 'marquee-line inline-block' : ''} style={style}>
+        {text}
+      </span>
+    </p>
   );
 }
 

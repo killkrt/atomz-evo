@@ -330,7 +330,10 @@ test('the music streams one track, and only from the first gesture; the sound bu
 }) => {
   const tracks: string[] = [];
   page.on('request', (r) => {
-    if (/\.(mp3|m4a)$/i.test(decodeURIComponent(new URL(r.url()).pathname))) tracks.push(r.url());
+    const url = new URL(r.url());
+    // The dev server's `?import` modules only hold a track's URL: they are not the track.
+    if (url.searchParams.has('import')) return;
+    if (/\.(mp3|m4a)$/i.test(decodeURIComponent(url.pathname))) tracks.push(r.url());
   });
   await open(page);
   await page.waitForTimeout(800);
@@ -346,6 +349,7 @@ test('the music streams one track, and only from the first gesture; the sound bu
   // One track, at half volume.
   expect(state.requested).toHaveLength(1);
   await expect.poll(() => new Set(tracks.map((t) => new URL(t).pathname)).size).toBe(1);
+  expect(state.paused).toBe(false);
   expect(state.level).toBeCloseTo(0.25, 3);
   // The sound button: music and effects each have their own volume.
   await page.getByTestId('sound-button').click();
@@ -357,9 +361,33 @@ test('the music streams one track, and only from the first gesture; the sound bu
   await expect(musicVolume).toHaveAttribute('aria-valuenow', '45');
   await expect(page.getByTestId('quick-volume')).toHaveAttribute('aria-valuenow', '70');
   expect((await page.evaluate(() => window.__atom.music())).level).toBeCloseTo(0.45 * 0.45, 3);
+  // The panel names the track, skips to the next one and pauses the music.
+  const title = page.getByTestId('quick-music-title');
+  await expect(title).toHaveText(`Now playing: ${state.title}`);
+  await page.getByTestId('quick-music-next').click();
+  const skipped = await page.evaluate(() => window.__atom.music());
+  expect(skipped.requested).toHaveLength(2);
+  expect(skipped.title).not.toBe(state.title);
+  await expect(title).toHaveText(`Now playing: ${skipped.title}`);
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.music())).playing)
+    .toBe(true);
+  await page.getByTestId('quick-music-pause').click();
+  await expect(page.getByTestId('quick-music-pause')).toHaveAttribute(
+    'aria-label',
+    'Play the music',
+  );
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.music())).playing)
+    .toBe(false);
+  await page.getByTestId('quick-music-pause').click();
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__atom.music())).playing)
+    .toBe(true);
   // Sound off silences the music too, and stops it.
   await page.getByTestId('quick-sound-on').click();
   await expect(musicVolume).toBeDisabled();
+  await expect(page.getByTestId('quick-music-next')).toBeDisabled();
   await expect
     .poll(async () => (await page.evaluate(() => window.__atom.music())).playing)
     .toBe(false);

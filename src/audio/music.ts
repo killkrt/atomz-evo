@@ -9,16 +9,28 @@
  * be set everywhere (iPadOS ignores the volume of a media element). Browsers
  * allow sound only after a gesture, so the music starts on the first one. It
  * stops while the page is hidden and while it is muted or turned all the way
- * down, so nothing streams that nobody hears.
+ * down or paused, so nothing streams that nobody hears. The sound panel shows
+ * the title of the track and can pause it or skip to the next one.
  */
 
-/** The tracks, as URLs the build resolves. Each is fetched only when it plays. */
-export const TRACKS: readonly string[] = [
-  new URL('../../audio/music/Liminal.mp3', import.meta.url).href,
-  new URL('../../audio/music/YLaSeda.mp3', import.meta.url).href,
-  new URL('../../audio/music/Enigmatic Loop.m4a', import.meta.url).href,
-  new URL('../../audio/music/N1 in da house (instrumental alt version).mp3', import.meta.url).href,
-];
+/**
+ * The tracks: every MP3 or AAC file in `audio/music/`, as URLs the build
+ * resolves (each emitted as a file of its own, fetched only when it plays).
+ * The title is the file name without its extension, taken from the source
+ * path because the built URL carries a hash.
+ */
+export const TRACKS: readonly { url: string; title: string }[] = Object.entries(
+  import.meta.glob<string>('../../audio/music/*.{mp3,m4a}', {
+    query: '?url',
+    import: 'default',
+    eager: true,
+  }),
+)
+  .map(([path, url]) => ({
+    url,
+    title: (path.split('/').pop() ?? path).replace(/\.[^.]+$/, ''),
+  }))
+  .sort((a, b) => a.title.localeCompare(b.title));
 
 /** Seconds for the music to come in at the start, and to come and go when paused. */
 const FADE_IN = 2.5;
@@ -26,9 +38,13 @@ const FADE = 0.35;
 
 /** What the music is doing (debug interface and tests). */
 export interface MusicState {
-  /** The track loaded now, or null before the first gesture. */
+  /** The URL of the track loaded now, or null before the first gesture. */
   track: string | null;
+  /** Its title. */
+  title: string | null;
   playing: boolean;
+  /** Paused by the player, with the pause button. */
+  paused: boolean;
   /** The gain applied, 0–1. */
   level: number;
   /** Every track asked for so far, in order. */
@@ -44,6 +60,12 @@ function shuffled(n: number): number[] {
   return out;
 }
 
+/** What the sound panel shows: the track's title, and whether the player paused it. */
+export interface MusicView {
+  title: string | null;
+  paused: boolean;
+}
+
 export class MusicPlayer {
   private ctx: AudioContext | null = null;
   private el: HTMLAudioElement | null = null;
@@ -52,6 +74,9 @@ export class MusicPlayer {
   private at = -1;
   private volume = 0.5;
   private muted = false;
+  private paused = false;
+  private view: MusicView = { title: null, paused: false };
+  private readonly listeners = new Set<() => void>();
   /** Tracks that failed to load in a row; when all have, the music gives up. */
   private failures = 0;
   private pauseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -81,14 +106,56 @@ export class MusicPlayer {
     this.update();
   }
 
+  /** Pauses or resumes the music, apart from its volume (not kept between visits). */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    this.update();
+    this.changed();
+  }
+
+  /** Moves on to the next track now; a paused player plays again. */
+  skip(): void {
+    if (!this.el) return;
+    this.paused = false;
+    this.next();
+    this.update();
+  }
+
+  /** Calls `listener` whenever the view changes; returns the unsubscribe. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** The same object until the title or the pause changes (`useSyncExternalStore`). */
+  getView = (): MusicView => this.view;
+
   get state(): MusicState {
     const el = this.el;
+    const track = this.current();
     return {
-      track: el && this.at >= 0 ? (TRACKS[this.order[this.at] as number] ?? null) : null,
+      track: track?.url ?? null,
+      title: track?.title ?? null,
       playing: el !== null && !el.paused,
+      paused: this.paused,
       level: this.level(),
       requested: [...this.requested],
     };
+  }
+
+  private current(): { url: string; title: string } | null {
+    return this.el && this.at >= 0 ? (TRACKS[this.order[this.at] as number] ?? null) : null;
+  }
+
+  private changed(): void {
+    const title = this.failures >= TRACKS.length ? null : (this.current()?.title ?? null);
+    if (title === this.view.title && this.paused === this.view.paused) return;
+    this.view = { title, paused: this.paused };
+    for (const listener of this.listeners) listener();
+  }
+
+  private audible(): boolean {
+    return this.level() > 0 && !this.paused && !document.hidden;
   }
 
   /** Perceived loudness follows the square of the setting, like the sound effects. */
@@ -96,12 +163,12 @@ export class MusicPlayer {
     return this.muted ? 0 : this.volume * this.volume;
   }
 
-  /** Plays or pauses the music for the volume, mute and visibility of now. */
+  /** Plays or pauses the music for the volume, mute, pause and visibility of now. */
   private update(): void {
     const ctx = this.ctx;
     if (!ctx || this.failures >= TRACKS.length) return;
     const level = this.level();
-    const audible = level > 0 && !document.hidden;
+    const audible = this.audible();
     if (!audible) {
       if (!this.el || !this.gain) return;
       this.gain.gain.setTargetAtTime(0, ctx.currentTime, FADE / 3);
@@ -133,6 +200,7 @@ export class MusicPlayer {
     el.addEventListener('error', () => {
       this.failures++;
       if (this.failures < TRACKS.length) this.next();
+      else this.changed();
     });
     this.el = el;
     this.gain = gain;
@@ -152,10 +220,11 @@ export class MusicPlayer {
         this.order.push(this.order.shift() as number);
       this.at = 0;
     }
-    const track = TRACKS[this.order[this.at] as number] as string;
+    const track = (TRACKS[this.order[this.at] as number] as { url: string }).url;
     this.requested.push(track);
     el.src = track;
-    if (this.level() > 0 && !document.hidden) void el.play().catch(() => undefined);
+    if (this.audible()) void el.play().catch(() => undefined);
+    this.changed();
   }
 }
 
