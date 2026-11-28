@@ -127,7 +127,9 @@ export interface DebugApi {
   readonly ai: {
     /** Creates an AI; `tiny` gives it a small network and short rounds, for tests. */
     create(name: string, tiny?: boolean): Promise<string>;
-    list(): Promise<{ id: string; name: string; matches: number; steps: number[] }[]>;
+    list(): Promise<
+      { id: string; name: string; matches: number; steps: number[]; ratings: number[] }[]
+    >;
     /** The AI's file, as an export writes it. */
     file(id: string): Promise<string | null>;
     /** Imports a file; returns the id of the AI it became. */
@@ -143,6 +145,8 @@ export interface DebugApi {
       status: string;
       matches: number;
       checkpoints: number;
+      /** The rating at every checkpoint: the strength curve. */
+      curve: number[];
       steps: number[];
       watched: { index: number; mapId: string; moves: number } | null;
       speed: number;
@@ -336,6 +340,7 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
           name: a.name,
           matches: a.matches,
           steps: a.steps.map((s) => s.number),
+          ratings: a.steps.map((s) => s.rating),
         })),
       file: (id) => aiFile(id),
       import: async (text, how) => (await importAi((await readAiFile(text)).profile, how)).id,
@@ -365,6 +370,7 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
           status: t.status,
           matches: t.matches,
           checkpoints: t.history.length,
+          curve: t.history.map((c) => c.rating),
           steps: t.steps.map((s) => s.number),
           watched: w ? { index: w.index, mapId: w.mapId, moves: w.moves.length } : null,
           speed: controller.watchingSpeed,

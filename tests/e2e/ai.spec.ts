@@ -137,6 +137,18 @@ test('an AI is created, trained while watched, paused, kept over a reload, expor
   }, id);
   expect(back?.matches).toBe(kept.matches);
   expect(back?.steps).toEqual(kept.steps);
+  // The history too: the strength curve read from the imported file is the one it left with.
+  const curve = JSON.parse(text).history.map((c: { rating: number }) => c.rating);
+  expect(curve).toEqual(kept.curve);
+  await card.getByTestId('train').click();
+  await expect(page.getByTestId('strength-curve')).toHaveAttribute(
+    'data-points',
+    String(kept.checkpoints),
+  );
+  expect((await status(page)).curve).toEqual(kept.curve);
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('lab')).toBeVisible();
+  await settled(page);
   const imported = await page.evaluate(
     ({ id, spec }) => window.__atom.ai.choose(id, 'citadel', spec),
     { id, spec: POSITION },

@@ -155,7 +155,10 @@ async function main(): Promise<void> {
       }
       await page.evaluate(() => window.__atom.ai.pause());
       failed = !ok;
-      if (failed) console.error('Below 60 fps while training.');
+      if (failed) {
+        console.error('Below 60 fps while training.');
+        process.exitCode = 1;
+      }
       return;
     }
     const result = await page.evaluate(async ({ mapId, cells, move }) => {
