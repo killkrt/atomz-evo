@@ -23,6 +23,7 @@ import { OrbSet, orbMaterial, orbUniforms } from './orbs.ts';
 import { CellOverlay, overlayUniforms } from './overlay.ts';
 import { PostPipeline } from './post.ts';
 import { deviceTier, FrameWatch, QUALITY, type QualityTier, requestedTier } from './quality.ts';
+import { type SinkPose, sinkPose } from './sinking.ts';
 import { SpellTokens } from './spellTokens.ts';
 import { coverage, type TransitionLook } from './transition.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
@@ -221,6 +222,13 @@ export class BoardRenderer {
   private targets: Uint8Array | null = null;
   /** A pulverized cell's column, falling away. */
   private crumble: { cell: number; mesh: THREE.Mesh } | null = null;
+  /**
+   * A Pulverize previewed: the target's column, taken out of the island to fall
+   * away in a loop (see `sinking.ts`), and its clock in seconds.
+   */
+  private sinking: { cell: number; mesh: THREE.Mesh; clock: number } | null = null;
+  /** Where the previewed column is now. */
+  private sink: SinkPose = NO_SINK;
   /** The match is won: the board stops showing full cells. */
   private over = false;
   /** The winner while the board celebrates, or -1. */
@@ -460,6 +468,7 @@ export class BoardRenderer {
     // A position loaded with a spell to aim is shown muted at once.
     this.aimMute = aim ? 1 : 0;
     this.removeCrumble();
+    this.dropSinking();
     this.clearEffects();
     this.world.setIsland(island, this.view.alive);
     this.buildBoard();
@@ -591,10 +600,16 @@ export class BoardRenderer {
     const board = this.board;
     this.targets = new Uint8Array(board.cellCount);
     for (const c of cells) this.targets[c] = 1;
-    // The targets keep their colour while the rest of the world is muted.
+    // The targets keep their colour while the rest of the world is muted. When every cell is
+    // a target (Pulverize) none does: the whole island bright under a muted sky read as acid
+    // and hid the cell under the pointer, the one that matters.
     const data = new Uint8Array(board.width * board.depth);
-    for (const c of cells)
-      data[(board.z[c] as number) * board.width + (board.x[c] as number)] = 255;
+    let alive = 0;
+    for (let c = 0; c < board.cellCount; c++) alive += this.view.alive[c] ?? 0;
+    if (cells.length < alive) {
+      for (const c of cells)
+        data[(board.z[c] as number) * board.width + (board.x[c] as number)] = 255;
+    }
     this.gradeMask?.dispose();
     const mask = new THREE.DataTexture(data, board.width, board.depth, THREE.RedFormat);
     mask.needsUpdate = true;
@@ -707,7 +722,8 @@ export class BoardRenderer {
   /**
    * The look of the scene now (debug, tests): the world's saturation, the
    * charge of a chain reaction, its shake, the notches drawn large, the
-   * strength of a spell's magic and the target whose effect is previewed.
+   * strength of a spell's magic, the target whose effect is previewed and,
+   * for a Pulverize, the cell whose column falls in the preview and how far.
    */
   get look(): {
     saturation: number;
@@ -718,6 +734,8 @@ export class BoardRenderer {
     preview: number;
     tension: number;
     turnGlow: number;
+    sinking: number;
+    drop: number;
   } {
     return {
       saturation: worldUniforms.uGrade.value.x,
@@ -728,6 +746,8 @@ export class BoardRenderer {
       emphasised: this.emphasised,
       magic: worldUniforms.uAim.value.x,
       preview: this.previewCell(),
+      sinking: this.sinking?.cell ?? -1,
+      drop: this.sink.drop,
     };
   }
 
@@ -987,6 +1007,11 @@ export class BoardRenderer {
         continue;
       }
       aliveCells++;
+      // A Pulverize previewed: the marks leave with the column as it falls away.
+      if (c === this.sinking?.cell && this.sink.drop > 0.06) {
+        overlay.hide(c);
+        continue;
+      }
       const o = owner[c] as number;
       const full = !this.over && o >= 0 && this.isFull(c);
       if (full) fullCells++;
@@ -1825,6 +1850,77 @@ export class BoardRenderer {
     c.mesh.visible = fall < 0.98;
   }
 
+  /**
+   * A Pulverize previewed on the cell under the pointer: its column falls out
+   * of the island in a loop, leaving its hole open a moment, and comes back.
+   */
+  private animateSinking(dt: number): void {
+    const board = this.board;
+    const cell =
+      board &&
+      this.targets !== null &&
+      !this.over &&
+      this.aimSpell === 'pulverize' &&
+      this.previewStrength > 0.05
+        ? this.previewShown
+        : -1;
+    this.setSinking(cell);
+    const s = this.sinking;
+    if (!s || !board) {
+      this.sink = NO_SINK;
+      return;
+    }
+    // Real time, like the preview it belongs to; still while the game is paused.
+    if (!this.paused) s.clock += dt / 1000;
+    const calm = this.reducedMotion;
+    this.sink = sinkPose(s.clock, smoothstep(0, 1, this.previewStrength), calm);
+    const x = board.x[s.cell] as number;
+    const z = board.z[s.cell] as number;
+    const k = 1 - 0.55 * this.sink.narrow;
+    s.mesh.scale.set(k, 1, k);
+    s.mesh.position.set(x * (1 - k) + this.sink.shake, -this.sink.drop, z * (1 - k));
+    // The marks on the cell top go down with it (they are hidden once it falls).
+    this.overlay?.place(s.cell, x + this.sink.shake, this.cellTopY(s.cell) - this.sink.drop, z);
+  }
+
+  /**
+   * Takes `cell`'s column out of the island to preview a Pulverize on it (-1
+   * puts the column previewed before back). One rebuild of the island either way.
+   */
+  private setSinking(cell: number): void {
+    const old = this.sinking;
+    if ((old?.cell ?? -1) === cell) return;
+    this.dropSinking();
+    const mesh = cell >= 0 ? this.world.columnOf(cell) : null;
+    const alive = this.view.alive.slice();
+    if (mesh) {
+      alive[cell] = 0;
+      this.sinking = { cell, mesh, clock: 0 };
+      this.scene.add(mesh);
+    }
+    if (old || mesh) this.world.setAlive(alive);
+    this.shadowDirty = true;
+  }
+
+  /** Removes the previewed column, if any, without rebuilding the island. */
+  private dropSinking(): void {
+    const s = this.sinking;
+    if (!s) return;
+    this.scene.remove(s.mesh);
+    s.mesh.geometry.dispose();
+    this.sinking = null;
+    this.sink = NO_SINK;
+    const board = this.board;
+    if (board && this.overlay && s.cell < board.cellCount) {
+      this.overlay.place(
+        s.cell,
+        board.x[s.cell] as number,
+        this.cellTopY(s.cell),
+        board.z[s.cell] as number,
+      );
+    }
+  }
+
   private clearEffects(): void {
     this.fxAir.clear();
     this.fxGround.clear();
@@ -1974,18 +2070,19 @@ export class BoardRenderer {
     );
     // Orbs cast no shadows (they are lights); only the terrain changing or the light
     // turning needs a new shadow map.
-    const shadows =
-      this.shadowDirty || lightMoved || this.crumble !== null || this.debris.active > 0;
+    const moving = this.crumble !== null || this.sinking !== null || this.debris.active > 0;
+    const shadows = this.shadowDirty || lightMoved || moving;
     if (shadows) {
       this.renderer.shadowMap.needsUpdate = true;
       // One more refresh after the crumbling ends, for the final shape.
-      this.shadowDirty = this.crumble !== null || this.debris.active > 0;
+      this.shadowDirty = moving;
     }
     overlayUniforms.uYaw.value = cam.yaw;
     overlayUniforms.uTime.value = this.ambient;
     orbUniforms.uTime.value = this.ambient;
     // Marks pulse with the ambient clock, so a frozen clock gives a still frame.
     const t = this.ambient * 1000;
+    this.animateSinking(dt);
     this.paintMarks(t);
     this.animateCrumble();
     this.updateOrbs(this.ambient);
@@ -2156,6 +2253,12 @@ export class BoardRenderer {
       const shown = Math.min(n, MAX_SHOWN);
       const layout = LAYOUTS[shown] as ReadonlyArray<readonly [number, number, number]>;
       const centre = this.orbCentre(c);
+      // Pulverize previewed: the pawns fall with the column, drawing in and fading as it crumbles.
+      const sunk = c === this.sinking?.cell ? this.sink : NO_SINK;
+      centre.y -= sunk.drop;
+      centre.x += sunk.shake;
+      const gather = 1 - 0.55 * sunk.narrow;
+      const fade = 1 - smoothstep(0.25, 0.85, sunk.narrow);
       const full = !this.over && this.isFull(c);
       this.ownerColour(c, o, colour);
       const frost = this.frozen[o] ?? 0;
@@ -2180,9 +2283,7 @@ export class BoardRenderer {
           preview * this.convertMix(seconds),
         );
       }
-      // Pulverize: the cluster sinks a little and shakes, its glow failing.
-      const quake = preview > 0 && spell === 'pulverize' ? preview : 0;
-      if (quake > 0) glow *= 1 - 0.3 * quake;
+      if (sunk !== NO_SINK) glow *= 1 - 0.4 * sunk.narrow;
       for (let k = 0; k < layout.length; k++) {
         const [ox, oy, oz] = layout[k] as readonly [number, number, number];
         let x = ox * cos - oz * sin;
@@ -2192,15 +2293,18 @@ export class BoardRenderer {
           z += 0.016 * Math.sin(seconds * 41 + k * 1.3 + c * 0.7);
         }
         let y = oy + bob;
-        let orbSize = size;
+        let orbSize = size * fade;
         const orbGlow = glow;
-        if (quake > 0) {
-          y -= 0.06 * quake;
+        if (sunk !== NO_SINK) {
+          x *= gather;
+          z *= gather;
+          // Each pawn rattles on its own while the column shudders.
           if (!calm) {
-            x += 0.022 * quake * Math.sin(seconds * 43 + k * 1.7);
-            z += 0.022 * quake * Math.sin(seconds * 47 + k * 2.3);
+            x += sunk.shake * 0.6 * Math.sin(k * 2.3 + c);
+            y += Math.abs(sunk.shake) * 0.5 * Math.sin(seconds * 53 + k * 1.9);
           }
         }
+        if (orbSize < 0.02) continue;
         // Remove: the top orb drifts up out of the cluster, paling and shrinking like a pawn
         // taken away (lost pawns fade to white as they go).
         let orbColour = colour;
@@ -2546,6 +2650,9 @@ const CURSOR = new THREE.Color('#22302c');
 const TMP = new THREE.Color();
 const TMPV = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+/** A column in its place. */
+const NO_SINK: SinkPose = { drop: 0, narrow: 0, shake: 0 };
+
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** A colour scaled so its brightest channel is 1: effects glow equally for every player. */

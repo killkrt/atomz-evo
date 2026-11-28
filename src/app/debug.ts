@@ -100,6 +100,8 @@ export interface DebugApi {
     preview: number;
     tension: number;
     turnGlow: number;
+    sinking: number;
+    drop: number;
   } | null;
   /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
   setAmbientTime(seconds: number | null): void;

@@ -731,6 +731,16 @@ async function main(): Promise<void> {
               await page.mouse.move(point.x, point.y);
               await settle(page);
               await shoot(page, vp, `17-spell-${spell}-preview`);
+              if (spell === 'pulverize') {
+                // The preview is a loop: the column falls away and comes back.
+                await page.mouse.move(vp.width - 2, vp.height / 2);
+                await settle(page);
+                await page.mouse.move(point.x, point.y);
+                for (let f = 0; f < 9; f++) {
+                  await page.waitForTimeout(f === 0 ? 120 : 270);
+                  await shoot(page, vp, `17-spell-${spell}-preview-loop${f}`, true);
+                }
+              }
               await page.mouse.move(vp.width - 2, vp.height / 2);
             }
             await sequence(page, vp, `17-spell-${spell}`, cells.target, 9, 130);
