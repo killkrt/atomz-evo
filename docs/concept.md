@@ -146,6 +146,7 @@ The list of spells is expected to grow.
 - **Watching an AI learn is central** (user decision, 28 November 2026). Training has a mode of its own in which the AI is seen playing itself on the island, at any speed from **0.5×** up to the maximum the machine allows, while its strength curve grows.
 - **Training also runs without any interface**, by a command that can run unattended, for example on a server; this is how the built-in AI is made. The AIs of the two places are the same thing: an AI is exported to a file and imported from one, and a training stopped in one place goes on in the other from where it was, with its history and steps. The game itself never uses the network: the file is carried by hand.
 - Different AIs can be seated in the same match to play against each other.
+- **Strength is shown as a rating** (as built in M6, to be confirmed at the M6 review): a number on a scale where the random bot is 0 and the greedy bot 700, the same in the AI lab, on the training screen and beside every AI seat. A rating 400 points above another wins about ten matches in eleven against it.
 
 ## 7. Look and camera
 
@@ -177,4 +178,10 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 ## Open questions
 
-None. The questions raised so far were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches. The points mode was settled with the user after M4: a point is an enemy pawn captured, the target is the island's capacity, and the mode is built in M5.
+For the M6 review, with the game to look at:
+
+- How strength is shown: the rating number (as built), named levels, or both.
+- The names of the five built-in levels (now "Level 1" to "Level 5").
+- Whether the two reference bots still belong in match setup now that the five levels are there.
+
+Earlier questions were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches. The points mode was settled with the user after M4: a point is an enemy pawn captured, the target is the island's capacity, and the mode is built in M5.

@@ -171,6 +171,8 @@ class TrainingService {
 
   /** Starts or resumes training the open AI. */
   async start(): Promise<void> {
+    // A pause still finishing its round ends first: one loop at a time drives the coordinator.
+    if (!this.running && this.loop) await this.loop;
     const p = this.profile;
     if (!p || this.running) return;
     this.running = true;
@@ -217,6 +219,13 @@ class TrainingService {
     }
     if (this.profile) await saveAi(this.profile);
     this.publish('paused');
+  }
+
+  /** The AI open here was renamed in the lab: its next save keeps the new name. */
+  rename(id: string, name: string): void {
+    if (this.profile?.id !== id) return;
+    this.profile.name = name;
+    this.publish(useTraining.getState().status);
   }
 
   /** Pauses after the round under way; the profile is saved. */

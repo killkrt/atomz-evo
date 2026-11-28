@@ -25,8 +25,9 @@
  *   --levels           pick the built-in levels from --in and measure them
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
+import { dirname } from 'node:path';
 import { Coordinator, type StepResult } from '../src/ai/coordinator.ts';
 import { mix32 } from '../src/ai/curriculum.ts';
 import { netShape } from '../src/ai/encode.ts';
@@ -128,6 +129,7 @@ function settingsWith(patch: string | undefined): ProfileSettings {
 }
 
 function save(p: Profile, file: string): void {
+  mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, profileToFile(p));
   renameSync(tmp, file);
@@ -305,7 +307,7 @@ function writeTrainingData(
 async function accept(): Promise<number> {
   const seed = Number(opt('seed') ?? 1);
   const p = newProfile(`accept-${seed}`, `Accept ${seed}`, seed, settingsWith(opt('set')));
-  const file = opt('out') ?? `test-results/accept-${seed}.json`;
+  const file = opt('out') ?? `train-runs/accept-${seed}.json`;
   const target = Number(opt('matches') ?? ACCEPT_MATCHES);
   await train(p, file, (q) => matchesOf(q) >= target);
   const trainSeconds = elapsed();
@@ -363,26 +365,40 @@ async function levels(): Promise<number> {
   const p = profileFromFile(readFileSync(inFile, 'utf8'));
   const picked = pickLevels(p.steps, p.lowest);
   if (picked.length < 5) throw new Error(`Only ${picked.length} steps to pick from`);
-  console.log(`levels: steps ${picked.map((s) => s.number).join(', ')} of ${p.chain + 1}`);
+  console.log(
+    `levels: steps ${picked.map((s) => s.number).join(', ')} of ${p.chain + 1} (${p.steps.length} kept)`,
+  );
   const c = new Coordinator(p, pool, now);
   const rows: string[] = [];
+  const greedy: number[] = [];
+  const below: number[] = [];
   const vs = async (a: Step, opponent: 'random' | 'greedy') =>
     c.measure(evalTasks(opponent, 200, 0x4001), a.params, null);
   for (let i = 0; i < picked.length; i++) {
     const s = picked[i] as Step;
     const g = await vs(s, 'greedy');
     const r = await vs(s, 'random');
-    let below = '';
+    greedy.push(g.wins / g.games);
+    let shown = '–';
     if (i > 0) {
       const prev = picked[i - 1] as Step;
       const m = await c.measure(evalTasks('step', 200, 0x4002), s.params, prev.params);
-      below = pct(m.wins / m.games);
+      below.push(m.wins / m.games);
+      shown = pct(m.wins / m.games);
     }
     rows.push(
-      `| ${i + 1} | ${s.number} | ${s.matches} | ${s.rating} | ${pct(r.wins / r.games)} | ${pct(g.wins / g.games)} | ${below || '–'} |`,
+      `| ${i + 1} | ${s.number} | ${s.matches.toLocaleString('en')} | ${s.rating} | ${pct(r.wins / r.games)} | ${pct(g.wins / g.games)} | ${shown} |`,
     );
     console.log(rows[rows.length - 1]);
   }
+  // The widest margin over greedy the long run reached, from every step's own checkpoint.
+  const best = Math.max(...p.steps.map((s) => s.vsGreedy));
+  const top = greedy[greedy.length - 1] ?? 0;
+  const checks = [
+    `${below.every((b) => b >= 0.6) ? 'PASS' : 'FAIL'} every level beats the one below in at least 60% of 200 matches (${below.map(pct).join(', ')})`,
+    `${top >= 0.6 && top >= best - 0.05 ? 'PASS' : 'FAIL'} level 5 against greedy: ${pct(top)} in 200 matches (best of any step at its checkpoint: ${pct(best)} in 60; at least 60%)`,
+    `${(greedy[0] ?? 1) < 0.5 ? 'PASS' : 'FAIL'} level 1 loses most matches to greedy: it wins ${pct(greedy[0] ?? 0)}`,
+  ];
   const out = opt('out');
   if (out) {
     const levelsProfile: Profile = {
@@ -394,9 +410,14 @@ async function levels(): Promise<number> {
     };
     save(levelsProfile, out);
   }
+  console.log(
+    `\nTrained ${matchesOf(p).toLocaleString('en')} matches in ${(p.seconds / 60).toFixed(0)} min; ${p.chain + 1} steps in the chain.`,
+  );
   console.log('| Level | Step | Matches | Rating | vs random | vs greedy | vs level below |');
+  console.log('| ----: | ---: | ------: | -----: | --------: | --------: | -------------: |');
   for (const r of rows) console.log(r);
-  return 0;
+  for (const line of checks) console.log(line);
+  return checks.every((l) => l.startsWith('PASS')) ? 0 : 1;
 }
 
 async function main(): Promise<number> {

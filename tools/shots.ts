@@ -32,7 +32,7 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
  * scene changes of the title reel, desktop only), regular (the regular island's editor and
  * regular islands in play), report (the match report during a match and after it, scrolled),
  * tension (a calm and a tense board, and the turn passing), training (the AI lab, the
- * setup with AI seats, and the training screen: idle, watched at 1× and at the maximum as
+ * setup with AI seats, and the training screen: idle, watched at 1×, 4× and the maximum as
  * frame sequences, a long curve, a new step).
  */
 const args = new Map(
@@ -956,6 +956,12 @@ async function trainingShots(page: Page, vp: Viewport): Promise<void> {
   // A new step, the moment it is reached.
   await page.waitForSelector('[data-testid="new-step"]', { timeout: 120_000 }).catch(() => null);
   await shoot(page, vp, '07-training-new-step');
+  await page.evaluate(() => window.__atom.ai.setWatchSpeed(4));
+  await page.waitForTimeout(1500);
+  for (let f = 0; f < 9; f++) {
+    await shoot(page, vp, `07-training-4x-frame${f}`, true);
+    await page.waitForTimeout(160);
+  }
   await page.evaluate(() => window.__atom.ai.setWatchSpeed('max'));
   await page.waitForTimeout(1500);
   for (let f = 0; f < 9; f++) {

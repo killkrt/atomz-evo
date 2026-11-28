@@ -39,10 +39,11 @@ async function toLab(page: Page): Promise<void> {
   await settled(page);
 }
 
-test('an AI is created, trained while watched, paused, kept over a reload, exported, deleted and imported', async ({
+test('an AI is created, trained while watched, paused, kept over a reload, exported, deleted, imported and played at a step', async ({
   page,
-}) => {
+}, info) => {
   test.setTimeout(slow(300_000));
+  const touch = info.project.name === 'tablet';
   await open(page);
   await quickTraining(page);
   // A small AI, made for tests: a tiny network on small islands, a checkpoint every few matches.
@@ -150,6 +151,28 @@ test('an AI is created, trained while watched, paused, kept over a reload, expor
   await expect(page.getByTestId('clash-dialog')).toBeVisible();
   await page.getByTestId('import-keep').click();
   await expect(page.locator('[data-testid^="ai-ai-"]')).toHaveCount(2);
+
+  // Seated in a match at one of its steps, not the latest, and played against.
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  await settled(page);
+  await page.getByTestId('new-match').click();
+  await expect(page.getByTestId('setup')).toBeVisible();
+  await settled(page);
+  await page.getByTestId('seat-1-ai').click();
+  await page.getByTestId('seat-1-ai-choice').selectOption(id);
+  const steps = kept.steps;
+  const earlier = steps[steps.length - 2] ?? (steps[0] as number);
+  await page.getByTestId('seat-1-step-choice').selectOption(String(earlier));
+  await expect(page.getByTestId('seat-1-rating')).toContainText('Rating');
+  await page.evaluate(() => window.__atom.setBotDelay(0));
+  await page.getByTestId('start').click();
+  await expect(page.getByTestId('turn')).toBeVisible();
+  expect((await page.evaluate(() => window.__atom.state()))?.seats[1]).toBe(`ai:${id}@${earlier}`);
+  await placeByPointer(page, await page.evaluate(() => window.__atom.suggest()), touch);
+  await expect
+    .poll(() => page.evaluate(() => window.__atom.moves().length), { timeout: slow(20_000) })
+    .toBe(2);
 });
 
 test('an AI is created and renamed by the interface', async ({ page }) => {

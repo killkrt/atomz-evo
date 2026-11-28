@@ -214,8 +214,10 @@ export function AiLab() {
         onDone={async (name) => {
           const e = editing;
           setEditing(null);
-          if (e?.kind === 'rename') await renameAi(e.ai.id, name);
-          else {
+          if (e?.kind === 'rename') {
+            const renamed = await renameAi(e.ai.id, name);
+            if (renamed) training.rename(renamed.id, renamed.name);
+          } else {
             void askPersistentStorage();
             await createAi(name);
           }
