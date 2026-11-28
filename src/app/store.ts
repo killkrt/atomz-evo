@@ -96,6 +96,13 @@ export interface HudState {
   handover: { readonly player: number; readonly key: number } | null;
   /** The match is paused: its timers and its animation wait. */
   paused: boolean;
+  /**
+   * The match report is open: full screen, over the board. During a match the
+   * bots and the turn timer wait while it is open; the board behind keeps moving.
+   */
+  reportOpen: boolean;
+  /** Changes whenever the match record does, so the report draws it again. */
+  recordVersion: number;
   settingsOpen: boolean;
   /** The match that can be resumed from the title screen, or null. */
   saved: SavedSummary | null;
@@ -144,6 +151,8 @@ export const useHud = create<HudState>(() => ({
   spells: [],
   handover: null,
   paused: false,
+  reportOpen: false,
+  recordVersion: 0,
   settingsOpen: false,
   saved: null,
   regular: defaultRegular,

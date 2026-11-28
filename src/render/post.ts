@@ -216,6 +216,11 @@ export class PostPipeline {
     this.bloom.radius = settings.radius;
   }
 
+  /** The tension of the board (0–1), for the vignette. */
+  setTension(t: number): void {
+    this.vignette.setTension(t);
+  }
+
   /** Multiplies the bloom of the tier (1 = as configured): a long chain reaction glows more. */
   setGlow(glow: number): void {
     if (glow === this.glow) return;

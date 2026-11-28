@@ -16,6 +16,7 @@ import { LessonPanel } from './LessonPanel.tsx';
 import { MapBrowser } from './MapBrowser.tsx';
 import { useInsets } from './occupy.ts';
 import { PauseDialog } from './PauseDialog.tsx';
+import { Report } from './report/Report.tsx';
 import { Screen } from './Screen.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { SetupScreen } from './SetupScreen.tsx';
@@ -30,6 +31,7 @@ export function App() {
   const screen = useHud((s) => s.screen);
   const phase = useHud((s) => s.phase);
   const reduced = useSettings((s) => s.reducedMotion);
+  const reportOpen = useHud((s) => s.reportOpen);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -101,7 +103,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       const s = useHud.getState();
       if (e.key !== 'Escape' || s.screen !== 'match' || s.phase !== 'playing') return;
-      if (s.paused || s.settingsOpen) return;
+      if (s.paused || s.settingsOpen || s.reportOpen) return;
       e.preventDefault();
       controller.pause();
     };
@@ -162,7 +164,7 @@ export function App() {
           {screen === 'setup' && <SetupScreen key="setup" />}
           {screen === 'maps' && <MapBrowser key="maps" />}
           {screen === 'match' && (
-            <Screen key="match" testId="match-screen">
+            <Screen key="match" testId="match-screen" hidden={reportOpen}>
               <Hud />
               {phase === 'over' && <Summary />}
             </Screen>
@@ -174,6 +176,7 @@ export function App() {
             </Screen>
           )}
         </AnimatePresence>
+        <Report />
         <PauseDialog />
         <SettingsDialog />
       </main>

@@ -30,7 +30,8 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
  * Sections: screens, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
  * players, orbs, burst, chain, effects (one frame sequence per spell), victory, reel (the
  * scene changes of the title reel, desktop only), regular (the regular island's editor and
- * regular islands in play).
+ * regular islands in play), report (the match report during a match and after it, scrolled),
+ * tension (a calm and a tense board, and the turn passing).
  */
 const args = new Map(
   process.argv.slice(2).map((a) => {
@@ -205,6 +206,42 @@ function botMoves(mapId: string, players: number, count: number, seed: number): 
     moves.push(cell);
   }
   return moves;
+}
+
+/** A greedy match with spells, and a calm turn and the tensest turn of it (no spell to aim). */
+function tensionTurns(
+  mapId: string,
+  players: number,
+  seed: number,
+): { moves: number[]; calm: number; tense: number } {
+  const map = findMap(mapId);
+  if (!map) throw new Error(mapId);
+  const s = createMatch(boardFromMap(map), players, seed, spellRules(players));
+  const bots = Array.from({ length: players }, (_, p) => createBot('greedy', botSeed(seed, p)));
+  const moves: number[] = [];
+  let calm = -1;
+  let tense = 0;
+  let best = -1;
+  while (moves.length < 400 && s.winner < 0) {
+    const cell = (bots[s.current] as ReturnType<typeof createBot>).choose(s);
+    applyMove(s, cell, null);
+    moves.push(cell);
+    if (s.pending >= 0 || s.winner >= 0) continue;
+    let full = 0;
+    let alive = 0;
+    for (let c = 0; c < s.board.cellCount; c++) {
+      if (!s.alive[c]) continue;
+      alive++;
+      if ((s.owner[c] as number) >= 0 && (s.count[c] as number) >= (s.limit[c] as number)) full++;
+    }
+    const share = full / Math.max(1, alive);
+    if (calm < 0 && moves.length > 24 && share > 0 && share <= 0.05) calm = moves.length;
+    if (share > best && s.winner < 0) {
+      best = share;
+      tense = moves.length;
+    }
+  }
+  return { moves, calm: Math.max(calm, 20), tense };
 }
 
 async function setupWithSpells(
@@ -704,6 +741,24 @@ async function main(): Promise<void> {
         );
       }
 
+      if (want('report')) await reportShots(page, vp);
+
+      if (want('tension')) {
+        // The same match calm and tense: few cells one pawn from bursting, then many.
+        const { moves, calm, tense } = tensionTurns('citadel', 3, 3);
+        await setupWithSpells(page, 'citadel', 3, moves.slice(0, calm), 3);
+        await page.waitForTimeout(2500);
+        await shoot(page, vp, '20-tension-calm');
+        await setupWithSpells(page, 'citadel', 3, moves.slice(0, tense), 3);
+        await page.waitForTimeout(2500);
+        await shoot(page, vp, '20-tension-high');
+        const look = await page.evaluate(() => window.__atom.look());
+        console.log(`  tension at turn ${tense}: ${look?.tension.toFixed(2)}`);
+        // The turn passing, on the calm board: the next player's cells light up, the bar sweeps.
+        await setupWithSpells(page, 'citadel', 3, moves.slice(0, calm), 3);
+        await sequence(page, vp, '20-turn-pass', moves[calm] as number, 6, 170);
+      }
+
       if (want('victory')) {
         // Victory: the last move, then the celebration frame by frame (desktop), then at rest.
         const moves = movesToVictory('flat', 2, 11);
@@ -747,6 +802,67 @@ async function main(): Promise<void> {
     await browser.close();
     await server.close();
   }
+}
+
+/** The match report: open during a match, scrolled through; then the one a won match opens. */
+async function reportShots(page: Page, vp: Viewport): Promise<void> {
+  const scrollShots = async (name: string) => {
+    await page.waitForSelector('[data-testid="report"]');
+    await page.waitForTimeout(600);
+    const steps = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="report"]') as HTMLElement;
+      return Math.ceil(el.scrollHeight / el.clientHeight);
+    });
+    for (let i = 0; i < Math.min(steps, 4); i++) {
+      await page.evaluate((i) => {
+        const el = document.querySelector('[data-testid="report"]') as HTMLElement;
+        el.scrollTop = i * el.clientHeight * 0.85;
+      }, i);
+      await page.waitForTimeout(250);
+      await shoot(page, vp, `19-${name}-${i}`);
+    }
+  };
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.setSpeed(0);
+    a.setBotDelay(60_000);
+    a.newMatch({
+      mapId: 'citadel',
+      seats: ['human', 'greedy', 'greedy'],
+      spells: 'frequent',
+      seed: 3,
+    });
+    for (let i = 0; i < 70 && (a.state()?.winner ?? 0) < 0; i++) await a.force(a.suggest());
+    await a.idle();
+    a.setSpeed(1);
+  });
+  await settle(page);
+  await page.getByTestId('report-toggle').click();
+  await scrollShots('report-live');
+  // A cursor on a turn, on the territory chart.
+  const box = await page.getByTestId('territory-chart').boundingBox();
+  if (box && !vp.touch) {
+    await page.evaluate(() => {
+      (document.querySelector('[data-testid="report"]') as HTMLElement).scrollTop = 0;
+    });
+    const b = await page.getByTestId('territory-chart').boundingBox();
+    if (b) await page.mouse.move(b.x + b.width * 0.6, b.y + b.height / 2);
+    await page.waitForTimeout(250);
+    await shoot(page, vp, '19-report-cursor');
+  }
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.setSpeed(0);
+    a.newMatch({ mapId: 'lattice', seats: ['greedy', 'greedy', 'human'], mode: 'points', seed: 5 });
+    while ((a.state()?.winner ?? 0) < 0) await a.force(a.suggest());
+    await a.idle();
+    a.setSpeed(1);
+  });
+  await scrollShots('report-final');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await shoot(page, vp, '19-report-closed');
 }
 
 /**

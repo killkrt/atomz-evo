@@ -10,10 +10,13 @@ export function Screen({
   children,
   testId,
   label,
+  hidden = false,
 }: {
   children: ReactNode;
   testId: string;
   label?: string;
+  /** Faded out under a full-screen layer (the match report), but kept mounted. */
+  hidden?: boolean;
 }) {
   return (
     <motion.div
@@ -21,10 +24,11 @@ export function Screen({
       aria-label={label}
       role={label ? 'region' : undefined}
       initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      animate={{ opacity: hidden ? 0 : 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
       className="pointer-events-none absolute inset-0"
+      aria-hidden={hidden || undefined}
     >
       {children}
     </motion.div>

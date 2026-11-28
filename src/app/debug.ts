@@ -88,7 +88,8 @@ export interface DebugApi {
   pointerMarks(): { hovered: number; pressed: number; cursor: number } | null;
   /**
    * The look of the scene: saturation, chain charge and shake, the notches drawn large,
-   * the strength of a spell's magic and the target whose effect is previewed (-1 for none).
+   * the strength of a spell's magic and the target whose effect is previewed (-1 for none),
+   * the tension of the board and the light of the turn just passed (both 0–1).
    */
   look(): {
     saturation: number;
@@ -97,6 +98,8 @@ export interface DebugApi {
     emphasised: number;
     magic: number;
     preview: number;
+    tension: number;
+    turnGlow: number;
   } | null;
   /** Stops ambient motion at a time in seconds (water, clouds, birds, trees), or restarts it. */
   setAmbientTime(seconds: number | null): void;

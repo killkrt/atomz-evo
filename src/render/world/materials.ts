@@ -43,6 +43,11 @@ export const worldUniforms = {
   uAimCell: { value: new THREE.Vector4(-1, -1, -1e4, 1e4) },
   /** The spell's hue (linear). */
   uAimTint: { value: new THREE.Color(1, 1, 1) },
+  /**
+   * The tension of the board (0–1): how many cells are one pawn from bursting.
+   * Warm colours grow a little richer and cool ones a little quieter with it.
+   */
+  uTension: { value: 0 },
 };
 
 /** The pattern of each spell's magic, as `uAim.y` takes it. */
@@ -73,6 +78,7 @@ uniform vec4 uGradeGrid;
 uniform vec4 uAim;
 uniform vec4 uAimCell;
 uniform vec3 uAimTint;
+uniform float uTension;
 float aimHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -152,6 +158,14 @@ vec3 worldGrade(vec3 c, vec3 w) {
   }
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   vec3 col = mix(vec3(l), c, s);
+  if (uTension > 0.001) {
+    // Tension: the warm colours (redder than green: cliffs, terracotta, stone) gain
+    // saturation, the cool ones (grass, water) lose a little, and the light warms.
+    float warm = smoothstep(0.0, 0.1, col.r - col.g);
+    float lt = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(vec3(lt), col, 1.0 + uTension * (0.42 * warm - 0.2 * (1.0 - warm)));
+    col *= vec3(1.0 + 0.05 * uTension, 1.0, 1.0 - 0.08 * uTension);
+  }
   float magic = uAim.x;
   if (magic > 0.001) {
     // The muted world takes on the spell's hue; the targets keep their own colour.

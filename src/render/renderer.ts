@@ -301,6 +301,20 @@ export class BoardRenderer {
   private readonly chainTint = new THREE.Color(1, 1, 1);
   /** The shake of the view in a long chain reaction (0–1), set by each wave and dying away. */
   private trauma = 0;
+  /**
+   * The tension of the board (0–1), easing towards `tensionTarget`: how many
+   * cells are one pawn from bursting, read from the board shown.
+   */
+  private tension = 0;
+  private tensionTarget = 0;
+  /** The heartbeat the full cells throb to under tension: its phase, in beats. */
+  private beat = 0;
+  private beatAmbient = 0;
+  /** The turn just passed to `turnPlayer`: their cells light up in a ripple (1 → 0). */
+  private turnGlow = 0;
+  private turnPlayer = -1;
+  /** Distance of each cell from the middle of the island, 0–1 (the turn ripple). */
+  private cellReach: Float32Array = new Float32Array(0);
   /** The cell whose outlet notches are drawn large (hovered or pressed), or -1. */
   private emphasised = -1;
   /** The scene change of the title reel under way, or null. */
@@ -429,6 +443,10 @@ export class BoardRenderer {
     this.emphasised = -1;
     this.heat = 0;
     this.trauma = 0;
+    this.tension = 0;
+    this.tensionTarget = 0;
+    this.turnGlow = 0;
+    this.turnPlayer = -1;
     this.pulse = 0;
     this.pulseAge = 1;
     this.previewStrength = 0;
@@ -445,6 +463,24 @@ export class BoardRenderer {
     this.clearEffects();
     this.world.setIsland(island, this.view.alive);
     this.buildBoard();
+    this.cellReach = new Float32Array(n);
+    {
+      let mx = 0;
+      let mz = 0;
+      for (let c = 0; c < n; c++) {
+        mx += board.x[c] as number;
+        mz += board.z[c] as number;
+      }
+      mx /= Math.max(1, n);
+      mz /= Math.max(1, n);
+      let far = 1e-6;
+      for (let c = 0; c < n; c++) {
+        const d = Math.hypot((board.x[c] as number) - mx, (board.z[c] as number) - mz);
+        this.cellReach[c] = d;
+        far = Math.max(far, d);
+      }
+      for (let c = 0; c < n; c++) this.cellReach[c] = (this.cellReach[c] as number) / far;
+    }
     // The spell's pattern covers the island from its tops to a little way down its cliffs.
     let low = Infinity;
     let high = -Infinity;
@@ -680,9 +716,13 @@ export class BoardRenderer {
     emphasised: number;
     magic: number;
     preview: number;
+    tension: number;
+    turnGlow: number;
   } {
     return {
       saturation: worldUniforms.uGrade.value.x,
+      tension: this.tension,
+      turnGlow: this.turnGlow,
       heat: this.heat,
       shake: this.reducedMotion ? 0 : this.trauma,
       emphasised: this.emphasised,
@@ -935,13 +975,21 @@ export class BoardRenderer {
     const { owner } = this.view;
     const pulse = 0.5 + 0.5 * Math.sin(now / 260);
     const colour = new THREE.Color();
+    const turnColour = this.playerColors[this.turnPlayer] ?? null;
+    // The turn ripple: a band of light running out from the middle of the island over the
+    // new player's cells, leaving a soft glow behind that fades.
+    const front = (1 - this.turnGlow) * 1.5 - 0.2;
+    let fullCells = 0;
+    let aliveCells = 0;
     for (let c = 0; c < board.cellCount; c++) {
       if (!this.view.alive[c]) {
         overlay.hide(c);
         continue;
       }
+      aliveCells++;
       const o = owner[c] as number;
       const full = !this.over && o >= 0 && this.isFull(c);
+      if (full) fullCells++;
       this.shownFull[c] = full ? 1 : 0;
       if (o >= 0) {
         this.ownerColour(c, o, colour);
@@ -970,11 +1018,19 @@ export class BoardRenderer {
       else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.1 + 0.12 * pulse, 1);
       else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.75, 5);
       else if (this.hints?.[c]) overlay.glow(c, this.marks.target, 0.7 + 0.3 * pulse, 1);
-      else overlay.glow(c, null, 0);
+      else if (turnColour && o === this.turnPlayer && this.turnGlow > 0.01) {
+        const r = (this.cellReach[c] as number) - front;
+        const band = this.reducedMotion ? 0.5 : Math.exp(-(r * r) / 0.035);
+        overlay.glow(c, turnColour, this.turnGlow * (0.35 + 0.75 * band), 1);
+      } else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
       overlay.sigil(c, spell ? this.marks.spell : null, 0.85 * (1 - (this.spellPops[c] as number)));
     }
     overlay.commit();
+    // The tension: from about one cell in twenty one pawn from bursting, up to one in three.
+    // Not behind the menus, and not once the match is won.
+    const share = aliveCells > 0 ? fullCells / aliveCells : 0;
+    this.tensionTarget = this.attract || this.over ? 0 : smoothstep(0.05, 0.32, share);
     const chevrons = this.chevrons;
     if (chevrons?.instanceColor) {
       // Not while a spell is aimed: no pawn is placed then.
@@ -1368,8 +1424,21 @@ export class BoardRenderer {
           end: () => {},
         });
         i++;
+      } else if (e.type === 'turn') {
+        // The turn passes: the new player's cells light up.
+        const player = e.player;
+        steps.push({
+          duration: 0,
+          begin: () => {
+            this.turnPlayer = player;
+            this.turnGlow = 1;
+          },
+          flights: [],
+          end: () => {},
+        });
+        i++;
       } else {
-        // turn, timedOut, spellFizzled: nothing to show on the board.
+        // timedOut, spellFizzled: nothing to show on the board.
         i++;
       }
     }
@@ -1865,6 +1934,7 @@ export class BoardRenderer {
     // The charge holds through a chain (each wave raises it again) and fades once it ends.
     this.heat = Math.max(0, this.heat - ms / 1500);
     this.trauma = Math.max(0, this.trauma - ms / 420);
+    this.turnGlow = Math.max(0, this.turnGlow - ms / 1100);
     this.pulseAge = Math.min(1, this.pulseAge + ms / 700);
     if (this.pulseAge >= 1) this.pulse = 0;
     for (const l of this.leaving) l.age += s;
@@ -1963,8 +2033,19 @@ export class BoardRenderer {
     const heat = smoothstep(0, 1, this.heat);
     // A touch richer only: more would turn the grass acid and hide yellow owners on it.
     worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.1 * heat), 1);
+    // The tension eases in and out over a second or two, in real time; a spell being aimed
+    // has the world for itself.
+    this.tension += (this.tensionTarget - this.tension) * (1 - Math.exp(-dt / 900));
+    if (Math.abs(this.tension - this.tensionTarget) < 1e-4) this.tension = this.tensionTarget;
+    const tense = smoothstep(0, 1, this.tension) * (1 - mute);
+    worldUniforms.uTension.value = tense;
+    // The heartbeat quickens with the tension; it follows the ambient clock, so it stops when paused.
+    const ambientStep = Math.max(0, this.ambient - this.beatAmbient);
+    this.beatAmbient = this.ambient;
+    this.beat += Math.min(ambientStep, 0.1) * (0.8 + 0.7 * tense);
+    this.post.setTension(tense * (0.88 + 0.12 * this.heartbeat()));
     this.magic(dt, mute);
-    this.post.setGlow(1 + 0.2 * heat);
+    this.post.setGlow(1 + 0.2 * heat + 0.1 * tense);
     this.post.setChain({
       heat,
       pulse: this.pulse,
@@ -1973,6 +2054,14 @@ export class BoardRenderer {
       tint: this.chainTint,
       calm: this.reducedMotion,
     });
+  }
+
+  /** The heartbeat of a tense board now, 0–1: a strong beat and a softer one after it. */
+  private heartbeat(): number {
+    const f = this.beat - Math.floor(this.beat);
+    const a = Math.exp(-(((f - 0.04) / 0.055) ** 2));
+    const b = 0.6 * Math.exp(-(((f - 0.27) / 0.06) ** 2));
+    return Math.max(a, b);
   }
 
   /**
@@ -2056,6 +2145,8 @@ export class BoardRenderer {
     const colour = new THREE.Color();
     const calm = this.reducedMotion;
     const { owner, count } = this.view;
+    const tense = worldUniforms.uTension.value;
+    const beat = this.heartbeat();
     this.shownOrbs.fill(0);
     this.shownOwner.fill(-1);
     for (let c = 0; c < board.cellCount; c++) {
@@ -2073,7 +2164,8 @@ export class BoardRenderer {
       const cos = Math.cos(spin);
       const sin = Math.sin(spin);
       const bob = calm ? 0 : 0.018 * Math.sin(seconds * 1.7 + c * 0.9);
-      const throb = full ? 0.5 + 0.5 * Math.sin(seconds * 7.5 + c) : 0;
+      // Under tension the full cells give up their own rhythm and throb together, to one heartbeat.
+      const throb = full ? mix(0.5 + 0.5 * Math.sin(seconds * 7.5 + c), beat, tense) : 0;
       const pop = 1 + 0.32 * (this.pops[c] as number);
       const victory = this.winner === o ? 0.04 * Math.sin(seconds * 3 + c) : 0;
       let glow = 1 + (full ? 0.06 + 0.16 * throb : 0) + victory;
@@ -2501,4 +2593,8 @@ function disposeObject(obj: THREE.Object3D): void {
     if (Array.isArray(mat)) for (const x of mat) x.dispose();
     else mat?.dispose();
   });
+}
+
+function mix(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }

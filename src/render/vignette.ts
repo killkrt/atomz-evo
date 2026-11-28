@@ -11,6 +11,8 @@ import * as THREE from 'three';
 
 /** Linear multiplier in the far corners; the middle of the view is untouched. */
 const CORNER = new THREE.Color(0.55, 0.61, 0.66);
+/** The corners under tension: deeper, and warm. */
+const TENSE = new THREE.Color(0.5, 0.33, 0.27);
 
 export class Vignette {
   readonly mesh: THREE.Mesh;
@@ -21,6 +23,8 @@ export class Vignette {
       uniforms: {
         uCorner: { value: CORNER.clone() },
         uEncode: { value: 1 },
+        uTense: { value: TENSE.clone() },
+        uTension: { value: 0 },
       },
       vertexShader: /* glsl */ `
 varying vec2 vUv;
@@ -32,12 +36,14 @@ void main() {
       fragmentShader: /* glsl */ `
 uniform vec3 uCorner;
 uniform float uEncode;
+uniform vec3 uTense;
+uniform float uTension;
 varying vec2 vUv;
 void main() {
   // 0 in the middle, 1 in the corners: an ellipse the shape of the view.
   float d = length(vUv * 2.0 - 1.0) * 0.7071;
-  float v = smoothstep(0.38, 1.05, d);
-  vec3 k = mix(vec3(1.0), uCorner, v);
+  float v = smoothstep(0.38 - 0.1 * uTension, 1.05, d);
+  vec3 k = mix(vec3(1.0), mix(uCorner, uTense, uTension), v);
   gl_FragColor = vec4(pow(k, vec3(uEncode)), 1.0);
 }
 `,
@@ -59,6 +65,11 @@ void main() {
   /** `linear`: drawn into the HDR pipeline (true) or straight to the screen (false). */
   configure(linear: boolean): void {
     (this.material.uniforms.uEncode as THREE.IUniform).value = linear ? 1 : 1 / 2.2;
+  }
+
+  /** How tense the board is (0–1): the corners close in a little, deeper and warm. */
+  setTension(t: number): void {
+    (this.material.uniforms.uTension as THREE.IUniform).value = Math.min(1, Math.max(0, t));
   }
 
   dispose(): void {

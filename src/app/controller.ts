@@ -126,6 +126,8 @@ export class MatchController {
   /** The match as it is autosaved: its setup, seed and choices so far. Null for loaded positions. */
   private saved: { setup: MatchSetup; seed: number; moves: number[] } | null = null;
   private paused = false;
+  /** The match report is open during a match: bots and the turn timer wait for it. */
+  private held = false;
   /** Time left on the turn timer when the match was paused, in ms. */
   private pausedTimerMs: number | null = null;
   private handoverKey = 0;
@@ -180,6 +182,16 @@ export class MatchController {
 
   get isPaused(): boolean {
     return this.paused;
+  }
+
+  /** The record of the match on show, for the match report; null outside a match. */
+  get matchRecord(): MatchRecord | null {
+    return this.record;
+  }
+
+  /** The island of the match on show (the report draws its map). */
+  get board(): Island | null {
+    return this.state ? this.island : null;
   }
 
   /** The choices of the match so far, as autosaved (tests). */
@@ -340,6 +352,8 @@ export class MatchController {
     this.renderer?.cancelTransition();
     this.stopTimers();
     this.setPaused(false);
+    this.held = false;
+    this.pausedTimerMs = null;
     this.restrict = null;
     this.onMoveShown = null;
     this.record = null;
@@ -355,6 +369,7 @@ export class MatchController {
       pending: null,
       handover: null,
       paused: false,
+      reportOpen: false,
     });
   }
 
@@ -394,7 +409,7 @@ export class MatchController {
     this.timerSeconds = setup.timer;
     this.busy = false;
     this.lastEvents = [];
-    this.record = new MatchRecord(players);
+    this.record = new MatchRecord(players, island.board.cellCount, this.state);
     this.saved = { setup, seed, moves: [] };
     useHud.setState({
       screen: 'match',
@@ -426,7 +441,7 @@ export class MatchController {
         const events: MatchEvent[] = [];
         if (move === TIMED_OUT) applyTimeout(s, events);
         else applyMove(s, move, events);
-        this.record?.apply(events, s.turn);
+        this.record?.apply(events, s.turn, s);
         this.saved?.moves.push(move);
         if (s.winner >= 0) break;
       }
@@ -474,10 +489,7 @@ export class MatchController {
     );
     this.timerSeconds = 0;
     this.lastEvents = [];
-    this.record = new MatchRecord(spec.playerCount);
-    for (let p = 0; p < spec.playerCount; p++) this.record.captured[p] = s.captured[p] as number;
-    this.record.history[0] = this.record.captured.slice();
-    if (s.turn > 0) this.record.apply([], s.turn);
+    this.record = new MatchRecord(spec.playerCount, this.island.board.cellCount, s);
     useHud.setState({
       screen: lesson ? 'lesson' : 'match',
       seats: this.seats,
@@ -498,6 +510,7 @@ export class MatchController {
     return (
       !this.busy &&
       !this.paused &&
+      !this.held &&
       s !== null &&
       useHud.getState().screen !== 'title' &&
       this.seats[s.current] === 'human' &&
@@ -509,7 +522,8 @@ export class MatchController {
   /** A human chose a cell. Ignored while animating or on a bot's turn; illegal cells flash. */
   async play(cell: number): Promise<boolean> {
     const s = this.state;
-    if (!s || this.busy || this.paused || this.seats[s.current] !== 'human') return false;
+    if (!s || this.busy || this.paused || this.held || this.seats[s.current] !== 'human')
+      return false;
     if (useHud.getState().screen === 'title') return false;
     if (!isLegal(s, cell) || !(this.restrict?.(cell) ?? true)) {
       this.renderer?.flashCell(cell);
@@ -535,7 +549,7 @@ export class MatchController {
     const events: MatchEvent[] = [];
     apply(events);
     this.lastEvents = events;
-    this.record?.apply(events, s.turn);
+    this.record?.apply(events, s.turn, s);
     this.saved?.moves.push(move);
     this.busy = true;
     useHud.setState({
@@ -560,14 +574,14 @@ export class MatchController {
   /** Starts what comes next: a bot's move, or the turn timer of a human. */
   private next(timerMs?: number): void {
     const s = this.state;
-    if (!s || s.winner >= 0 || this.busy || this.paused) return;
+    if (!s || s.winner >= 0 || this.busy || this.paused || this.held) return;
     if (useHud.getState().screen === 'title') return;
     const bot = this.bots[s.current];
     if (bot) {
       useHud.setState({ thinking: true });
       const delay = this.speed === 0 ? 0 : this.botDelayMs / this.speed;
       this.botTimer = setTimeout(() => {
-        if (this.state !== s || this.busy || this.paused) return;
+        if (this.state !== s || this.busy || this.paused || this.held) return;
         const cell = bot.choose(s);
         void this.commit(cell, (events) => applyMove(s, cell, events));
       }, delay);
@@ -577,7 +591,7 @@ export class MatchController {
     if (ms > 0) {
       useHud.setState({ deadline: performance.now() + ms });
       this.turnTimer = setTimeout(() => {
-        if (this.state !== s || this.busy || this.paused) return;
+        if (this.state !== s || this.busy || this.paused || this.held) return;
         void this.commit(TIMED_OUT, (events) => applyTimeout(s, events));
       }, ms);
     }
@@ -611,6 +625,37 @@ export class MatchController {
     const left = this.pausedTimerMs;
     this.pausedTimerMs = null;
     // A timer that was about to run out still leaves a moment to see the board again.
+    this.next(left === null ? undefined : Math.max(left, 600));
+  }
+
+  // -------------------------------------------------------------- report
+
+  /**
+   * Opens the match report. During a match the bots and the turn timer wait
+   * (the timer keeps the time it had left), while the board behind it keeps
+   * moving: a move being shown plays out.
+   */
+  openReport(): void {
+    const s = this.state;
+    if (!s || useHud.getState().reportOpen) return;
+    if (s.winner < 0 && !this.paused && !this.held) {
+      const { deadline } = useHud.getState();
+      this.pausedTimerMs = deadline !== null ? Math.max(0, deadline - performance.now()) : null;
+      this.stopTimers();
+      this.held = true;
+      useHud.setState({ deadline: null, thinking: false });
+    }
+    useHud.setState({ reportOpen: true });
+  }
+
+  /** Closes the match report; the match carries on where it waited. */
+  closeReport(): void {
+    if (!useHud.getState().reportOpen) return;
+    useHud.setState({ reportOpen: false });
+    if (!this.held) return;
+    this.held = false;
+    const left = this.pausedTimerMs;
+    this.pausedTimerMs = null;
     this.next(left === null ? undefined : Math.max(left, 600));
   }
 
@@ -712,6 +757,7 @@ export class MatchController {
       claims: record ? [...record.claims] : [],
       spells: spellsOf(s),
       handover,
+      recordVersion: useHud.getState().recordVersion + 1,
     });
   }
 }
