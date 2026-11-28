@@ -1,6 +1,6 @@
-# A-Tom — Balance report (M2)
+# A-Tom — Balance report (M2, points mode M5)
 
-> What the balance lab says about each open question of the [concept](concept.md#open-questions), and what it recommends. The numbers come from [balance-data.md](balance-data.md): 202 rule configurations, 200 bot matches each, on the six curated islands and on random islands (`npm run sim`). **Decided at the M2 review (27 November 2026): every recommendation below was adopted.**
+> What the balance lab says about each open question of the [concept](concept.md#open-questions), and what it recommends. The numbers come from [balance-data.md](balance-data.md): 226 rule configurations, 200 bot matches each, on the six curated islands and on random islands (`npm run sim`). **Decided at the M2 review (27 November 2026): every recommendation below was adopted.**
 
 ## How to read it
 
@@ -53,6 +53,25 @@ Seat 1 wins 43–55% of two-player matches, 28–40% of three-player, 20–33% o
 **Recommendation: keep Skip with two players.**
 
 With two players, Skip gives its claimer two turns in a row. It is not more decisive than the other spells: among decided matches, the player who claims a Skip goes on to win 54–60% of the time, against 55–69% for Remove, Pulverize and Convert. Leaving Skip out changes neither match length nor the seat split beyond noise.
+
+### Points mode (M5)
+
+**Finding: the points mode works as intended on every island; no change recommended.** The mode and its target were decided with the user after M4 (concept §3.6); the lab checks how they behave. Greedy bots, the game rules, 200 matches per row ([balance-data.md](balance-data.md#points-mode)).
+
+| Island | Won on points (2 / 3 / 4 / 6 players) | Median turns, classic → points (2 players) | Median turns, classic → points (4 players) |
+| --- | --- | --- | --- |
+| Citadel | 83 / 91 / 92% | 153 → 118 | 189 → 124 |
+| Terraces | 89 / 94 / 97 / 94% | 186 → 110 | 242 → 126 |
+| Sunken Garden | 93 / 98 / 98% | 224 → 128 | 327 → 137 |
+| Long Ridge | 73 / 89 / 92% | 127 → 108 | 172 → 115 |
+| Archipelago | 58 / 77 / 70 / 63% | 232 → 161 | 422 → 241 |
+| Lattice | 72 / 89 / 81% | 162 → 108 | 304 → 159 |
+| Random islands | 75 / 86 / 91 / 97% | 119 → 84 | 249 → 123 |
+
+- **Most matches end on points**, the more so with more players, and the rest end by elimination first. Every match resolves.
+- **Matches get shorter, and more even in length.** The median falls by a quarter to a half, and the 90th percentile falls more: on Sunken Garden with four players from 604 turns to 166. Archipelago keeps the longest points matches (90th percentile 296–557 turns), because its chokepoints slow captures: it is also the island where the target is reached least often.
+- **No seat is favoured**: the seat shares stay within the noise of an even split, as in the classic mode.
+- The greedy bot does not aim for points; players who race for the target will reach it sooner. The check with trained AIs is in M7.
 
 ## Decided without the user
 

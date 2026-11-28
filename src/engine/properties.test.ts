@@ -2,7 +2,14 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createBoard } from './board.ts';
 import type { MatchEvent } from './events.ts';
-import { applyMove, cloneMatch, copyMatchInto, createMatch, type MatchState } from './match.ts';
+import {
+  applyMove,
+  cloneMatch,
+  copyMatchInto,
+  createMatch,
+  type MatchState,
+  WON_LAST,
+} from './match.ts';
 import { coreRules, type MatchRules } from './rules.ts';
 import { pawnDelta, playRandom, totalPawns } from './test-helpers.ts';
 
@@ -30,6 +37,7 @@ const rulesArb: fc.Arbitrary<MatchRules> = fc.record({
   maxSpells: fc.integer({ min: 1, max: 6 }),
   skipWithTwo: fc.boolean(),
   spellRamp: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 60 })),
+  mode: fc.constantFrom('classic' as const, 'points' as const),
 });
 
 const setupArb = boardArb.chain((board) =>
@@ -76,8 +84,19 @@ function checkRestInvariants(s: MatchState): void {
     else alive++;
   }
   expect(alive >= 1).toBe(true);
-  if (s.winner >= 0) expect(alive).toBe(1);
-  else expect(s.eliminated[s.current]).toBe(0);
+  if (s.winner >= 0 && s.winReason === WON_LAST) expect(alive).toBe(1);
+  else if (s.winner >= 0) {
+    // Won on points: only in the points mode, by a player in the match at the target.
+    expect(s.rules.mode).toBe('points');
+    expect(s.eliminated[s.winner]).toBe(0);
+    expect((s.captured[s.winner] as number) >= s.target).toBe(true);
+  } else {
+    expect(s.eliminated[s.current]).toBe(0);
+    // Nobody still in a points match is at the target while it runs.
+    if (s.rules.mode === 'points')
+      for (let p = 0; p < s.playerCount; p++)
+        if (!s.eliminated[p]) expect((s.captured[p] as number) < s.target).toBe(true);
+  }
 }
 
 describe('engine properties', () => {
@@ -98,6 +117,35 @@ describe('engine properties', () => {
         );
       }),
       { numRuns: 300 },
+    );
+  });
+
+  it('captured pawns follow the events and never go down', () => {
+    fc.assert(
+      fc.property(setupArb, ({ board, players, seed, rules }) => {
+        const s = createMatch(board, players, seed, rules);
+        const fromEvents = new Array<number>(players).fill(0);
+        let before = Array.from(s.captured);
+        playRandom(
+          s,
+          400,
+          (_cell, events) => {
+            for (const e of events ?? []) {
+              if (e.type === 'captured' && e.from >= 0)
+                fromEvents[e.to] = (fromEvents[e.to] as number) + e.pawns;
+              else if (e.type === 'converted')
+                fromEvents[e.to] = (fromEvents[e.to] as number) + e.pawns;
+            }
+            const now = Array.from(s.captured);
+            expect(now).toEqual(fromEvents);
+            for (let p = 0; p < players; p++)
+              expect((now[p] as number) >= (before[p] as number)).toBe(true);
+            before = now;
+          },
+          true,
+        );
+      }),
+      { numRuns: 200 },
     );
   });
 
@@ -180,5 +228,7 @@ function stateOf(s: MatchState) {
     pending: s.pending,
     spellsOnMap: s.spellsOnMap,
     spellCountdown: s.spellCountdown,
+    captured: Array.from(s.captured),
+    winReason: s.winReason,
   };
 }

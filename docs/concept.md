@@ -2,6 +2,7 @@
 
 > Working title. Status: draft, concept phase. Technical choices are deliberately out of scope; they live in the [development plan](development-plan.md).
 > The rules were frozen at the M2 review (27 November 2026), backed by the [balance report](balance-report.md). Any later rule change is reported as important.
+> After M4 (27 November 2026) the user added a second way to win, the **points mode** (§3.6), and the count of captured pawns behind it (§3.7). Both were built in M5. The classic rules are unchanged.
 
 ## 1. Overview
 
@@ -9,7 +10,7 @@ A-Tom is a turn-based strategy game for 2 to 6 players, human or AI-controlled, 
 
 Players take turns placing pawns — glowing orbs of energy — on the cells of the map. A cell can only hold so many pawns: once it is overloaded it bursts, throwing its pawns onto the neighbouring cells and capturing them. One burst can overload the neighbours in turn, so a single well-placed pawn can sweep across the whole map in a chain reaction.
 
-Randomly appearing spells add tactical twists, and the last player with pawns on the map wins.
+Randomly appearing spells add tactical twists. In the classic mode the last player with pawns on the map wins; in the points mode the first to capture as many enemy pawns as the island can hold wins too.
 
 ## 2. Design pillars
 
@@ -60,6 +61,22 @@ Known risk: if spells are too rare, a match between entrenched players can drag 
 - A player who has no pawns left on the map is **eliminated**.
 - A player cannot be eliminated before having played their first turn.
 - The last player standing **wins**.
+
+### 3.6 Points mode
+
+A match is played in one of two modes, chosen when setting up the match. **Classic** is the default.
+
+- **Classic**: the last player standing wins (§3.5).
+- **Points**: everything in classic still holds, including victory by being the last one standing. There is also a second way to win: the first player to reach the island's **target** of points wins at once.
+- **A point is an enemy pawn captured.** When a burst captures a cell owned by an opponent, the bursting player scores one point for every pawn that was already on that cell. With Convert, they score one point for every pawn converted. Capturing an empty cell scores nothing, and so do the pawn that arrives with the burst, Remove and Pulverize. Points are never lost, not even when the board turns against the player.
+- **The target is the island's capacity**: the total of the capacities of all its playable cells, which is how many pawns the island holds at rest (for example Citadel 148, Lattice 108). It depends only on the shape of the island, so every map, curated or random, has its own target. It is set when the match starts and stays the same when Pulverize shrinks the map.
+- **The check works like the stop of a chain** (§3.4). It is made at the end of each wave and after a spell's effect: the wave in which the target is reached is completed, then the match ends. If several players pass the target in the same wave, which can happen only after a Pulverize, the one with more points wins. On a tie, the winner is the first of them in turn order, starting from the player who aimed the spell.
+- **Eliminations come first.** At the end of a wave the players left without pawns are out before the target is checked (decided in M5, confirmed by the user at the M5 review). A player knocked out in that wave cannot win on points, and when only one player is left, they win as the last one standing, even if they also reached the target in that wave.
+- In the balance lab (M5, greedy bots, [balance report](balance-report.md#points-mode-m5)) 58–98% of points matches end on points, depending on the island and the number of players, the median around turn 85–215; the rest end by elimination first. With four players the mode shortens the longest matches the most: on Archipelago the median goes from 422 turns to 241, on Sunken Garden from 327 to 137.
+
+### 3.7 Captured pawns
+
+In both modes the game keeps count, for every player, of the enemy pawns they have captured, counted as in §3.6. The count is kept turn by turn for the whole match. The interface shows it as charts in the match summary, and in the points mode the HUD shows each player's points against the target.
 
 ## 4. Spells
 
@@ -115,7 +132,7 @@ The list of spells is expected to grow.
 ## 6. Players and AI
 
 - Each of the 2–6 seats is taken by either a **human** or an **AI** player, in any combination.
-- Human players share **the same device** and pass the turn to each other. There is no online play.
+- Human players share **the same device** and pass the turn to each other. There is no online play. When the turn passes from one human to another, the screen shows the next player's mark and name for a moment, without stopping play (confirmed at the M5 review: no hand-over screen to tap through).
 - The player can create **several AIs, each with its own name** and its own training history. An AI starts out clueless and gets stronger the more it trains, so difficulty comes naturally from picking a lightly or heavily trained AI as opponent.
 - An AI **learns by playing against itself**. Training is a feature the player starts and controls, not a hidden process.
 - Training matches can be **watched live**, at a speed from **0.5×** up to the maximum the machine allows.
@@ -136,13 +153,17 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 - **Pawns are orbs of energy**, glowing in their player's colour like unstable atoms. The number of orbs on a cell must be readable at a glance, and a cell close to bursting should look visibly unstable. The orbs are the one bright, abstract element set against the natural diorama.
 - **Every player has a colour and a symbol**: red circle, blue square, yellow triangle, aqua diamond, violet cross, magenta star. On the board a cell shows its owner by a thin border in their colour (a user decision at the M4 review: a border keeps the board cleaner than a symbol on every cell); the symbol is shown wherever the interface names a player. The colours stay distinguishable for the common kinds of colour blindness.
 - **Spells on the board** are shown by a floating token with the spell's icon over a sigil on the cell, without a name label (M4 review); the interface names the spell when it is claimed.
+- **Aiming a spell** is a moment of magic: the spell's icon is shown large, the world dims into the spell's own hue and pattern, and pointing at a target previews the spell's effect on it before it is chosen.
 
 ## 8. Platform, language and sound
 
 - A-Tom runs **in the browser, on desktop and tablet**, with mouse or touch. Tablets suit several humans passing one device around. Phones are not a target.
 - The interface is in **English only**.
-- The game has **sound effects** — placing, bursting, capturing, spells, elimination, victory — and **no music**. The sound of a chain reaction rises as the chain grows.
+- A match in progress is **saved on the device** after every move and can be continued later from the title screen.
+- **How to play** is a short interactive lesson on a tiny island: each rule is shown by playing it.
+- The game has **sound effects** — placing, bursting, capturing, spells, elimination, victory — and **music** (user decision after M5, which replaces the earlier "no music"). The sound of a chain reaction rises as the chain grows. The music is a set of recorded tracks played one after another in a shuffled order, on every screen, at half volume by default. Music and sound effects have a volume each, and one switch silences both; a sound button on the title screen and in the match bar opens them, and so do the settings.
+- The **title screen** shows moments of play: bots play on one island after another, and each change of island passes through a screen effect — an old television changing channel, a digital glitch, a mosaic, colour draining as on old film, a whirlpool (user request after M5). The bots behind the title make no sound; the music plays there.
 
 ## Open questions
 
-None. The questions raised so far were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches.
+None. The questions raised so far were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches. The points mode was settled with the user after M4: a point is an enemy pawn captured, the target is the island's capacity, and the mode is built in M5.

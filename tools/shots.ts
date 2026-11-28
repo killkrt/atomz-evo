@@ -27,8 +27,9 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
 
 /**
  * `--only=islands,random` keeps only those sections; `--viewport=desktop` only that viewport.
- * Sections: setup, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
- * players, orbs, burst, chain, effects (one frame sequence per spell), victory.
+ * Sections: screens, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
+ * players, orbs, burst, chain, effects (one frame sequence per spell), victory, reel (the
+ * scene changes of the title reel, desktop only).
  */
 const args = new Map(
   process.argv.slice(2).map((a) => {
@@ -251,29 +252,20 @@ async function main(): Promise<void> {
       page.on('pageerror', (e) => console.error('page error:', e.message));
       await page.goto(url);
       await page.waitForFunction(() => window.__atom !== undefined);
-      // Tablets are shown on the tier they start on; ambient motion is stopped for stills.
+      // Tablets are shown on the tier they start on; ambient motion is stopped for stills,
+      // and so is the title reel (its own section shows it).
       await page.evaluate(
         ({ tier }) => {
           window.__atom.setQuality(tier);
           window.__atom.setAmbientTime(14);
+          window.__atom.setTitleReel(false);
         },
         { tier: vp.touch ? ('medium' as const) : ('high' as const) },
       );
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await settle(page);
-      if (want('setup')) await shoot(page, vp, '01-setup');
-      // Six seats with bots, then a random island.
-      if (want('setup')) {
-        await page.evaluate(() =>
-          window.__atom.showSetup({
-            seats: ['human', 'greedy', 'random', 'greedy', 'human', 'random'],
-            mapId: 'random',
-            islandSeed: 7,
-            spells: 'normal',
-          }),
-        );
-        await settle(page);
-        await shoot(page, vp, '01-setup-six-random');
-      }
+      if (want('screens')) await screens(page, vp);
+      if (want('reel') && vp === desktop) await reel(page, vp);
 
       // Every curated island from four angles (desktop), or from the default one (tablets).
       const islands =
@@ -431,17 +423,33 @@ async function main(): Promise<void> {
         });
         await settle(page);
         await shoot(page, vp, '10-turn-timer');
-        // The settings panel, open.
-        await page.getByTestId('settings').click();
+        // The pause menu, and the settings opened from it.
+        await page.getByTestId('pause').click();
+        await settle(page);
+        await shoot(page, vp, '10-pause');
+        await page.getByTestId('pause-settings').click();
         await settle(page);
         await shoot(page, vp, '10-settings');
         await page.keyboard.press('Escape');
+        await page.getByTestId('resume').click();
         if (!vp.touch) {
           // Hover, then press, shown on the terrain (no pawn is placed: the press ends in a drag).
           await page.evaluate(() =>
             window.__atom.newMatch({ mapId: 'citadel', players: 2, seed: 1 }),
           );
           await settle(page);
+          const grass = await page.evaluate(() => {
+            const s = window.__atom.state();
+            if (!s) throw new Error('no match');
+            const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+            return window.__atom.cellScreenPoint(at(1, 5));
+          });
+          if (grass) {
+            // Hover on grass too, not only on stone.
+            await page.mouse.move(grass.x, grass.y);
+            await settle(page);
+            await shoot(page, vp, '10-hover-grass');
+          }
           const p = await page.evaluate(() => {
             const s = window.__atom.state();
             if (!s) throw new Error('no match');
@@ -575,6 +583,11 @@ async function main(): Promise<void> {
               await page.evaluate(() => window.__atom.stepAnimation(170));
               await shoot(page, vp, `16-chain-frame${f}`, true);
             }
+            // Late in the chain, closer together: the ring each wave sends out, the charge.
+            for (let f = 0; f < 6; f++) {
+              await page.evaluate(() => window.__atom.stepAnimation(60));
+              await shoot(page, vp, `16-chain-ripple${f}`, true);
+            }
           }
           await page.evaluate(() => {
             window.__atom.setManualClock(false);
@@ -628,6 +641,17 @@ async function main(): Promise<void> {
             }, cells.spell);
             await settle(page);
             await shoot(page, vp, `17-spell-${spell}-aim`);
+            // The pointer on the target: the spell's effect previewed.
+            const point = await page.evaluate(
+              (c) => window.__atom.cellScreenPoint(c),
+              cells.target,
+            );
+            if (point) {
+              await page.mouse.move(point.x, point.y);
+              await settle(page);
+              await shoot(page, vp, `17-spell-${spell}-preview`);
+              await page.mouse.move(vp.width - 2, vp.height / 2);
+            }
             await sequence(page, vp, `17-spell-${spell}`, cells.target, 9, 130);
           }
         }
@@ -667,6 +691,10 @@ async function main(): Promise<void> {
         await page.evaluate(() => window.__atom.idle());
         await settle(page);
         await shoot(page, vp, '13-victory');
+        // The match summary comes in once the board has celebrated.
+        await page.waitForSelector('[data-testid="victory"]');
+        await page.waitForTimeout(500);
+        await shoot(page, vp, '13-victory-summary');
       }
       await context.close();
     }
@@ -675,6 +703,212 @@ async function main(): Promise<void> {
     await browser.close();
     await server.close();
   }
+}
+
+/**
+ * The scene changes of the title reel, one after the other: three frames of
+ * each on the way in, the swap, and three on the way out.
+ */
+async function reel(page: Page, vp: Viewport): Promise<void> {
+  await page.evaluate(() => {
+    window.__atom.showTitle();
+    window.__atom.setManualClock(true);
+  });
+  await settle(page);
+  for (const look of ['tv', 'glitch', 'mosaic', 'film', 'whirl']) {
+    await page.evaluate(() => void window.__atom.nextTitleScene());
+    for (const [f, ms] of [200, 260, 300, 280, 260, 300].entries()) {
+      await page.evaluate((ms) => window.__atom.stepAnimation(ms), ms);
+      await shoot(page, vp, `06-reel-${look}-frame${f}`, true);
+    }
+    await page.evaluate(() => window.__atom.stepAnimation(1000));
+  }
+  await page.evaluate(() => window.__atom.setManualClock(false));
+}
+
+/** Every screen of the interface (M5), in the order a player meets them. */
+async function screens(page: Page, vp: Viewport): Promise<void> {
+  const quiet = async () => {
+    await page.waitForTimeout(450);
+    await page.evaluate(() => window.__atom.idle());
+    await settle(page);
+  };
+  await page.evaluate(() => window.__atom.showTitle());
+  await quiet();
+  await shoot(page, vp, '00-title');
+  // The sound button's panel: sound on, music and effects.
+  await page.getByTestId('sound-button').click();
+  await page.waitForTimeout(300);
+  await shoot(page, vp, '00-title-sound');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // A match left in progress is offered to continue.
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.setSpeed(0);
+    a.newMatch({
+      mapId: 'archipelago',
+      seats: ['human', 'greedy', 'human'],
+      mode: 'points',
+      seed: 4,
+    });
+    const saved = a.saved();
+    await a.play(a.suggest());
+    await saved;
+    a.setSpeed(1);
+    a.showTitle();
+  });
+  await quiet();
+  await shoot(page, vp, '00-title-continue');
+  await page.evaluate(() =>
+    window.__atom.showSetup({
+      seats: ['human', 'greedy', 'human'],
+      mapId: 'citadel',
+      mode: 'points',
+      spells: 'normal',
+    }),
+  );
+  await quiet();
+  await shoot(page, vp, '01-setup');
+  await page.evaluate(() =>
+    window.__atom.showSetup({
+      seats: ['human', 'greedy', 'random', 'greedy', 'human', 'random'],
+      mapId: 'random',
+      islandSeed: 7,
+      spells: 'frequent',
+      timer: 30,
+    }),
+  );
+  await quiet();
+  await shoot(page, vp, '01-setup-six-random');
+  await page.evaluate(() =>
+    window.__atom.showMaps({ seats: ['human', 'greedy'], mapId: 'lattice', mode: 'points' }),
+  );
+  await quiet();
+  await shoot(page, vp, '01-maps');
+  await page.evaluate(() =>
+    window.__atom.showMaps({
+      seats: ['human', 'greedy', 'human', 'greedy', 'human'],
+      mapId: 'random',
+      islandSeed: 3,
+    }),
+  );
+  await quiet();
+  await shoot(page, vp, '01-maps-five-random');
+  await page.evaluate(() =>
+    window.__atom.showTitle({ seats: ['human', 'greedy'], mapId: 'citadel', spells: 'normal' }),
+  );
+  await page.getByTestId('open-settings').click();
+  await quiet();
+  await shoot(page, vp, '01-settings-title');
+  await page.keyboard.press('Escape');
+
+  // A points match under way: points against the target, spells on the island.
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.setSpeed(0);
+    a.newMatch({
+      mapId: 'terraces',
+      seats: ['human', 'greedy', 'human', 'random'],
+      mode: 'points',
+      spells: 'frequent',
+      timer: 30,
+      seed: 6,
+    });
+    for (let i = 0; i < 44; i++) await a.force(a.suggest());
+    await a.idle();
+    a.setSpeed(1);
+  });
+  await quiet();
+  await shoot(page, vp, '12-points-match');
+  // Every player's points over the turns: pointed at with a mouse, tapped on a touch screen.
+  if (vp.touch) await page.getByTestId('scores-toggle').tap();
+  else await page.getByTestId('seat-0').hover();
+  await quiet();
+  await shoot(page, vp, '12-scores');
+  if (vp.touch) await page.getByTestId('scores-toggle').tap();
+  else await page.mouse.move(vp.width / 2, vp.height - 4);
+  await quiet();
+  // A spell to aim.
+  await page.evaluate(() => {
+    window.__atom.newMatch({ mapId: 'citadel', players: 3, seed: 1 });
+    const s = window.__atom.state();
+    if (!s) throw new Error('no match');
+    const at = (x: number, z: number) => s.x.findIndex((cx, i) => cx === x && s.z[i] === z);
+    window.__atom.loadPosition('citadel', {
+      playerCount: 3,
+      cells: [
+        { cell: at(1, 1), owner: 0, count: 1 },
+        { cell: at(6, 6), owner: 1, count: 2 },
+        { cell: at(1, 6), owner: 2, count: 3 },
+      ],
+      spells: [{ cell: at(5, 1), spell: 'remove' }],
+      pending: 'convert',
+    });
+  });
+  await quiet();
+  await shoot(page, vp, '12-aim');
+  // The hand-over between two humans, as it appears.
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.newMatch({ mapId: 'citadel', seats: ['human', 'human'], seed: 2 });
+    await a.idle();
+    a.setSpeed(0);
+    await a.play(a.suggest());
+    a.setSpeed(1);
+  });
+  await page.waitForTimeout(500);
+  await shoot(page, vp, '12-handover');
+  // The keyboard cursor on the board (desktop).
+  if (!vp.touch) {
+    await page.waitForTimeout(1500);
+    await page.getByTestId('board').focus();
+    await page.keyboard.press('ArrowRight');
+    await quiet();
+    await shoot(page, vp, '12-keyboard');
+    await page.getByTestId('board').blur();
+  }
+
+  // A points match won on points, and its summary.
+  await page.evaluate(async () => {
+    const a = window.__atom;
+    a.setSpeed(0);
+    a.newMatch({ mapId: 'lattice', seats: ['greedy', 'greedy', 'human'], mode: 'points', seed: 5 });
+    while ((a.state()?.winner ?? 0) < 0) await a.force(a.suggest());
+    await a.idle();
+    a.setSpeed(1);
+  });
+  await page.waitForSelector('[data-testid="victory"]');
+  await quiet();
+  await shoot(page, vp, '13-summary-points');
+
+  // The lesson: its first step, a step done, and the spell step aiming.
+  await page.evaluate(() => window.__atom.lesson(0));
+  await quiet();
+  await shoot(page, vp, '05-lesson-place');
+  // A step that marks the cell to play.
+  await page.evaluate(() => window.__atom.lesson(1));
+  await quiet();
+  await shoot(page, vp, '05-lesson-burst');
+  await page.evaluate(async () => {
+    window.__atom.lesson(4);
+    await window.__atom.idle();
+    window.__atom.setSpeed(0);
+    await window.__atom.play(5);
+    window.__atom.setSpeed(1);
+  });
+  await quiet();
+  await shoot(page, vp, '05-lesson-chain-done');
+  await page.evaluate(async () => {
+    window.__atom.lesson(5);
+    await window.__atom.idle();
+    window.__atom.setSpeed(0);
+    await window.__atom.play(2);
+    window.__atom.setSpeed(1);
+  });
+  await quiet();
+  await shoot(page, vp, '05-lesson-spell-aim');
+  await page.evaluate(() => window.__atom.showTitle());
 }
 
 /** Finds a seeded position where one legal move starts a long chain that does not end the match. */

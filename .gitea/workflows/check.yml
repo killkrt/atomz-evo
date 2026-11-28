@@ -1,0 +1,45 @@
+# The whole check on every push: types, lint, unit tests, benchmark, then the
+# end-to-end suite (about 20 minutes: the browser draws the 3D scene in software).
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine
+        run: nproc && free -h && lscpu | grep -E 'Model name|^CPU\(s\)'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Types, lint, unit tests, benchmark
+        run: npm run check
+
+      - name: End-to-end tests
+        run: npm run e2e
+        env:
+          CI: "true"
+
+      - name: Keep the failures
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 14

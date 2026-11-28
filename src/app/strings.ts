@@ -3,8 +3,9 @@
  * Map names and descriptions are map data and live with the maps.
  */
 
-import type { SpellKind } from '../engine/index.ts';
-import type { AnimationSpeed } from './settings.ts';
+import type { MatchMode, SpellKind, WinReason } from '../engine/index.ts';
+import type { LessonStepId } from './lesson.ts';
+import type { AnimationSpeed, QualitySetting } from './settings.ts';
 import type { SeatKind, SpellSetting } from './store.ts';
 
 const spellNames: Record<SpellKind, string> = {
@@ -14,31 +15,45 @@ const spellNames: Record<SpellKind, string> = {
   convert: 'Convert',
 };
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export const strings = {
   gameTitle: 'A-Tom',
   tagline: 'Chain reactions on floating islands',
+
+  // Title screen
+  continueMatch: 'Continue',
+  continueInfo: (island: string, players: number, turn: number, mode: MatchMode) =>
+    `${island} · ${players} players · turn ${turn + 1}${mode === 'points' ? ' · points' : ''}`,
+  newMatch: 'New match',
+  howToPlay: 'How to play',
+  settings: 'Settings',
+  mainMenu: 'Main menu',
+
+  // Match setup
   setupHeading: 'New match',
+  back: 'Back',
+  modeLabel: 'Mode',
+  modes: { classic: 'Classic', points: 'Points' } as Record<MatchMode, string>,
+  modeHint: {
+    classic: 'The last player with pawns on the island wins.',
+    points: 'Last one standing wins, or the first to capture the island’s target in enemy pawns.',
+  } as Record<MatchMode, string>,
   playersLabel: 'Players',
   seatsLabel: 'Seats',
   mapLabel: 'Island',
+  changeIsland: 'Change',
+  chooseIsland: 'Choose an island',
+  rulesLabel: 'Rules',
   timerLabel: 'Turn timer',
   spellsLabel: 'Spells',
   spellsHint: {
     off: 'No spells appear.',
-    rare: 'A spell every 16 turns or so. Each vanishes after three rounds, and they come more often as the match goes on.',
-    normal:
-      'A spell every 8 turns or so. Each vanishes after three rounds, and they come more often as the match goes on.',
-    frequent:
-      'A spell every 4 turns or so. Each vanishes after three rounds, and they come more often as the match goes on.',
+    rare: 'A spell about every 16 turns, more often later. Each lasts three rounds.',
+    normal: 'A spell about every 8 turns, more often later. Each lasts three rounds.',
+    frequent: 'A spell about every 4 turns, more often later. Each lasts three rounds.',
   } as Record<SpellSetting, string>,
   startMatch: 'Start match',
-  restart: 'Restart',
-  resetView: 'Reset view',
-  newMatch: 'New match',
-  playAgain: 'Play again',
-  randomIsland: 'Random island',
-  newIsland: 'New island',
-  randomIslandInfo: (name: string) => `${name} · a new island every time you ask`,
   playerName: (index: number) => `Player ${index + 1}`,
   seatLabel: (index: number) => `Seat ${index + 1}`,
   seatKinds: { human: 'Human', random: 'Random bot', greedy: 'Greedy bot' } as Record<
@@ -49,29 +64,65 @@ export const strings = {
     SeatKind,
     string
   >,
-  botTag: 'Bot',
+  seatKindHint: {
+    human: 'Plays on this device',
+    random: 'Bot · plays any cell',
+    greedy: 'Bot · takes what it can',
+  } as Record<SeatKind, string>,
   timerOff: 'Off',
   timerSeconds: (s: number) => `${s} s`,
   spellSettings: { off: 'Off', rare: 'Rare', normal: 'Normal', frequent: 'Frequent' } as Record<
     SpellSetting,
     string
   >,
+
+  // Map browser
+  mapsHeading: 'Islands',
+  randomIsland: 'Random island',
+  randomIslandIdea: 'A new island drawn for every match, with one summit and three levels or more.',
+  newIsland: 'New island',
+  playersRange: (min: number, max: number) => `${min}–${max} players`,
+  cellsCount: (n: number) => plural(n, 'cell', 'cells'),
+  targetPoints: (n: number) => `${n} points to win`,
+  notForPlayers: (n: number) => `Not for ${n} players`,
+  useIsland: 'Use this island',
+
+  // Match
+  resetView: 'Reset view',
+  pause: 'Pause',
+  paused: 'Paused',
+  resume: 'Resume',
+  restart: 'Restart',
+  quitToMenu: 'Main menu',
+  quitHint: 'The match is saved. Continue it from the main menu.',
+  botTag: 'Bot',
   toPlay: 'to play',
   thinking: 'is thinking',
   out: 'Out',
-  wins: (name: string) => `${name} wins`,
-  afterTurns: (turns: number) => `after ${turns} ${turns === 1 ? 'turn' : 'turns'}`,
   turnNumber: (turn: number) => `Turn ${turn}`,
   secondsLeft: (s: number) => `${s}s`,
-  controlsHintTouch: 'Tap a cell to place · drag to rotate and tilt · pinch to zoom and move',
-  controlsHintMouse:
-    'Click a cell to place · drag to rotate and tilt · scroll to zoom · right-drag to move',
+  timeLeft: (s: number) => `${s} seconds left`,
+  controlsHintTouch: 'Tap a cell to place · drag to turn · pinch to zoom',
+  controlsHintMouse: 'Click a cell to place · drag to turn · scroll to zoom · right-drag to move',
   chainReaction: 'Chain reaction',
   playerShort: (index: number) => `P${index + 1}`,
-  chainCut: (lost: number) =>
-    `Endless chain stopped · ${lost} ${lost === 1 ? 'pawn' : 'pawns'} lost`,
+  chainCut: (lost: number) => `Endless chain stopped · ${plural(lost, 'pawn', 'pawns')} lost`,
   playersInMatch: 'Players in this match',
+  showScores: 'Scores over the turns',
+  scoresTitle: (mode: MatchMode, target: number) =>
+    mode === 'points' ? `Points over the turns · ${target} to win` : 'Enemy pawns captured',
+  scoresDescription: (rows: string) => `Enemy pawns captured so far: ${rows}.`,
+  pointsOf: (points: number, target: number) => `${points} of ${target} points`,
+  pointsShort: (points: number, target: number) => `${points}/${target}`,
+  yourTurn: 'Your turn',
+  handoverTo: (name: string) => `Pass to ${name}`,
+  boardLabel: 'Island board',
+  boardHelp:
+    'Arrow keys move between cells, Enter or Space places a pawn, Escape pauses the match.',
+  cellLabel: (x: number, z: number) => `Cell ${x + 1}, ${z + 1}`,
   webglMissing: 'This browser cannot display the 3D board (WebGL 2 is not available).',
+
+  // Spells
   spellName: (spell: SpellKind) => spellNames[spell],
   spellEffect: {
     skip: 'The next player loses their turn.',
@@ -79,7 +130,16 @@ export const strings = {
     pulverize: 'Choose a cell: it is destroyed for good, with its pawns.',
     convert: 'Choose an opponent’s cell: all its pawns become yours.',
   } as Record<SpellKind, string>,
+  spellRule: {
+    skip: 'The next player loses a turn.',
+    remove: 'Take one pawn off any cell.',
+    pulverize: 'Destroy any cell for good.',
+    convert: 'Take an opponent’s cell, pawns and all.',
+  } as Record<SpellKind, string>,
+  spellsOnBoard: 'Spells on the island',
+  spellTurnsLeft: (n: number) => `vanishes in ${plural(n, 'turn', 'turns')}`,
   aimPrompt: (spell: SpellKind) => `Aim ${spellNames[spell]}`,
+  spellActive: 'Spell active',
   spellClaimed: (player: string, spell: SpellKind) => `${player} claimed ${spellNames[spell]}`,
   spellFizzled: (spell: SpellKind) => `${spellNames[spell]} had no target and was lost`,
   turnSkippedSpell: (player: string) => `${player} loses a turn`,
@@ -87,8 +147,34 @@ export const strings = {
   timedOut: (player: string) => `Time ran out · a pawn was placed for ${player}`,
   playerOut: (player: string) => `${player} is out`,
   fastForward: 'Fast-forward',
-  settings: 'Settings',
+
+  // Victory and summary
+  wins: (name: string) => `${name} wins`,
+  winReason: {
+    last: 'Last one standing',
+    points: 'Won on points',
+  } as Record<WinReason, string>,
+  afterTurns: (turns: number) => `after ${plural(turns, 'turn', 'turns')}`,
+  summaryHeading: 'Match summary',
+  capturedChartTitle: 'Enemy pawns captured',
+  capturedChartAxis: 'Turn',
+  chartTarget: (n: number) => `Target ${n}`,
+  chartDescription: (rows: string) => `Enemy pawns captured by the end of the match: ${rows}.`,
+  columnPlayer: 'Player',
+  columnResult: 'Result',
+  columnCaptured: 'Captured',
+  columnPawns: 'Pawns left',
+  columnSpells: 'Spells',
+  resultWinner: 'Winner',
+  resultOut: (turn: number) => `Out on turn ${turn}`,
+  resultIn: 'Still in',
+  playAgain: 'Play again',
+  showBoard: 'Show the board',
+  showSummary: 'Summary',
+
+  // Settings
   closeSettings: 'Close settings',
+  close: 'Close',
   animationLabel: 'Animation',
   animationSpeeds: { slow: 'Slow', normal: 'Normal', fast: 'Fast' } as Record<
     AnimationSpeed,
@@ -98,5 +184,60 @@ export const strings = {
   reducedMotionHint: 'No trembling, spinning, trails or fireworks.',
   soundLabel: 'Sound',
   soundOn: 'Sound on',
-  volume: 'Volume',
+  musicVolume: 'Music',
+  effectsVolume: 'Effects',
+  soundButton: 'Sound and music',
+  graphicsLabel: 'Graphics',
+  qualities: { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' } as Record<
+    QualitySetting,
+    string
+  >,
+  qualityHint: 'Auto lowers the detail by itself when the frame rate drops.',
+
+  // Lesson
+  lessonHeading: 'How to play',
+  lessonStep: (i: number, n: number) => `${i} of ${n}`,
+  lessonNext: 'Next',
+  lessonFinish: 'Finish',
+  lessonRetry: 'Try again',
+  lessonExit: 'Leave the lesson',
+  lessonWell: 'Well done.',
+  lessonSteps: {
+    place: {
+      title: 'Place a pawn',
+      body: 'On your turn you place one pawn, on an empty cell or one of your own. Tap any cell. Trees, ruins and water are not cells.',
+      after: 'That cell is yours now: it shows your colour.',
+    },
+    burst: {
+      title: 'Full cells burst',
+      body: 'The notches on a cell show where its pawns can go. A cell holds one pawn per notch; this one has four and holds four. Add a fifth.',
+      after: 'It burst: one pawn went out through each notch, and the rest stayed.',
+    },
+    capture: {
+      title: 'Bursts capture',
+      body: 'A pawn that lands on an opponent’s cell takes the cell, with every pawn already on it. Burst your cell into blue.',
+      after: 'Both blue cells are yours, with all their pawns.',
+    },
+    downhill: {
+      title: 'Pawns never climb',
+      body: 'Pawns go to cells at the same height or lower, never higher. High ground rains on the cells below and cannot be taken from them.',
+      after: 'Your pawns fell to the lower cells. Blue cannot send them back up.',
+    },
+    chain: {
+      title: 'Chain reactions',
+      body: 'A cell that a burst fills up bursts in turn. One pawn can sweep across the island. Set it off.',
+      after: 'One pawn, several bursts. That is the heart of the game.',
+    },
+    spell: {
+      title: 'Spells',
+      body: 'Spells appear on the island. Place a pawn on one to claim it, then aim it. This one is Convert.',
+      aim: 'Now choose a blue cell: its pawns become yours.',
+      after: 'Spells are the only way into a fortress of high ground.',
+    },
+    win: {
+      title: 'Winning',
+      body: 'A player with no pawns left is out; the last one standing wins. In the points mode you can also win by capturing as many enemy pawns as the island holds. Finish blue off.',
+      after: 'You win. You know everything you need to play.',
+    },
+  } as Record<LessonStepId, { title: string; body: string; after: string; aim?: string }>,
 } as const;

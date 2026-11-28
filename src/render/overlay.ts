@@ -2,8 +2,8 @@
  * Marks painted on the cell tops, all in one draw call. Four slots per cell:
  * - a frame just inside the edge, in the owner's colour, on a cell one pawn
  *   away from bursting;
- * - a glow for hover, the pressed cell, cells a spell can be aimed at and
- *   refused taps;
+ * - a glow for hover (a soft wash of light), the pressed cell, cells a spell
+ *   can be aimed at and refused taps;
  * - the owner's border: a thin line just inside the edge in the owner's
  *   colour, thicker on a cell one pawn away from bursting (user decision at
  *   the M4 review: a border, not a symbol, on the board);
@@ -95,7 +95,7 @@ void main() {
     float width = mix(0.028, 0.055, vStyle.z);
     float band = smoothstep(-width - aa, -width, d) * inside;
     alpha = max(band, inside * 0.1 * vStyle.z);
-  } else {
+  } else if (style < 4.5) {
     // Spell sigil: a ring of dashes turning slowly, with a soft inner disc.
     float r = length(vUv);
     float a = atan(vUv.y, vUv.x) + uTime * 0.35;
@@ -104,6 +104,10 @@ void main() {
     float inner = 1.0 - smoothstep(0.004, 0.004 + fwidth(r) * 1.3, abs(r - 0.3));
     float disc = (1.0 - smoothstep(0.2, 0.36, r)) * 0.22;
     alpha = max(max(ring * dashes, inner * 0.7), disc);
+  } else {
+    // Lit (hover): a soft wash of light over the whole top, brighter towards the rim.
+    // Light, not a pale cover: the ground keeps its texture under it.
+    alpha = inside * (0.2 + 0.55 * smoothstep(-0.2, -0.01, d));
   }
   vec3 rgb = vColour.rgb;
   // Owner lines a shade deeper, so a light colour on pale stone stays itself, not a pastel.
@@ -137,8 +141,8 @@ void main() {
     this.set(cell * SLOTS + FRAME, colour, colour ? strength : 0, 0, 0, 0);
   }
 
-  /** The glow slot of a cell. `style` 1 is a rim glow, 2 a flat fill. */
-  glow(cell: number, colour: THREE.Color | null, strength: number, style: 1 | 2 = 1): void {
+  /** The glow slot of a cell. `style` 1 is a rim glow, 2 a flat fill, 5 a soft wash of light. */
+  glow(cell: number, colour: THREE.Color | null, strength: number, style: 1 | 2 | 5 = 1): void {
     this.set(cell * SLOTS + GLOW, colour, colour ? strength : 0, style, 0, 0);
   }
 

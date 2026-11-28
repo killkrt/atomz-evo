@@ -1,15 +1,86 @@
 @import "tailwindcss";
+@import "@fontsource-variable/figtree";
 
+/*
+ * Design tokens of the interface (M5). Colours come from app/palette.ts, which
+ * writes them as CSS variables at start-up; the values here are the same, for
+ * the first paint. Type scale, radii, shadows and motion live here.
+ */
 @theme {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  /* Defaults only: the values come from the design tokens in app/palette.ts at start-up. */
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
   --color-ink: #22302c;
   --color-ink-soft: #56665f;
-  --color-panel: rgb(250 252 248 / 0.72);
-  --color-panel-strong: rgb(252 253 250 / 0.9);
+  --color-ink-faint: #7d8a84;
+  --color-panel: rgb(250 252 248 / 0.74);
+  --color-panel-strong: rgb(252 253 250 / 0.92);
+  --color-surface: #ffffff;
   --color-line: rgb(34 48 44 / 0.1);
+  --color-line-strong: rgb(34 48 44 / 0.18);
   --color-accent: #22302c;
+  --color-accent-hover: #2f3d38;
+  --color-accent-ink: #ffffff;
+  --color-danger: #d8403f;
+  --color-scrim: rgb(28 40 36 / 0.28);
+
+  /* Type scale: caption, small, body, lead, title, headline, display. */
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-body: 15px;
+  --text-body--line-height: 21px;
+  --text-lead: 17px;
+  --text-lead--line-height: 24px;
+  --text-title: 21px;
+  --text-title--line-height: 27px;
+  --text-headline: 30px;
+  --text-headline--line-height: 36px;
+  --text-display: 76px;
+  --text-display--line-height: 76px;
+
+  /* Radii: controls, cards, panels. */
+  --radius-control: 14px;
+  --radius-card: 20px;
+  --radius-panel: 28px;
+
+  --shadow-panel: 0 18px 50px rgb(31 42 38 / 0.14), 0 2px 6px rgb(31 42 38 / 0.06);
+  --shadow-lift: 0 2px 8px rgb(31 42 38 / 0.1);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-dialog-in: dialog-in 220ms var(--ease-out-soft);
+  --animate-scrim-in: scrim-in 200ms ease-out;
+  --animate-pop-in: pop-in 180ms var(--ease-out-soft);
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -47%);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%);
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes scrim-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 html,
@@ -24,6 +95,16 @@ body,
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
+}
+
+body {
+  font-size: var(--text-body);
+}
+
+/* One focus ring for every control: clear on the light panels and over the sky. */
+:focus-visible {
+  outline: 2.5px solid var(--color-ink);
+  outline-offset: 2px;
 }
 
 .cell-count {
@@ -46,7 +127,41 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* The setup panel scrolls when it does not fit: its last lines fade out, so the cut reads as more to come. */
-.setup-scroll {
-  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+/* A scrolling panel body: its last lines fade out, so the cut reads as more to come. */
+.panel-scroll[data-more] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
+}
+
+.panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(34 48 44 / 0.2) transparent;
+}
+
+/*
+ * A spell waiting for its target. `--spell` is the hue of its magic (set on the
+ * element from the palette's `--spell-<kind>`): the turn bar takes a wash of it,
+ * the caption a deep shade of it, and a ring of runes turns slowly round the
+ * spell's medallion.
+ */
+.spell-bar {
+  background: color-mix(in srgb, var(--spell) 22%, rgb(255 255 255 / 0.94));
+}
+.spell-caption {
+  color: color-mix(in srgb, var(--spell) 30%, #22302c);
+}
+.rune-ring {
+  animation: rune-ring 14s linear infinite;
+}
+@keyframes rune-ring {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rune-ring {
+    animation: none;
+  }
+}
+[data-reduced-motion] .rune-ring {
+  animation: none;
 }

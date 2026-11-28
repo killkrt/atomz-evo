@@ -1,10 +1,17 @@
-/** Interface state. The match itself lives in the controller; this is what the HUD shows. */
+/** Interface state. The match itself lives in the controller; this is what the screens show. */
 
 import { create } from 'zustand';
 import type { BotKind } from '../bots/index.ts';
-import type { SpellKind } from '../engine/index.ts';
+import type { MatchMode, SpellKind, WinReason } from '../engine/index.ts';
 
-export type Phase = 'setup' | 'playing' | 'over';
+/**
+ * The screen on show. `match` covers the whole match, its end and its summary
+ * included; `lesson` is the interactive how-to-play.
+ */
+export type Screen = 'title' | 'setup' | 'maps' | 'match' | 'lesson';
+
+/** Where the match on show stands. */
+export type Phase = 'playing' | 'over';
 
 /** Who plays a seat. */
 export type SeatKind = 'human' | BotKind;
@@ -24,18 +31,41 @@ export interface MatchSetup {
   /** Seconds per turn; 0 switches the timer off. */
   readonly timer: number;
   readonly spells: SpellSetting;
+  readonly mode: MatchMode;
+}
+
+/** A spell on the map, for the spell tray. */
+export interface SpellOnMap {
+  readonly cell: number;
+  readonly spell: SpellKind;
+  /** Turns left before it vanishes, or null when it stays until claimed. */
+  readonly turnsLeft: number | null;
+}
+
+/** What the title screen says about the match that can be resumed. */
+export interface SavedSummary {
+  readonly islandName: string;
+  readonly players: number;
+  readonly turn: number;
+  readonly mode: MatchMode;
+  readonly savedAt: number;
 }
 
 export interface HudState {
+  screen: Screen;
   phase: Phase;
   setup: MatchSetup;
   /** Seats of the match in progress. */
   seats: readonly SeatKind[];
   /** Name of the island being played or previewed. */
   islandName: string;
+  mode: MatchMode;
   current: number;
   eliminated: readonly boolean[];
+  /** Turn on which each player was eliminated, or -1. */
+  outOnTurn: readonly number[];
   winner: number;
+  winReason: WinReason | null;
   turn: number;
   busy: boolean;
   /** A chain reaction is being shown. */
@@ -46,8 +76,28 @@ export interface HudState {
   pending: SpellKind | null;
   /** When the turn timer runs out (performance.now() time), or null. */
   deadline: number | null;
-  /** A short message about the last move, or null. */
-  notice: string | null;
+  /** Seconds the turn timer gives, 0 when it is off. */
+  timerSeconds: number;
+  /** A short message about the last move, or null. `key` changes with every new one. */
+  notice: { readonly text: string; readonly key: number } | null;
+  /** Enemy pawns each player has captured: the points of the points mode. */
+  points: readonly number[];
+  /** The points that win a points-mode match. */
+  target: number;
+  /** Captured pawns of every player after each turn, the start included (match summary). */
+  history: readonly (readonly number[])[];
+  /** Pawns each player has on the map. */
+  pawns: readonly number[];
+  /** Spells each player has claimed. */
+  claims: readonly number[];
+  spells: readonly SpellOnMap[];
+  /** A human takes over from another human: the hand-over cue. `key` changes each time. */
+  handover: { readonly player: number; readonly key: number } | null;
+  /** The match is paused: its timers and its animation wait. */
+  paused: boolean;
+  settingsOpen: boolean;
+  /** The match that can be resumed from the title screen, or null. */
+  saved: SavedSummary | null;
 }
 
 export const defaultSetup: MatchSetup = {
@@ -56,21 +106,37 @@ export const defaultSetup: MatchSetup = {
   seats: ['human', 'greedy'],
   timer: 0,
   spells: 'normal',
+  mode: 'classic',
 };
 
 export const useHud = create<HudState>(() => ({
-  phase: 'setup',
+  screen: 'title',
+  phase: 'playing',
   setup: defaultSetup,
   seats: defaultSetup.seats,
   islandName: '',
+  mode: 'classic',
   current: 0,
   eliminated: [],
+  outOnTurn: [],
   winner: -1,
+  winReason: null,
   turn: 0,
   busy: false,
   chain: false,
   thinking: false,
   pending: null,
   deadline: null,
+  timerSeconds: 0,
   notice: null,
+  points: [],
+  target: 0,
+  history: [],
+  pawns: [],
+  claims: [],
+  spells: [],
+  handover: null,
+  paused: false,
+  settingsOpen: false,
+  saved: null,
 }));

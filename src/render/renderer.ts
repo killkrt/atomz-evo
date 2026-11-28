@@ -15,7 +15,7 @@ import {
   type SpellKind,
 } from '../engine/index.ts';
 import type { Island } from '../maps/index.ts';
-import { type CameraPose, CameraRig, type Insets } from './camera.ts';
+import { type CameraPose, CameraRig, DEFAULT_POSE, type Insets, MENU_POSE } from './camera.ts';
 import type { Cue } from './cues.ts';
 import { Debris } from './debris.ts';
 import { FxLayer } from './fx.ts';
@@ -24,13 +24,16 @@ import { CellOverlay, overlayUniforms } from './overlay.ts';
 import { PostPipeline } from './post.ts';
 import { deviceTier, FrameWatch, QUALITY, type QualityTier, requestedTier } from './quality.ts';
 import { SpellTokens } from './spellTokens.ts';
+import { coverage, type TransitionLook } from './transition.ts';
 import { applyEvent, type BoardView, copyView, emptyView } from './viewModel.ts';
+import { AIM_PATTERN, worldUniforms } from './world/materials.ts';
 import type { WorldPalette } from './world/palette.ts';
 import { WorldScene } from './world/world.ts';
 
 export type { CameraPose, Insets } from './camera.ts';
 export type { Cue } from './cues.ts';
 export type { QualityTier } from './quality.ts';
+export type { TransitionLook } from './transition.ts';
 
 export interface RendererOptions {
   readonly canvas: HTMLCanvasElement;
@@ -43,6 +46,13 @@ export interface RendererOptions {
   readonly isPlayable: (cell: number) => boolean;
   /** Called as each part of a move starts to be shown. */
   readonly onCue?: (cue: Cue) => void;
+}
+
+/** A spell waiting for its target: which, whose, and the cells it can be aimed at. */
+export interface Aim {
+  readonly spell: SpellKind;
+  readonly player: number;
+  readonly targets: readonly number[];
 }
 
 /** Draw calls and triangles of one frame, shadow pass included. */
@@ -69,6 +79,8 @@ export interface ShownCell {
 }
 
 const ORB_RADIUS = 0.16;
+/** Radians per second of the slow turn behind the menus. */
+const ATTRACT_SPIN = 0.07;
 /** Width of a spell token. */
 const TOKEN_SIZE = 0.66;
 /** How far above the cell top an orb's lowest point floats. */
@@ -133,6 +145,22 @@ interface Step {
   crumbling?: number;
   end: () => void;
 }
+
+/** A scene change of the title reel under way. */
+interface SceneChange {
+  look: TransitionLook;
+  /** Progress, 0–1; the islands are swapped at the half. */
+  t: number;
+  ms: number;
+  /** Seconds since it started (drives its noise). */
+  time: number;
+  /** Puts the next scene in place; dropped once run, or when the change is cancelled. */
+  swap: (() => void) | null;
+  done: () => void;
+}
+
+/** Length of a scene change of the title reel, in ms. */
+const TRANSITION_MS = 1700;
 
 /** A spell token leaving the board: claimed, expired, or falling with its cell. */
 interface LeavingToken {
@@ -241,6 +269,42 @@ export class BoardRenderer {
   private pinchMid: { x: number; y: number } | null = null;
   /** A drag with the right mouse button pans instead of turning. */
   private panning = false;
+  /** Behind the menus: the view sits lower and further out and turns slowly. */
+  private attract = false;
+  /** Cells the lesson asks to play, or null. */
+  private hints: Uint8Array | null = null;
+  /** The cell the keyboard cursor is on, or -1. */
+  private cursor = -1;
+  /** Paused: the animation clock and ambient motion stop until resumed. */
+  private paused = false;
+  /** How far the world is muted for aiming a spell (0–1), easing towards `targets`. */
+  private aimMute = 0;
+  /** Which cells keep their colour while the world is muted: the spell's targets. */
+  private gradeMask: THREE.DataTexture | null = null;
+  /** The spell aimed now, or last (its hue stays while the magic fades), and who aims it. */
+  private aimSpell: SpellKind = 'remove';
+  private aimPlayer = -1;
+  /** The hue of each spell's magic (linear). */
+  private readonly spellTints: Record<SpellKind, THREE.Color>;
+  /** How strongly the target under the pointer previews the spell's effect (0–1). */
+  private previewStrength = 0;
+  /** The target previewed last, kept while its preview fades. */
+  private previewShown = -1;
+  /** The cell whose notches, and those pointing at it, a Pulverize preview hides, or -1. */
+  private cut = -1;
+  /** How charged a long chain reaction is (0–1): the world's colour and the glow rise with it. */
+  private heat = 0;
+  /** The ring of the last wave of a long chain: strength, age (0–1), where, and in what colour. */
+  private pulse = 0;
+  private pulseAge = 1;
+  private readonly pulseCentre = new THREE.Vector2(0.5, 0.5);
+  private readonly chainTint = new THREE.Color(1, 1, 1);
+  /** The shake of the view in a long chain reaction (0–1), set by each wave and dying away. */
+  private trauma = 0;
+  /** The cell whose outlet notches are drawn large (hovered or pressed), or -1. */
+  private emphasised = -1;
+  /** The scene change of the title reel under way, or null. */
+  private change: SceneChange | null = null;
 
   constructor(opts: RendererOptions) {
     this.opts = opts;
@@ -267,6 +331,7 @@ export class BoardRenderer {
     this.renderer.info.autoReset = false;
     this.post = new PostPipeline(this.renderer, this.scene, this.rig.camera);
     this.post.configure(QUALITY[this.tier].bloom);
+    this.post.setMist(new THREE.Color(palette.sky.haze));
 
     this.world = new WorldScene(this.scene, palette, QUALITY[this.tier]);
     this.scene.add(this.boardGroup);
@@ -279,6 +344,9 @@ export class BoardRenderer {
     };
 
     this.playerColors = opts.players.map((c) => new THREE.Color(c));
+    this.spellTints = Object.fromEntries(
+      SPELLS.map((k) => [k, new THREE.Color(palette.spells[k])]),
+    ) as Record<SpellKind, THREE.Color>;
     const orbGeometry = new THREE.SphereGeometry(ORB_RADIUS, 20, 14);
     const material = orbMaterial();
     this.orbs = new OrbSet(orbGeometry, material, MAX_ORBS);
@@ -325,13 +393,14 @@ export class BoardRenderer {
 
   /**
    * Replaces the island and shows `view` at once, without animation.
-   * `targets` lists the cells a waiting spell can be aimed at, if any.
+   * `aim` is the spell waiting for its target, if any.
    */
   setIsland(
     island: Island,
     view: BoardView,
     threshold: BurstThreshold,
-    targets: readonly number[] | null = null,
+    aim: Aim | null = null,
+    keepCamera = false,
   ): void {
     this.cancelAnimation();
     const board = island.board;
@@ -354,16 +423,128 @@ export class BoardRenderer {
     this.winner = -1;
     this.hovered = -1;
     this.pressed = -1;
+    this.cursor = -1;
+    this.hints = null;
     this.targets = null;
-    if (targets) this.setTargets(targets);
+    this.emphasised = -1;
+    this.heat = 0;
+    this.trauma = 0;
+    this.pulse = 0;
+    this.pulseAge = 1;
+    this.previewStrength = 0;
+    this.previewShown = -1;
+    this.cut = -1;
+    if (aim) {
+      this.aimSpell = aim.spell;
+      this.aimPlayer = aim.player;
+      this.setTargets(aim.targets);
+    }
+    // A position loaded with a spell to aim is shown muted at once.
+    this.aimMute = aim ? 1 : 0;
     this.removeCrumble();
     this.clearEffects();
     this.world.setIsland(island, this.view.alive);
     this.buildBoard();
+    // The spell's pattern covers the island from its tops to a little way down its cliffs.
+    let low = Infinity;
+    let high = -Infinity;
+    for (let c = 0; c < n; c++) {
+      low = Math.min(low, this.cellTopY(c));
+      high = Math.max(high, this.cellTopY(c));
+    }
+    worldUniforms.uAimCell.value.set(-1, -1, low - 1.6, high + 2.5);
     for (const l of this.labels) l?.remove();
     this.labels = new Array(n).fill(null);
     this.rig.frame(this.world.centre, this.world.radius, this.world.outline);
-    this.rig.resetView(false);
+    if (!keepCamera) {
+      const pose = this.attract ? MENU_POSE : DEFAULT_POSE;
+      this.rig.easeTo(pose, false);
+    }
+  }
+
+  /**
+   * Behind the menus (true) the view eases lower and further out and turns
+   * slowly; in a match (false) it eases back to the default view.
+   */
+  setAttract(on: boolean, animated = true): void {
+    if (on === this.attract) return;
+    this.attract = on;
+    const yaw = this.rig.current.yaw;
+    this.rig.easeTo(on ? { ...MENU_POSE, yaw } : DEFAULT_POSE, animated, 1300);
+  }
+
+  /**
+   * A scene change of the title reel: `look` takes over the view, `swap` puts
+   * the next scene in place once nothing of the old one shows, and the effect
+   * clears off the new one. Reduced motion always uses the film fade. Resolves
+   * when the change is over, or cancelled.
+   */
+  transition(look: TransitionLook, swap: () => void, ms = TRANSITION_MS): Promise<void> {
+    // A change still under way gives way to this one, from the same coverage.
+    const prev = this.change;
+    let t = 0;
+    if (prev) {
+      t = prev.t < 0.5 ? prev.t : 1 - prev.t;
+      prev.done();
+    }
+    return new Promise((done) => {
+      this.change = { look: this.reducedMotion ? 'film' : look, t, ms, time: 0, swap, done };
+    });
+  }
+
+  /** Stops a scene change: its swap is dropped and the effect clears from where it is. */
+  cancelTransition(): void {
+    const c = this.change;
+    if (!c) return;
+    c.swap = null;
+    // The same coverage, now on its way out.
+    if (c.t < 0.5) c.t = 1 - c.t;
+  }
+
+  /** Whether a scene change is under way (tests). */
+  get changing(): boolean {
+    return this.change !== null;
+  }
+
+  private stepTransition(dt: number): void {
+    const c = this.change;
+    if (!c) return;
+    // A slow frame (the swap builds a whole island) must not skip the change.
+    const step = Math.min(dt, 40);
+    c.time += step / 1000;
+    const before = c.t;
+    c.t = Math.min(1, c.t + step / c.ms);
+    if (before < 0.5 && c.t >= 0.5) {
+      c.t = 0.5;
+      const swap = c.swap;
+      c.swap = null;
+      swap?.();
+    }
+    if (c.t >= 1) {
+      this.change = null;
+      c.done();
+    }
+  }
+
+  /** Marks cells to play (the lesson): a clear, slow pulse at their rim. Null clears them. */
+  setHints(cells: readonly number[] | null): void {
+    if (!cells || !this.board) {
+      this.hints = null;
+      return;
+    }
+    this.hints = new Uint8Array(this.board.cellCount);
+    for (const c of cells) this.hints[c] = 1;
+  }
+
+  /** Stops (true) or restarts the animation and the ambient motion. */
+  setPaused(on: boolean): void {
+    this.paused = on;
+  }
+
+  /** Puts the keyboard cursor on a cell (-1 removes it); it is marked like a hovered cell. */
+  setCursor(cell: number): void {
+    this.cursor = cell;
+    this.setHover(cell);
   }
 
   private setTargets(cells: readonly number[] | null): void {
@@ -371,8 +552,19 @@ export class BoardRenderer {
       this.targets = null;
       return;
     }
-    this.targets = new Uint8Array(this.board.cellCount);
+    const board = this.board;
+    this.targets = new Uint8Array(board.cellCount);
     for (const c of cells) this.targets[c] = 1;
+    // The targets keep their colour while the rest of the world is muted.
+    const data = new Uint8Array(board.width * board.depth);
+    for (const c of cells)
+      data[(board.z[c] as number) * board.width + (board.x[c] as number)] = 255;
+    this.gradeMask?.dispose();
+    const mask = new THREE.DataTexture(data, board.width, board.depth, THREE.RedFormat);
+    mask.needsUpdate = true;
+    this.gradeMask = mask;
+    worldUniforms.uGradeMask.value = mask;
+    worldUniforms.uGradeGrid.value.set(0, 0, board.width, board.depth);
   }
 
   /** Animation speed multiplier. 0 means instant. */
@@ -476,9 +668,51 @@ export class BoardRenderer {
     this.rig.resetView(animated);
   }
 
+  /**
+   * The look of the scene now (debug, tests): the world's saturation, the
+   * charge of a chain reaction, its shake, the notches drawn large, the
+   * strength of a spell's magic and the target whose effect is previewed.
+   */
+  get look(): {
+    saturation: number;
+    heat: number;
+    shake: number;
+    emphasised: number;
+    magic: number;
+    preview: number;
+  } {
+    return {
+      saturation: worldUniforms.uGrade.value.x,
+      heat: this.heat,
+      shake: this.reducedMotion ? 0 : this.trauma,
+      emphasised: this.emphasised,
+      magic: worldUniforms.uAim.value.x,
+      preview: this.previewCell(),
+    };
+  }
+
+  /**
+   * The target whose effect is previewed: the one pressed, or else the one
+   * under the pointer or the keyboard cursor; -1 when none.
+   */
+  private previewCell(): number {
+    const targets = this.targets;
+    if (!targets || this.over) return -1;
+    if (this.pressed >= 0) return targets[this.pressed] ? this.pressed : -1;
+    return this.hovered >= 0 && targets[this.hovered] ? this.hovered : -1;
+  }
+
   /** The cells marked on the terrain as hovered and pressed, or -1 (debug, tests). */
-  get pointerMarks(): { hovered: number; pressed: number } {
-    return { hovered: this.hovered, pressed: this.pressed };
+  get pointerMarks(): { hovered: number; pressed: number; cursor: number } {
+    return { hovered: this.hovered, pressed: this.pressed, cursor: this.cursor };
+  }
+
+  /** Screen points of every cell still on the map, for keyboard moves (CSS pixels, canvas space). */
+  cellScreenPoints(): ({ x: number; y: number } | null)[] {
+    const n = this.board?.cellCount ?? 0;
+    const out: ({ x: number; y: number } | null)[] = [];
+    for (let c = 0; c < n; c++) out.push(this.view.alive[c] ? this.cellScreenPoint(c) : null);
+    return out;
   }
 
   get quality(): QualityTier {
@@ -513,6 +747,9 @@ export class BoardRenderer {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    this.cancelTransition();
+    this.change?.done();
+    this.change = null;
     this.resizeObserver.disconnect();
     const { canvas } = this.opts;
     canvas.removeEventListener('pointerdown', this.onPointerDown);
@@ -530,6 +767,8 @@ export class BoardRenderer {
     this.fxGround.dispose();
     this.debris.dispose();
     this.tokens.dispose();
+    this.gradeMask?.dispose();
+    worldUniforms.uGrade.value.set(1, 0);
     this.post.dispose();
     this.renderer.dispose();
   }
@@ -614,7 +853,8 @@ export class BoardRenderer {
     );
     chevrons.count = chevronCount;
     chevrons.setColorAt(0, new THREE.Color(1, 1, 1));
-    chevrons.renderOrder = 4;
+    // After the cell marks, so the wash of light on a hovered cell never covers them.
+    chevrons.renderOrder = 6;
     this.chevronLinks = new Int32Array(chevronCount * 2);
     this.chevronMatrices = [];
     const q = new THREE.Quaternion();
@@ -643,7 +883,17 @@ export class BoardRenderer {
     this.boardGroup.add(chevrons);
   }
 
-  /** Hides the chevrons of pulverized cells and those pointing at them. */
+  /**
+   * Hides the notches of `cell` and those pointing at it (-1 shows them again):
+   * a Pulverize previewed there shows the outlets the cells around would lose.
+   */
+  private previewCut(cell: number): void {
+    if (cell === this.cut) return;
+    this.cut = cell;
+    this.paintChevrons();
+  }
+
+  /** Hides the chevrons of pulverized cells and those pointing at them (and the cut, if any). */
   private paintChevrons(): void {
     const chevrons = this.chevrons;
     if (!chevrons) return;
@@ -651,10 +901,12 @@ export class BoardRenderer {
     for (let j = 0; j < this.chevronMatrices.length; j++) {
       const from = this.chevronLinks[j * 2] as number;
       const to = this.chevronLinks[j * 2 + 1] as number;
-      const show = alive[from] === 1 && alive[to] === 1;
+      const show = alive[from] === 1 && alive[to] === 1 && from !== this.cut && to !== this.cut;
       chevrons.setMatrixAt(j, show ? (this.chevronMatrices[j] as THREE.Matrix4) : ZERO);
     }
     chevrons.instanceMatrix.needsUpdate = true;
+    // Every notch is back to its size: the emphasis is drawn again on the next frame.
+    this.emphasised = -1;
   }
 
   /** The colour a cell's owner shows now: blending through a capture, frosted by a lost turn. */
@@ -693,19 +945,31 @@ export class BoardRenderer {
       this.shownFull[c] = full ? 1 : 0;
       if (o >= 0) {
         this.ownerColour(c, o, colour);
+        // Convert previewed: the border turns towards the colour of the player aiming it.
+        if (c === this.previewShown && this.aimSpell === 'convert')
+          colour.lerp(
+            this.playerColors[this.aimPlayer] ?? colour,
+            smoothstep(0, 1, this.previewStrength) * this.convertMix(now / 1000),
+          );
         overlay.emblem(c, colour, o, full ? 1 : 0, 1);
         overlay.frame(c, null);
       } else {
         overlay.emblem(c, null, 0, 0);
         overlay.frame(c, null);
       }
+      // The keyboard cursor: a crisp dark frame like the interface's focus ring, clear on any ground.
+      if (c === this.cursor) overlay.frame(c, CURSOR, 1);
       const f = this.flash[c] as number;
       if (f > 0) overlay.glow(c, this.marks.refuse, 0.7 * f, 2);
-      else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.78, 2);
-      else if (this.targets?.[c] && c === this.hovered) overlay.glow(c, this.marks.target, 0.7, 2);
+      else if (c === this.pressed) overlay.glow(c, this.marks.hover, 0.95, 5);
+      // The target under the pointer: a rim in the spell's hue, light enough to let its preview show.
+      else if (this.targets?.[c] && c === this.hovered)
+        overlay.glow(c, this.spellTints[this.aimSpell], 0.5, 2);
       // Targets glow at the rim, so a board where every cell is a target stays readable.
-      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.3 + 0.25 * pulse, 1);
-      else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.85, 1);
+      // The muted world already sets the targets apart by their colour: a faint rim is enough.
+      else if (this.targets?.[c]) overlay.glow(c, this.marks.target, 0.1 + 0.12 * pulse, 1);
+      else if (c === this.hovered) overlay.glow(c, this.marks.hover, 0.75, 5);
+      else if (this.hints?.[c]) overlay.glow(c, this.marks.target, 0.7 + 0.3 * pulse, 1);
       else overlay.glow(c, null, 0);
       const spell = (this.view.spell[c] as number) >= 0;
       overlay.sigil(c, spell ? this.marks.spell : null, 0.85 * (1 - (this.spellPops[c] as number)));
@@ -713,16 +977,73 @@ export class BoardRenderer {
     overlay.commit();
     const chevrons = this.chevrons;
     if (chevrons?.instanceColor) {
+      // Not while a spell is aimed: no pawn is placed then.
+      const focus = this.targets ? -1 : this.pressed >= 0 ? this.pressed : this.hovered;
       const grey = new THREE.Color();
       for (let j = 0; j < this.chevronMatrices.length; j++) {
         const from = this.chevronLinks[j * 2] as number;
-        const marked =
-          (owner[from] as number) >= 0 || from === this.hovered || from === this.pressed;
-        const k = marked ? 0.62 : 0.86;
+        const marked = (owner[from] as number) >= 0;
+        // The cell under the pointer shows clearly where its pawns would fly.
+        const k = from === focus ? 0.22 : marked ? 0.62 : 0.86;
         chevrons.setColorAt(j, grey.setRGB(k, k, k));
       }
       chevrons.instanceColor.needsUpdate = true;
+      this.emphasise(focus, now);
+      // Pulverize previewed: the outlets lost with the cell disappear.
+      const cut =
+        this.targets === null
+          ? this.cut
+          : this.aimSpell === 'pulverize' && this.previewStrength > 0.3
+            ? this.previewShown
+            : -1;
+      this.previewCut(cut);
     }
+  }
+
+  /**
+   * Draws the outlet notches of `cell` large, pushed out towards the edge and
+   * nudging outwards, the way its pawns would fly if it burst; the notches of
+   * the cell emphasised before go back to their size.
+   */
+  private emphasise(cell: number, now: number): void {
+    const chevrons = this.chevrons;
+    const board = this.board;
+    if (!chevrons || !board) return;
+    const previous = this.emphasised;
+    this.emphasised = cell;
+    if (previous === cell && (cell < 0 || this.reducedMotion)) return;
+    const alive = this.view.alive;
+    const restore = (c: number) => {
+      for (let j = board.outletStart[c] as number; j < (board.outletStart[c + 1] as number); j++) {
+        const show = alive[c] === 1 && alive[board.outlets[j] as number] === 1;
+        chevrons.setMatrixAt(j, show ? (this.chevronMatrices[j] as THREE.Matrix4) : ZERO);
+      }
+    };
+    if (previous >= 0 && previous !== cell) restore(previous);
+    if (cell >= 0) {
+      const nudge = this.reducedMotion ? 0 : 0.025 * (0.5 + 0.5 * Math.sin(now / 190));
+      const x = board.x[cell] as number;
+      const z = board.z[cell] as number;
+      const top = this.cellTopY(cell) + 0.004;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      // Long and narrow, reaching over the edge into the neighbour: an arrow, not a corner bracket.
+      const big = new THREE.Vector3(1.3, 1, 2.6);
+      for (
+        let j = board.outletStart[cell] as number;
+        j < (board.outletStart[cell + 1] as number);
+        j++
+      ) {
+        const t = board.outlets[j] as number;
+        if (alive[cell] !== 1 || alive[t] !== 1) continue;
+        const dx = (board.x[t] as number) - x;
+        const dz = (board.z[t] as number) - z;
+        q.setFromAxisAngle(UP, Math.atan2(-dx, -dz));
+        const r = 0.36 + nudge;
+        chevrons.setMatrixAt(j, m.compose(TMPV.set(x + dx * r, top, z + dz * r), q, big));
+      }
+    }
+    chevrons.instanceMatrix.needsUpdate = true;
   }
 
   // ------------------------------------------------------------- animation
@@ -834,6 +1155,7 @@ export class BoardRenderer {
               this.burstEffect(b.cell, b.player, wave);
             }
             this.cue({ kind: 'burst', wave, cells: bursts.length, player });
+            this.chargeChain(wave, bursts, player);
           },
           flights,
           end: () => {
@@ -921,7 +1243,13 @@ export class BoardRenderer {
         steps.push({
           duration: chosen ? 260 : 0,
           begin: () => {
+            if (e.type === 'targetRequested') {
+              this.aimSpell = e.spell;
+              this.aimPlayer = e.player;
+            }
             this.setTargets(targets);
+            // A Pulverize previewed on another cell than the one chosen gives its notches back.
+            if (e.type === 'targetRequested' || this.cut !== e.cell) this.previewCut(-1);
             if (e.type === 'targetChosen') {
               this.flash[e.cell] = 0;
               this.implode(e.cell);
@@ -1029,6 +1357,10 @@ export class BoardRenderer {
             // The match is over: full-cell frames no longer mean anything.
             this.over = true;
             this.winner = e.player;
+            // The celebration has its own light: the charge of the last chain gives way to it.
+            this.heat = 0;
+            this.trauma = 0;
+            this.pulse = 0;
             this.victoryEffect(e.player);
             this.cue({ kind: 'victory', player: e.player });
           },
@@ -1045,6 +1377,30 @@ export class BoardRenderer {
   }
 
   // ---------------------------------------------------------------- effects
+
+  /**
+   * A long chain reaction charges the scene: from the fourth wave on, the
+   * world's colours grow richer, the orbs glow more, and each wave gives the
+   * view a short shake, stronger the longer the chain and the more cells burst
+   * at once. Short chains are left as they are.
+   */
+  private chargeChain(wave: number, bursts: readonly MatchEvent[], player: number): void {
+    if (!this.showEffects || !this.board) return;
+    const long = smoothstep(3, 12, wave);
+    if (long <= 0) return;
+    const cells = bursts.length;
+    this.heat = Math.max(this.heat, long);
+    this.trauma = Math.max(this.trauma, long * Math.min(1, 0.45 + cells / 10));
+    // The wave's ring leaves from the middle of its bursts, on screen.
+    const mid = new THREE.Vector3();
+    for (const b of bursts) if (b.type === 'burst') mid.add(this.orbCentre(b.cell));
+    mid.multiplyScalar(1 / Math.max(1, cells)).project(this.rig.camera);
+    this.pulseCentre.set((mid.x + 1) / 2, (mid.y + 1) / 2);
+    this.pulse = long * Math.min(1, 0.55 + cells / 8);
+    this.pulseAge = 0;
+    const colour = this.playerColors[player];
+    if (colour) this.chainTint.copy(normalised(colour));
+  }
 
   /** A burst: a flash of the player's light, a shockwave on the ground and sparks. */
   private burstEffect(cell: number, player: number, wave: number): void {
@@ -1407,6 +1763,10 @@ export class BoardRenderer {
     this.leaving = [];
     this.flip.fill(0);
     this.frozen.fill(0);
+    this.heat = 0;
+    this.trauma = 0;
+    this.pulse = 0;
+    this.pulseAge = 1;
   }
 
   // ---------------------------------------------------------------- clock
@@ -1444,6 +1804,7 @@ export class BoardRenderer {
   /** Advances the animation by `ms` at the current speed (debug, screenshots). */
   stepAnimation(ms: number): void {
     this.advance(ms);
+    for (let left = ms; left > 0; left -= 40) this.stepTransition(Math.min(40, left));
   }
 
   private resolveIdle(): void {
@@ -1501,6 +1862,11 @@ export class BoardRenderer {
     for (let p = 0; p < this.frozen.length; p++) {
       this.frozen[p] = Math.max(0, (this.frozen[p] as number) - ms / 1100);
     }
+    // The charge holds through a chain (each wave raises it again) and fades once it ends.
+    this.heat = Math.max(0, this.heat - ms / 1500);
+    this.trauma = Math.max(0, this.trauma - ms / 420);
+    this.pulseAge = Math.min(1, this.pulseAge + ms / 700);
+    if (this.pulseAge >= 1) this.pulse = 0;
     for (const l of this.leaving) l.age += s;
     this.leaving = this.leaving.filter((l) => l.age < 0.6);
     this.fxAir.update(s);
@@ -1518,11 +1884,16 @@ export class BoardRenderer {
     const started = performance.now();
     const dt = Math.min(100, now - this.lastTime);
     this.lastTime = now;
-    if (!this.manualClock) {
+    const running = !this.manualClock && !this.paused;
+    if (running) {
       if (this.animating || this.speed === 0) this.advance(dt);
       else this.decay(dt * Math.max(this.speed, 0.0001));
     }
-    if (this.ambientFixed === null && !this.manualClock) this.ambient += dt / 1000;
+    if (running) this.stepTransition(dt);
+    if (this.ambientFixed === null && running) this.ambient += dt / 1000;
+    // The slow turn behind the menus follows the ambient clock, so a still frame stays still.
+    if (this.attract && this.ambientFixed === null && running && !this.reducedMotion)
+      if (this.pointers.size === 0) this.rig.turn((dt / 1000) * ATTRACT_SPIN);
     this.rig.update(dt);
     const cam = this.rig.current;
     const canvas = this.opts.canvas;
@@ -1551,6 +1922,14 @@ export class BoardRenderer {
     this.updateSpellTokens(this.ambient);
     this.fxAir.draw();
     this.fxGround.draw();
+    this.grade(dt);
+    const change = this.change;
+    this.post.setTransition(
+      change?.look ?? null,
+      change ? coverage(change.t) : 0,
+      change?.time ?? 0,
+    );
+    const shaken = this.shake(canvas);
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.camera);
     const info = this.renderer.info.render;
@@ -1561,6 +1940,7 @@ export class BoardRenderer {
       for (const w of waiters) w(this.stats);
     }
     this.updateLabels();
+    if (shaken) this.shake(canvas, shaken);
     if (!this.tierLocked) {
       const next = this.watch.sample(dt, this.tier, this.animating || shadows);
       if (next) this.setQuality(next, false);
@@ -1569,6 +1949,95 @@ export class BoardRenderer {
     if (this.frameCpu.length > 600) this.frameCpu.splice(0, 300);
     this.frame = requestAnimationFrame(this.tick);
   };
+
+  /**
+   * The world's colour grade: muted while a spell is aimed (its targets keep
+   * their colour), richer in a long chain reaction, with the glow of the orbs.
+   */
+  private grade(dt: number): void {
+    const aiming = this.targets !== null && !this.over;
+    // Real time, so the mute settles even with the animation clock stopped.
+    const step = dt / 260;
+    this.aimMute = aiming ? Math.min(1, this.aimMute + step) : Math.max(0, this.aimMute - step);
+    const mute = smoothstep(0, 1, this.aimMute);
+    const heat = smoothstep(0, 1, this.heat);
+    // A touch richer only: more would turn the grass acid and hide yellow owners on it.
+    worldUniforms.uGrade.value.set((1 - 0.58 * mute) * (1 + 0.1 * heat), 1);
+    this.magic(dt, mute);
+    this.post.setGlow(1 + 0.2 * heat);
+    this.post.setChain({
+      heat,
+      pulse: this.pulse,
+      age: this.pulseAge,
+      centre: this.pulseCentre,
+      tint: this.chainTint,
+      calm: this.reducedMotion,
+    });
+  }
+
+  /**
+   * The magic of a spell being aimed, as strong as the world is muted: the
+   * world takes on the spell's hue and pattern, its aura drifts in from the
+   * edges, and the target under the pointer previews the effect.
+   */
+  private magic(dt: number, mute: number): void {
+    const board = this.board;
+    const cell = this.previewCell();
+    if (cell >= 0) this.previewShown = cell;
+    // Real time, like the mute: quick in, so the preview follows the pointer.
+    this.previewStrength =
+      cell >= 0
+        ? Math.min(1, this.previewStrength + dt / 140)
+        : Math.max(0, this.previewStrength - dt / 200);
+    if (this.previewStrength <= 0) this.previewShown = -1;
+    const tint = this.spellTints[this.aimSpell];
+    const kind = AIM_PATTERN[this.aimSpell];
+    // The magic moves on the ambient clock (it stops when paused) and stands still with reduced motion.
+    const time = this.reducedMotion ? 0 : this.ambient;
+    const shown = this.previewShown;
+    const aim = worldUniforms.uAim.value;
+    aim.set(mute, kind, time, smoothstep(0, 1, this.previewStrength));
+    worldUniforms.uAimTint.value.copy(tint);
+    const square = worldUniforms.uAimCell.value;
+    if (board && shown >= 0) square.setX(board.x[shown] as number).setY(board.z[shown] as number);
+    else square.setX(-1).setY(-1);
+    const canvas = this.renderer.domElement;
+    this.post.aura.set(
+      mute,
+      tint,
+      kind,
+      time,
+      canvas.clientWidth / Math.max(1, canvas.clientHeight),
+    );
+  }
+
+  /**
+   * Shakes the view in a long chain reaction by moving the projection a few
+   * pixels, on the animation clock (frame sequences repeat exactly). Called
+   * again with the values it returned, it puts the projection back, so picking
+   * and the camera rig never see the shake. No shake with reduced motion.
+   */
+  private shake(
+    canvas: HTMLCanvasElement,
+    undo?: { x: number; y: number },
+  ): { x: number; y: number } | null {
+    const e = this.rig.camera.projectionMatrix.elements;
+    if (undo) {
+      // Back to the values saved, exactly.
+      e[12] = undo.x;
+      e[13] = undo.y;
+      return null;
+    }
+    if (this.reducedMotion || this.paused || this.trauma <= 0.001) return null;
+    const amp = 8.4 * this.trauma * this.trauma;
+    const t = this.animTime;
+    const px = amp * (Math.sin(t * 61) * 0.6 + Math.sin(t * 97 + 1.3) * 0.4);
+    const py = amp * (Math.sin(t * 73 + 2.1) * 0.6 + Math.sin(t * 89 + 0.4) * 0.4);
+    const saved = { x: e[12] as number, y: e[13] as number };
+    e[12] = saved.x + (2 * px) / Math.max(1, canvas.clientWidth);
+    e[13] = saved.y + (2 * py) / Math.max(1, canvas.clientHeight);
+    return saved;
+  }
 
   private updateOrbs(seconds: number): void {
     const board = this.board;
@@ -1610,6 +2079,18 @@ export class BoardRenderer {
       let glow = 1 + (full ? 0.06 + 0.16 * throb : 0) + victory;
       glow *= 1 - 0.45 * Math.min(1, frost * 1.6);
       const size = pop * (full && !calm ? 1 + 0.05 * throb : 1);
+      // The effect of the spell aimed, previewed on the target under the pointer.
+      const preview = c === this.previewShown ? smoothstep(0, 1, this.previewStrength) : 0;
+      const spell = this.aimSpell;
+      if (preview > 0 && spell === 'convert') {
+        colour.lerp(
+          this.playerColors[this.aimPlayer] ?? colour,
+          preview * this.convertMix(seconds),
+        );
+      }
+      // Pulverize: the cluster sinks a little and shakes, its glow failing.
+      const quake = preview > 0 && spell === 'pulverize' ? preview : 0;
+      if (quake > 0) glow *= 1 - 0.3 * quake;
       for (let k = 0; k < layout.length; k++) {
         const [ox, oy, oz] = layout[k] as readonly [number, number, number];
         let x = ox * cos - oz * sin;
@@ -1618,10 +2099,29 @@ export class BoardRenderer {
           x += 0.016 * Math.sin(seconds * 37 + k * 2.1 + c);
           z += 0.016 * Math.sin(seconds * 41 + k * 1.3 + c * 0.7);
         }
-        pos.set(centre.x + x, centre.y + oy + bob, centre.z + z);
-        scale.set(size, size, size);
+        let y = oy + bob;
+        let orbSize = size;
+        const orbGlow = glow;
+        if (quake > 0) {
+          y -= 0.06 * quake;
+          if (!calm) {
+            x += 0.022 * quake * Math.sin(seconds * 43 + k * 1.7);
+            z += 0.022 * quake * Math.sin(seconds * 47 + k * 2.3);
+          }
+        }
+        // Remove: the top orb drifts up out of the cluster, paling and shrinking like a pawn
+        // taken away (lost pawns fade to white as they go).
+        let orbColour = colour;
+        if (preview > 0 && spell === 'remove' && k === layout.length - 1) {
+          const breathe = calm ? 0.5 : 0.5 + 0.5 * Math.sin(seconds * 2.6);
+          y += preview * (0.3 + 0.12 * breathe);
+          orbSize *= 1 - preview * (0.2 + 0.12 * breathe);
+          orbColour = TMP.copy(colour).lerp(WHITE, preview * (0.35 + 0.2 * breathe));
+        }
+        pos.set(centre.x + x, centre.y + y, centre.z + z);
+        scale.set(orbSize, orbSize, orbSize);
         m.compose(pos, q, scale);
-        this.orbs.add(m, colour, glow);
+        this.orbs.add(m, orbColour, orbGlow);
       }
       this.shownOrbs[c] = shown;
       this.shownOwner[c] = o;
@@ -1671,6 +2171,16 @@ export class BoardRenderer {
     this.flightOrbs.end();
     this.dropShadows.count = d;
     this.dropShadows.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * How far a Convert preview has turned the target's colour (0–1): the aiming
+   * player's most of the time, flicking back to the owner's now and then. It
+   * never rests half way: a blend of two players' colours reads as a third.
+   */
+  private convertMix(seconds: number): number {
+    if (this.reducedMotion) return 1;
+    return 1 - smoothstep(0.7, 0.92, Math.sin(seconds * 2.4));
   }
 
   /**
@@ -1896,6 +2406,7 @@ export class BoardRenderer {
       this.panning = false;
     }
     if (e.pointerType === 'mouse') this.setHover(this.pick(e.clientX, e.clientY));
+    this.cursor = -1;
   };
 
   private readonly onPointerCancel = (e: PointerEvent): void => {
@@ -1909,7 +2420,7 @@ export class BoardRenderer {
   };
 
   private readonly onPointerLeave = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse') this.setHover(-1);
+    if (e.pointerType === 'mouse') this.setHover(this.cursor);
   };
 
   private readonly onWheel = (e: WheelEvent): void => {
@@ -1938,8 +2449,11 @@ export class BoardRenderer {
 }
 
 const WHITE = new THREE.Color('#ffffff');
+/** The keyboard cursor's ring: the interface ink. */
+const CURSOR = new THREE.Color('#22302c');
 const TMP = new THREE.Color();
 const TMPV = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** A colour scaled so its brightest channel is 1: effects glow equally for every player. */

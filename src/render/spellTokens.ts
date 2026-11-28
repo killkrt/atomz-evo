@@ -136,6 +136,41 @@ function drawIcon(g: CanvasRenderingContext2D, spell: SpellKind): void {
   }
 }
 
+/** Draws one token, disc and icon, in a 128-pixel tile at the origin. */
+function drawToken(g: CanvasRenderingContext2D, spell: SpellKind): void {
+  // The disc: ivory, a little darker towards its lower rim, with a thin edge.
+  const grad = g.createLinearGradient(0, 8, 0, 120);
+  grad.addColorStop(0, '#f1e8d6');
+  grad.addColorStop(1, '#d9cab0');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(64, 64, 56, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 5;
+  g.strokeStyle = '#b8a587';
+  g.stroke();
+  g.fillStyle = '#2d3833';
+  g.strokeStyle = '#2d3833';
+  drawIcon(g, spell);
+}
+
+const iconUrls = new Map<SpellKind, string>();
+
+/** The token of a spell as an image, for the interface: the same picture as on the board. */
+export function spellIconUrl(spell: SpellKind): string {
+  let url = iconUrls.get(spell);
+  if (url === undefined) {
+    const canvas = document.createElement('canvas');
+    canvas.width = TILE;
+    canvas.height = TILE;
+    const g = canvas.getContext('2d');
+    if (g) drawToken(g, spell);
+    url = canvas.toDataURL('image/png');
+    iconUrls.set(spell, url);
+  }
+  return url;
+}
+
 function atlasTexture(): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = TILE * 2;
@@ -145,20 +180,7 @@ function atlasTexture(): THREE.Texture {
     SPELLS.forEach((spell, i) => {
       g.save();
       g.translate((i % 2) * TILE, Math.floor(i / 2) * TILE);
-      // The disc: ivory, a little darker towards its lower rim, with a thin edge.
-      const grad = g.createLinearGradient(0, 8, 0, 120);
-      grad.addColorStop(0, '#f1e8d6');
-      grad.addColorStop(1, '#d9cab0');
-      g.fillStyle = grad;
-      g.beginPath();
-      g.arc(64, 64, 56, 0, Math.PI * 2);
-      g.fill();
-      g.lineWidth = 5;
-      g.strokeStyle = '#b8a587';
-      g.stroke();
-      g.fillStyle = '#2d3833';
-      g.strokeStyle = '#2d3833';
-      drawIcon(g, spell);
+      drawToken(g, spell);
       g.restore();
     });
   }

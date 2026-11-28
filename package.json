@@ -17,18 +17,23 @@
     "e2e": "playwright test",
     "bench": "node tools/bench.ts",
     "shots": "node tools/shots.ts",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run bench && npm run e2e",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run bench",
     "sim": "node tools/sim.ts",
     "perf": "node tools/perf.ts"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.0",
     "idb": "^8.0.4",
+    "lucide-react": "^1.82.0",
+    "motion": "^14.14.0",
+    "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.9",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",

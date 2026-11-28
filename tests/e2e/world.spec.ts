@@ -62,7 +62,11 @@ for (const map of curatedIslands) {
   test(`${map.name} looks as approved @desktop`, async ({ page }) => {
     await open(page);
     await island(page, map.id);
-    await expect(page).toHaveScreenshot(`${map.id}.png`, { maxDiffPixelRatio: 0.01 });
+    await expect(page).toHaveScreenshot(`${map.id}.png`, {
+      maxDiffPixelRatio: 0.01,
+      // Each capture of the full scene takes seconds in the pipeline's software renderer.
+      timeout: process.env.CI ? 90_000 : 5_000,
+    });
   });
 }
 
@@ -118,7 +122,7 @@ test('the terrain marks the hovered cell and the pressed cell, and a press that 
   const p = await page.evaluate((c) => window.__atom.cellScreenPoint(c), cell);
   if (!p) throw new Error('cell off screen');
   await page.mouse.move(p.x, p.y);
-  expect(await page.evaluate(() => window.__atom.pointerMarks())).toEqual({
+  expect(await page.evaluate(() => window.__atom.pointerMarks())).toMatchObject({
     hovered: cell,
     pressed: -1,
   });

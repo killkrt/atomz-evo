@@ -11,7 +11,7 @@
  */
 
 import type { Board } from './board.ts';
-import type { MatchEvent } from './events.ts';
+import type { MatchEvent, WinReason } from './events.ts';
 import { nextInt, seedState } from './rng.ts';
 import {
   type BurstThreshold,
@@ -33,6 +33,24 @@ export const MAX_PLAYERS = 6;
 export const NO_PLAYER = -1;
 /** The limit of a cell without outlets: it never bursts. */
 export const NEVER_BURSTS = 0x3fffffff;
+/** Values of `winReason`. */
+export const WON_LAST = 1;
+export const WON_ON_POINTS = 2;
+
+/**
+ * The points target of a board: the total capacity of its cells (concept §3.6).
+ * At least 1, so that a board without a single outlet is not won before it starts.
+ */
+export function pointsTarget(board: Board): number {
+  let t = 0;
+  for (const c of board.capacity) t += c;
+  return Math.max(1, t);
+}
+
+/** How the match was won, by name, or null while it runs. */
+export function winReason(s: MatchState): WinReason | null {
+  return s.winReason === WON_LAST ? 'last' : s.winReason === WON_ON_POINTS ? 'points' : null;
+}
 
 export interface MatchState {
   readonly board: Board;
@@ -58,12 +76,22 @@ export interface MatchState {
   readonly spell: Int8Array;
   /** Turn on which each spell appeared. */
   readonly spellTurn: Int32Array;
+  /**
+   * Enemy pawns each player has captured (concept §3.6 and §3.7): the pawns already
+   * on an opponent's cell that a burst of theirs took, and the pawns they converted.
+   * Never decreases. In the points mode these are the points.
+   */
+  readonly captured: Int32Array;
+  /** Points that win a points-mode match: the island's total capacity at the start. */
+  readonly target: number;
   /** Player whose turn it is. */
   current: number;
   /** Turns played so far. */
   turn: number;
   /** Winner, or -1 while the match is running. */
   winner: number;
+  /** How the match was won: 0 while it runs, then WON_LAST or WON_ON_POINTS. */
+  winReason: number;
   /** Spell waiting for the current player to choose its target, or -1. */
   pending: number;
   /** Spells on the map now. */
@@ -111,9 +139,12 @@ export function createMatch(
     limit,
     spell: new Int8Array(n).fill(NO_SPELL),
     spellTurn: new Int32Array(n),
+    captured: new Int32Array(playerCount),
+    target: pointsTarget(board),
     current: 0,
     turn: 0,
     winner: NO_PLAYER,
+    winReason: 0,
     pending: NO_SPELL,
     spellsOnMap: 0,
     spellCountdown: 0,
@@ -138,9 +169,12 @@ export function cloneMatch(s: MatchState): MatchState {
     limit: s.limit.slice(),
     spell: s.spell.slice(),
     spellTurn: s.spellTurn.slice(),
+    captured: s.captured.slice(),
+    target: s.target,
     current: s.current,
     turn: s.turn,
     winner: s.winner,
+    winReason: s.winReason,
     pending: s.pending,
     spellsOnMap: s.spellsOnMap,
     spellCountdown: s.spellCountdown,
@@ -163,9 +197,11 @@ export function copyMatchInto(dst: MatchState, src: MatchState): void {
   dst.limit.set(src.limit);
   dst.spell.set(src.spell);
   dst.spellTurn.set(src.spellTurn);
+  dst.captured.set(src.captured);
   dst.current = src.current;
   dst.turn = src.turn;
   dst.winner = src.winner;
+  dst.winReason = src.winReason;
   dst.pending = src.pending;
   dst.spellsOnMap = src.spellsOnMap;
   dst.spellCountdown = src.spellCountdown;
@@ -397,12 +433,14 @@ function applyTarget(s: MatchState, cell: number, events: MatchEvent[] | null): 
     owner[cell] = me;
     pawns[o] = (pawns[o] as number) - k;
     pawns[me] = (pawns[me] as number) + k;
+    s.captured[me] = (s.captured[me] as number) + k;
     events?.push({ type: 'converted', cell, from: o, to: me, pawns: k });
   } else {
     size = pulverize(s, cell, events);
   }
   let waves = 0;
-  if (!checkEliminations(s, 0, events) && size > 0) waves = resolveChain(s, size, events);
+  if (!checkEliminations(s, 0, events) && !checkTarget(s, events) && size > 0)
+    waves = resolveChain(s, size, events);
   finishTurn(s, false, events);
   return waves;
 }
@@ -480,12 +518,42 @@ function checkEliminations(s: MatchState, wave: number, events: MatchEvent[] | n
     last = p;
   }
   if (alive === 1) {
-    s.winner = last;
-    s.pending = NO_SPELL;
-    events?.push({ type: 'won', player: last });
+    win(s, last, WON_LAST, events);
     return true;
   }
   return false;
+}
+
+function win(s: MatchState, player: number, reason: number, events: MatchEvent[] | null): void {
+  s.winner = player;
+  s.winReason = reason;
+  s.pending = NO_SPELL;
+  events?.push({
+    type: 'won',
+    player,
+    reason: reason === WON_ON_POINTS ? 'points' : 'last',
+    points: Array.from(s.captured),
+  });
+}
+
+/**
+ * Points mode: ends the match when a player still in it has reached the target.
+ * When several have, the one with more points wins; on a tie, the first of them
+ * in turn order from the active player. Returns true when the match is won.
+ */
+function checkTarget(s: MatchState, events: MatchEvent[] | null): boolean {
+  if (s.rules.mode !== 'points') return false;
+  const { captured, eliminated, target } = s;
+  const n = s.playerCount;
+  let best = NO_PLAYER;
+  for (let i = 0; i < n; i++) {
+    const p = (s.current + i) % n;
+    if (eliminated[p] || (captured[p] as number) < target) continue;
+    if (best === NO_PLAYER || (captured[p] as number) > (captured[best] as number)) best = p;
+  }
+  if (best === NO_PLAYER) return false;
+  win(s, best, WON_ON_POINTS, events);
+  return true;
 }
 
 /** Closes the turn: spells expire and appear, and the next player who can play is up. */
@@ -576,7 +644,7 @@ function spawnSpell(s: MatchState, events: MatchEvent[] | null): void {
 
 /** Resolves a chain reaction from the `size` cells in the scratch frontier. */
 function resolveChain(s: MatchState, initial: number, events: MatchEvent[] | null): number {
-  const { board, owner, count, pawns, capacity, limit, alive } = s;
+  const { board, owner, count, pawns, capacity, limit, alive, captured } = s;
   const { outletStart, outlets, cellCount } = board;
   const me = s.current;
   const n = s.playerCount;
@@ -650,7 +718,10 @@ function resolveChain(s: MatchState, initial: number, events: MatchEvent[] | nul
         ha = (ha - mixA(t, prev, k) + mixA(t, o, k + 1)) >>> 0;
         hb = (hb - mixB(t, prev, k) + mixB(t, o, k + 1)) >>> 0;
         if (prev !== o) {
-          if (prev !== NO_PLAYER) pawns[prev] = (pawns[prev] as number) - k;
+          if (prev !== NO_PLAYER) {
+            pawns[prev] = (pawns[prev] as number) - k;
+            captured[o] = (captured[o] as number) + k;
+          }
           pawns[o] = (pawns[o] as number) + k;
           owner[t] = o;
           events?.push({ type: 'captured', wave, cell: t, from: prev, to: o, pawns: k });
@@ -664,8 +735,8 @@ function resolveChain(s: MatchState, initial: number, events: MatchEvent[] | nul
       }
     }
 
-    // Only one player left: the chain stops at once and the match is won.
-    if (checkEliminations(s, wave, events)) return wave;
+    // Only one player left, or a player at the points target: the chain stops and the match is won.
+    if (checkEliminations(s, wave, events) || checkTarget(s, events)) return wave;
 
     // Next wave: every touched cell that is over its limit.
     size = 0;
@@ -744,6 +815,8 @@ export interface PositionSpec {
   readonly removed?: readonly number[];
   /** A spell the current player has claimed and must now aim. */
   readonly pending?: SpellKind;
+  /** Enemy pawns each player has captured so far (the points). */
+  readonly captured?: readonly number[];
 }
 
 /**
@@ -780,6 +853,10 @@ export function createPosition(board: Board, spec: PositionSpec): MatchState {
     s.spell[cell] = k;
     s.spellsOnMap++;
   }
+  for (const [p, k] of (spec.captured ?? []).entries()) {
+    if (p >= spec.playerCount || !Number.isInteger(k) || k < 0) throw new Error(`Bad points ${k}`);
+    s.captured[p] = k;
+  }
   const played = spec.played ?? Array.from({ length: spec.playerCount }, (_, p) => p);
   for (const p of played) s.played[p] = 1;
   let alive = 0;
@@ -791,7 +868,10 @@ export function createPosition(board: Board, spec: PositionSpec): MatchState {
       last = p;
     }
   }
-  if (alive === 1) s.winner = last;
+  if (alive === 1) {
+    s.winner = last;
+    s.winReason = WON_LAST;
+  }
   s.current = spec.current ?? 0;
   if (s.eliminated[s.current]) throw new Error('The current player is eliminated');
   s.turn = spec.turn ?? 0;

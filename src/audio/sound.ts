@@ -1,5 +1,5 @@
 /**
- * Sound effects, synthesised with the Web Audio API: no audio files, no music.
+ * Sound effects, synthesised with the Web Audio API: no sound files, and no music is played.
  * The board's animation cues (render/cues.ts) say what to play and when, so
  * every sound comes from an engine event and lands with the picture.
  *
@@ -82,6 +82,11 @@ export class SoundBoard {
     this.ctx = ctx;
     this.master = master;
     this.noise = noise;
+  }
+
+  /** The audio context, once a gesture has started it. */
+  get context(): AudioContext | null {
+    return this.ctx;
   }
 
   setVolume(volume: number): void {

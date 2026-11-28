@@ -6,6 +6,9 @@
 
 import type { SpellKind } from './rules.ts';
 
+/** How a match was won. */
+export type WinReason = 'last' | 'points';
+
 export type MatchEvent =
   /** A player placed one pawn. `count` is the cell's pawn count afterwards. */
   | {
@@ -121,7 +124,17 @@ export type MatchEvent =
   | { readonly type: 'turnSkipped'; readonly player: number; readonly reason: 'spell' | 'noMove' }
   /** `wave` is 0 when the elimination did not happen inside a chain reaction. */
   | { readonly type: 'eliminated'; readonly player: number; readonly wave: number }
-  | { readonly type: 'won'; readonly player: number }
+  /**
+   * The match is won: `last`, the only player left in the match; `points`, the
+   * first to the island's target in the points mode. `points` holds every
+   * player's points (enemy pawns captured) at that moment.
+   */
+  | {
+      readonly type: 'won';
+      readonly player: number;
+      readonly reason: WinReason;
+      readonly points: readonly number[];
+    }
   /** It is now `player`'s turn. `turn` counts turns played in the match. */
   | { readonly type: 'turn'; readonly player: number; readonly turn: number };
 

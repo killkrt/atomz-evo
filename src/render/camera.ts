@@ -25,6 +25,8 @@ export const MAX_PITCH = 1.3;
 export const MIN_ZOOM = 0.8;
 export const MAX_ZOOM = 3.2;
 export const DEFAULT_POSE: CameraPose = { yaw: Math.PI / 4, pitch: 1.0, zoom: 1 };
+/** The view behind the menus: a little lower and further out, turning slowly. */
+export const MENU_POSE: CameraPose = { yaw: Math.PI / 4, pitch: 0.86, zoom: 0.86 };
 
 /** Inertia fades with this time constant (ms). */
 const COAST = 260;
@@ -43,6 +45,7 @@ export class CameraRig {
     fromPan: THREE.Vector3;
     to: CameraPose;
     t: number;
+    ms: number;
   } | null = null;
   private centre = new THREE.Vector3();
   private radius = 1;
@@ -112,20 +115,35 @@ export class CameraRig {
 
   /** Back to the default view: animated, or at once. */
   resetView(animated: boolean): void {
+    this.easeTo(DEFAULT_POSE, animated);
+  }
+
+  /**
+   * Eases to a pose, turning the short way round, and back to the middle of the
+   * island. `ms` is the length of the move.
+   */
+  easeTo(pose: CameraPose, animated: boolean, ms = RESET_MS): void {
     if (!animated) {
       this.pan.set(0, 0, 0);
-      this.set(DEFAULT_POSE);
+      this.set(pose);
       return;
     }
     this.stop();
-    // Turn the short way round.
-    const turns = Math.round((this.pose.yaw - DEFAULT_POSE.yaw) / (Math.PI * 2));
+    const turns = Math.round((this.pose.yaw - pose.yaw) / (Math.PI * 2));
     this.reset = {
       from: { ...this.pose },
       fromPan: this.pan.clone(),
-      to: { ...DEFAULT_POSE, yaw: DEFAULT_POSE.yaw + turns * Math.PI * 2 },
+      to: { ...pose, yaw: pose.yaw + turns * Math.PI * 2 },
       t: 0,
+      ms,
     };
+  }
+
+  /** Turns the view without counting as a move of the player (the slow turn behind the menus). */
+  turn(dYaw: number): void {
+    if (this.reset || this.coasting) return;
+    this.pose.yaw += dYaw;
+    this.apply();
   }
 
   /** A drag by the pointer, in CSS pixels: rotates and tilts. */
@@ -198,8 +216,9 @@ export class CameraRig {
     let moved = false;
     if (this.reset) {
       const r = this.reset;
-      r.t = Math.min(1, r.t + dt / RESET_MS);
-      const e = 1 - (1 - r.t) ** 3;
+      r.t = Math.min(1, r.t + dt / r.ms);
+      // Ease in and out over long moves, ease out over short ones.
+      const e = r.ms > RESET_MS ? smooth(r.t) : 1 - (1 - r.t) ** 3;
       this.pose.yaw = r.from.yaw + (r.to.yaw - r.from.yaw) * e;
       this.pose.pitch = r.from.pitch + (r.to.pitch - r.from.pitch) * e;
       this.pose.zoom = r.from.zoom + (r.to.zoom - r.from.zoom) * e;
@@ -207,8 +226,11 @@ export class CameraRig {
       this.pan.copy(r.fromPan).multiplyScalar(1 - e);
       if (r.t >= 1) {
         this.reset = null;
-        this.pose.yaw = DEFAULT_POSE.yaw;
-        this.targetZoom = this.pose.zoom = DEFAULT_POSE.zoom;
+        // Keep the yaw in one turn, so the next ease takes the short way.
+        const full = Math.PI * 2;
+        this.pose.yaw = ((r.to.yaw % full) + full) % full;
+        this.pose.pitch = r.to.pitch;
+        this.targetZoom = this.pose.zoom = r.to.zoom;
         this.pan.set(0, 0, 0);
       }
       moved = true;
@@ -325,4 +347,9 @@ export class CameraRig {
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
+}
+
+/** Smoothstep with a softer start: an ease in and out. */
+function smooth(t: number): number {
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
