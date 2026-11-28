@@ -18,6 +18,15 @@ const spellNames: Record<SpellKind, string> = {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** A time trained: seconds, minutes or hours and minutes. */
+function duration(seconds: number): string {
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
 export const strings = {
   gameTitle: 'Atomz Evo',
   tagline: 'Chain reactions on floating islands',
@@ -57,19 +66,32 @@ export const strings = {
   startMatch: 'Start match',
   playerName: (index: number) => `Player ${index + 1}`,
   seatLabel: (index: number) => `Seat ${index + 1}`,
-  seatKinds: { human: 'Human', random: 'Random bot', greedy: 'Greedy bot' } as Record<
-    SeatKind,
-    string
-  >,
-  seatKindsShort: { human: 'Human', random: 'Random', greedy: 'Greedy' } as Record<
-    SeatKind,
-    string
-  >,
-  seatKindHint: {
-    human: 'Plays on this device',
-    random: 'Bot · plays any cell',
-    greedy: 'Bot · takes what it can',
-  } as Record<SeatKind, string>,
+  seatGroups: { human: 'Human', bot: 'Bot', ai: 'AI' } as Record<'human' | 'bot' | 'ai', string>,
+  seatGroupLabel: (index: number) => `Who plays seat ${index + 1}`,
+  botKinds: { random: 'Random', greedy: 'Greedy' } as Record<'random' | 'greedy', string>,
+  botHint: {
+    random: 'Plays any cell',
+    greedy: 'Takes what it can',
+  } as Record<'random' | 'greedy', string>,
+  botLabel: (index: number) => `Bot of seat ${index + 1}`,
+  aiLabel: (index: number) => `AI of seat ${index + 1}`,
+  stepLabel: (index: number) => `Step of seat ${index + 1}`,
+  levelName: (n: number) => `Level ${n}`,
+  levelsGroup: 'Built-in',
+  yourAis: 'Your AIs',
+  stepName: (n: number) => `Step ${n}`,
+  latestStep: (n: number) => `Step ${n} · latest`,
+  noAisYet: 'Train an AI of your own in the AI lab.',
+  seatName: (kind: SeatKind, ai: { name: string; step: number } | null): string => {
+    if (kind === 'human') return 'Human';
+    if (kind === 'random') return 'Random bot';
+    if (kind === 'greedy') return 'Greedy bot';
+    if (kind.startsWith('level')) return `Level ${kind.slice(5)}`;
+    return ai ? `${ai.name} · step ${ai.step}` : 'AI';
+  },
+  rating: (r: number) => `Rating ${Math.round(r)}`,
+  ratingShort: (r: number) => `${Math.round(r)}`,
+  duration,
   timerOff: 'Off',
   timerSeconds: (s: number) => `${s} s`,
   spellSettings: { off: 'Off', rare: 'Rare', normal: 'Normal', frequent: 'Frequent' } as Record<
@@ -127,6 +149,73 @@ export const strings = {
   quitToMenu: 'Main menu',
   quitHint: 'The match is saved. Continue it from the main menu.',
   botTag: 'Bot',
+  aiTag: 'AI',
+  aiMissing: 'An AI of this match is no longer here.',
+  aiFailed: 'The AI could not choose a move.',
+
+  // AI lab (M6)
+  aiLab: 'AI lab',
+  labHeading: 'AI lab',
+  labIntro: 'Create an AI, watch it learn by playing itself, then play against it.',
+  newAi: 'New AI',
+  importAi: 'Import',
+  exportAi: 'Export',
+  renameAi: 'Rename',
+  deleteAi: 'Delete',
+  trainAi: 'Train',
+  aiName: 'Name',
+  aiNamePlaceholder: 'My AI',
+  create: 'Create',
+  save: 'Save',
+  cancel: 'Cancel',
+  noAis: 'No AI yet. Create one and train it: it starts clueless and learns as it plays.',
+  aiCard: (matches: number, seconds: number) =>
+    `${matches.toLocaleString('en')} matches · ${duration(seconds)} trained`,
+  untrained: 'Untrained',
+  stepsKept: (steps: readonly number[]) =>
+    steps.length === 0 ? 'No steps yet' : `Steps ${steps.join(', ')}`,
+  deleteHeading: (name: string) => `Delete ${name}?`,
+  deleteBody: 'Its training and its steps are lost. Export it first to keep a copy.',
+  renameHeading: 'Rename AI',
+  importClashHeading: (name: string) => `${name} is already here`,
+  importClashBody: 'The file holds an AI you already have. Replace it with the file, or keep both.',
+  replace: 'Replace',
+  keepBoth: 'Keep both',
+  importFailed: 'That file is not an AI of this game.',
+  imported: (name: string) => `${name} imported`,
+  exported: (name: string) => `${name} exported`,
+  aiMenu: (name: string) => `Actions for ${name}`,
+
+  // Training (M6)
+  trainingHeading: (name: string) => `Training ${name}`,
+  startTraining: 'Start training',
+  resumeTraining: 'Resume',
+  pauseTraining: 'Pause',
+  pausingTraining: 'Pausing…',
+  watchSpeed: 'Speed',
+  speedValue: (v: number) => {
+    if (!Number.isFinite(v)) return 'Max';
+    // Halves below 4×, whole numbers above.
+    const shown = v < 4 ? Math.round(v * 2) / 2 : Math.round(v);
+    return `${shown}×`;
+  },
+  matchesPlayed: 'Matches',
+  timeTrained: 'Time trained',
+  perMinute: (n: number) => `${Math.round(n).toLocaleString('en')} a minute`,
+  vsRandom: 'Beats random',
+  vsGreedy: 'Beats greedy',
+  strengthCurve: 'Strength',
+  strengthDescription: (points: string) => `Rating at each checkpoint: ${points}`,
+  curveEmpty: 'The curve starts at the first checkpoint.',
+  stepsHeading: 'Steps',
+  stepsHint:
+    'A new step each time the AI clearly beats the last one. Five are kept, from easy to hard.',
+  newStepTitle: 'New step reached',
+  latestTag: 'latest',
+  measuring: 'Measuring strength…',
+  watching: (island: string, players: number) => `${island} · ${players} players`,
+  waitingMatch: 'The AI’s matches appear here as it trains.',
+  workers: (n: number) => `${n} threads`,
   toPlay: 'to play',
   thinking: 'is thinking',
   out: 'Out',
@@ -273,6 +362,11 @@ export const strings = {
   soundLabel: 'Sound',
   soundOn: 'Sound on',
   musicVolume: 'Music',
+  musicPause: 'Pause the music',
+  musicPlay: 'Play the music',
+  musicNext: 'Next track',
+  musicNowPlaying: 'Now playing',
+  musicSilent: 'No music playing',
   effectsVolume: 'Effects',
   soundButton: 'Sound and music',
   graphicsLabel: 'Graphics',

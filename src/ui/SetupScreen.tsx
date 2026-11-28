@@ -1,7 +1,9 @@
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import { controller, fits, mapFor } from '../app/controller.ts';
 import {
+  aiSeat,
   type MatchSetup,
+  parseAiSeat,
   RANDOM_CHOICE,
   type SeatKind,
   type SpellSetting,
@@ -18,6 +20,7 @@ import { SeatCard } from './kit/SeatCard.tsx';
 import { Segmented } from './kit/Segmented.tsx';
 import { Screen } from './Screen.tsx';
 import { SidePanel } from './SidePanel.tsx';
+import { useAiChoices } from './useAiChoices.ts';
 
 const playerOptions = Array.from(
   { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
@@ -50,6 +53,21 @@ export function newIslandSeed(): number {
 /** Match setup: mode, seats, island, timer and spells. */
 export function SetupScreen() {
   const setup = useHud((s) => s.setup);
+  const choices = useAiChoices();
+  // A seat of an AI that is gone takes a built-in level instead; a step no longer kept, the latest.
+  useEffect(() => {
+    if (!choices.ready) return;
+    const seats = useHud.getState().setup.seats;
+    const fixed = seats.map((k) => {
+      const ai = parseAiSeat(k);
+      if (!ai) return k;
+      const mine = choices.ais.find((a) => a.id === ai.id);
+      const latest = mine?.steps[mine.steps.length - 1];
+      if (!mine || !latest) return 'level3';
+      return mine.steps.some((s) => s.number === ai.step) ? k : aiSeat(ai.id, latest.number);
+    });
+    if (fixed.some((k, i) => k !== seats[i])) chooseSetup({ seats: fixed });
+  }, [choices]);
   const setPlayers = (n: number) => {
     const seats = Array.from({ length: n }, (_, i) => setup.seats[i] ?? 'greedy');
     chooseSetup({ seats });
@@ -125,6 +143,7 @@ export function SetupScreen() {
                 key={seat}
                 seat={seat}
                 kind={kind}
+                choices={choices}
                 onChange={(k) => setSeat(seat, k)}
               />
             ))}

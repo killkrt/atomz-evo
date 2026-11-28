@@ -31,7 +31,9 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
  * players, orbs, burst, chain, effects (one frame sequence per spell), victory, reel (the
  * scene changes of the title reel, desktop only), regular (the regular island's editor and
  * regular islands in play), report (the match report during a match and after it, scrolled),
- * tension (a calm and a tense board, and the turn passing).
+ * tension (a calm and a tense board, and the turn passing), training (the AI lab, the
+ * setup with AI seats, and the training screen: idle, watched at 1×, 4× and the maximum as
+ * frame sequences, a long curve, a new step).
  */
 const args = new Map(
   process.argv.slice(2).map((a) => {
@@ -304,6 +306,7 @@ async function main(): Promise<void> {
       await settle(page);
       if (want('screens')) await screens(page, vp);
       if (want('reel') && vp === desktop) await reel(page, vp);
+      if (want('training')) await trainingShots(page, vp);
 
       // Every curated island from four angles (desktop), or from the default one (tablets).
       const islands =
@@ -894,6 +897,103 @@ async function reel(page: Page, vp: Viewport): Promise<void> {
     await page.evaluate(() => window.__atom.stepAnimation(1000));
   }
   await page.evaluate(() => window.__atom.setManualClock(false));
+}
+
+/**
+ * The learning AI (M6): the AI lab, the setup with AI seats, and the training screen.
+ * The long curve is the built-in AI's own history.
+ */
+async function trainingShots(page: Page, vp: Viewport): Promise<void> {
+  const quiet = async () => {
+    await page.waitForTimeout(450);
+    await settle(page);
+  };
+  const builtin = await readFile('src/ai/builtin.json', 'utf8');
+  const ids = await page.evaluate(async (text) => {
+    const a = window.__atom;
+    a.ai.configure({});
+    for (const old of await a.ai.list()) await a.ai.delete(old.id);
+    // The built-in AI's file, imported as an AI of the player's under a name of its own.
+    const long = await a.ai.import(
+      JSON.stringify({ ...JSON.parse(text), id: 'cedar', name: 'Cedar' }),
+      'keep',
+    );
+    // A new AI with the game's own settings, so its curve and steps are what a player sees.
+    const fresh = await a.ai.create('Juniper');
+    const step = (await a.ai.list()).find((x) => x.id === long)?.steps.at(-1) ?? 0;
+    return { long, fresh, step };
+  }, builtin);
+  await page.evaluate(() => window.__atom.showTitle());
+  await quiet();
+  await page.getByTestId('ai-lab').click();
+  await quiet();
+  await shoot(page, vp, '07-lab');
+  await page.evaluate(
+    ({ id, step }) =>
+      window.__atom.showSetup({
+        seats: ['human', 'level3', `ai:${id}@${step}`, 'greedy'],
+        mapId: 'citadel',
+      }),
+    { id: ids.long, step: ids.step },
+  );
+  await quiet();
+  await shoot(page, vp, '07-setup-ai-seats');
+  // A match against AI seats: the players bar tags them.
+  await page.evaluate(
+    async ({ id, step }) => {
+      const a = window.__atom;
+      a.setSpeed(0);
+      a.setBotDelay(0);
+      a.newMatch({ mapId: 'terraces', seats: ['human', 'level3', `ai:${id}@${step}`], seed: 4 });
+      for (let i = 0; i < 40 && (a.state()?.turn ?? 0) < 6; i++) {
+        if (a.state()?.current === 0) await a.play(a.suggest());
+        else await new Promise((r) => setTimeout(r, 100));
+      }
+      await a.idle();
+      a.setSpeed(1);
+      a.setBotDelay(650);
+    },
+    { id: ids.long, step: ids.step },
+  );
+  await quiet();
+  await shoot(page, vp, '07-match-ai-seats');
+  // A long training: the curve of the built-in AI's run.
+  await page.evaluate((id) => window.__atom.ai.train(id), ids.long);
+  await quiet();
+  await shoot(page, vp, '07-training-curve');
+  // A new AI: idle, then watched as it trains.
+  await page.evaluate((id) => window.__atom.ai.train(id), ids.fresh);
+  await quiet();
+  await shoot(page, vp, '07-training-idle');
+  await page.evaluate(() => {
+    window.__atom.ai.setWatchSpeed(1);
+    return window.__atom.ai.start();
+  });
+  await page.waitForFunction(() => window.__atom.ai.status().watched !== null, null, {
+    timeout: 120_000,
+  });
+  await page.waitForTimeout(2500);
+  for (let f = 0; f < 9; f++) {
+    await shoot(page, vp, `07-training-1x-frame${f}`, true);
+    await page.waitForTimeout(280);
+  }
+  // A new step, the moment it is reached.
+  await page.waitForSelector('[data-testid="new-step"]', { timeout: 120_000 }).catch(() => null);
+  await shoot(page, vp, '07-training-new-step');
+  await page.evaluate(() => window.__atom.ai.setWatchSpeed(4));
+  await page.waitForTimeout(1500);
+  for (let f = 0; f < 9; f++) {
+    await shoot(page, vp, `07-training-4x-frame${f}`, true);
+    await page.waitForTimeout(160);
+  }
+  await page.evaluate(() => window.__atom.ai.setWatchSpeed('max'));
+  await page.waitForTimeout(1500);
+  for (let f = 0; f < 9; f++) {
+    await shoot(page, vp, `07-training-max-frame${f}`, true);
+    await page.waitForTimeout(120);
+  }
+  await page.evaluate(() => window.__atom.ai.pause());
+  await page.evaluate(() => window.__atom.ai.setWatchSpeed(1));
 }
 
 /** Every screen of the interface (M5), in the order a player meets them. */

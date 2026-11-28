@@ -4,3 +4,4 @@ shots/
 test-results/
 playwright-report/
 .DS_Store
+train-runs/

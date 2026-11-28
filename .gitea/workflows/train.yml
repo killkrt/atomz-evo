@@ -1,0 +1,51 @@
+# Headless AI training on the server, started by hand (M6): runs `npm run train`
+# for the hours asked, keeping every step, and keeps the profile file as an
+# artifact. The built-in AI is made this way; `npm run train -- --levels` then
+# picks its five levels from the file (see docs/ai-training-report.md).
+name: train
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: Hours to train
+        default: "4"
+      seed:
+        description: Seed of a new AI (ignored when continuing)
+        default: "1"
+      continue:
+        description: Path of a profile file in the repository to go on from (empty for a new AI)
+        default: ""
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1440
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine
+        run: nproc && free -h && lscpu | grep -E 'Model name|^CPU\(s\)'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Only Node is needed: the command uses no installed package.
+      - name: Train
+        run: |
+          minutes=$(( ${{ inputs.hours }} * 60 ))
+          if [ -n "${{ inputs.continue }}" ]; then
+            cp "${{ inputs.continue }}" long.json
+            node tools/train.ts --in long.json --out long.json --minutes "$minutes" --steps all
+          else
+            node tools/train.ts --out long.json --name Built-in --seed "${{ inputs.seed }}" --minutes "$minutes" --steps all
+          fi
+
+      - name: Keep the profile
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: ai-profile
+          path: long.json
+          retention-days: 30

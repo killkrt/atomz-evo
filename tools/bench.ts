@@ -3,6 +3,9 @@
  * default rules (spells on, so spell targets count as moves too).
  * Budget (development plan §2): at least 100,000 moves per second on one core.
  * Exits with an error when the budget is not met.
+ *
+ * Then the AI's network: full evaluations per second on a Citadel position,
+ * budget 10,000 (M6), and choices rated per second with the incremental pass.
  */
 
 import {
@@ -49,4 +52,46 @@ console.log(
 if (rate < BUDGET) {
   console.error('engine benchmark below budget');
   process.exit(1);
+}
+
+// The AI's network (M6): full evaluations of a mid-game Citadel position for the
+// default network, and the incremental evaluations that rate a turn's choices.
+{
+  const NET_BUDGET = 10_000;
+  const { Encoder } = await import('../src/ai/encode.ts');
+  const { initParams, Net } = await import('../src/ai/net.ts');
+  const { defaultSettings } = await import('../src/ai/profile.ts');
+  const { Rater } = await import('../src/ai/player.ts');
+  const { createBot } = await import('../src/bots/index.ts');
+  const { gameRules } = await import('../src/engine/index.ts');
+  const { citadel } = await import('../src/maps/index.ts');
+  const cb = boardFromMap(citadel);
+  const s = createMatch(cb, 2, 3, gameRules(2));
+  const bots = [createBot('greedy', 1), createBot('greedy', 2)];
+  while (s.turn < 40) applyMove(s, (bots[s.current] as (typeof bots)[number]).choose(s), null);
+  const net = new Net(defaultSettings.shape, initParams(defaultSettings.shape, 1));
+  const enc = new Encoder();
+  const time = (ms: number, f: () => number): number => {
+    let n = 0;
+    const t = performance.now();
+    while (performance.now() - t < ms) n += f();
+    return n / ((performance.now() - t) / 1000);
+  };
+  const full = () => {
+    for (let i = 0; i < 50; i++) net.forward(enc.encode(s, i & 1));
+    return 50;
+  };
+  time(300, full);
+  const evals = Math.round(time(1500, full));
+  const rater = new Rater(net);
+  const turn = () => rater.rate(s);
+  time(300, turn);
+  const choices = Math.round(time(1500, turn));
+  console.log(
+    `network: ${evals.toLocaleString('en')} evaluations/s on Citadel, ${choices.toLocaleString('en')} choices rated/s (budget ${NET_BUDGET.toLocaleString('en')} evaluations/s)`,
+  );
+  if (evals < NET_BUDGET) {
+    console.error('network benchmark below budget');
+    process.exit(1);
+  }
 }

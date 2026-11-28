@@ -711,6 +711,7 @@ function Players({ record }: { record: MatchRecord }) {
             const cells = last?.cells[p] ?? 0;
             const share = last && last.alive > 0 ? cells / last.alive : 0;
             const bot = seats[p] !== undefined && seats[p] !== 'human';
+            const isAi = bot && seats[p] !== 'random' && seats[p] !== 'greedy';
             return (
               <tr
                 // biome-ignore lint/suspicious/noArrayIndexKey: one row per seat
@@ -725,7 +726,7 @@ function Players({ record }: { record: MatchRecord }) {
                     {strings.playerName(p)}
                     {bot && (
                       <span className="rounded-full px-1.5 py-px text-[10.5px] font-semibold uppercase tracking-wide text-night-soft ring-1 ring-night-line">
-                        {strings.botTag}
+                        {isAi ? strings.aiTag : strings.botTag}
                       </span>
                     )}
                   </span>

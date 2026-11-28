@@ -8,4 +8,6 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   server: { port: 5173, strictPort: true },
+  // The training and AI workers import ES modules (M6).
+  worker: { format: 'es' },
 });

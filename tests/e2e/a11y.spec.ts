@@ -57,6 +57,10 @@ test('every screen passes the automated accessibility checks and has 44 px targe
   await page.getByTestId('players-6').click();
   await page.getByTestId('mode-points').click();
   await check(page, 'setup');
+  // An AI seat: the built-in levels and the player's AIs.
+  await page.getByTestId('seat-1-ai').click();
+  await expect(page.getByTestId('seat-1-ai-choice')).toBeVisible();
+  await check(page, 'setup with an AI seat');
 
   await page.getByTestId('change-island').click();
   await check(page, 'maps');
@@ -138,6 +142,37 @@ test('every screen passes the automated accessibility checks and has 44 px targe
   await page.evaluate(() => window.__atom.lesson(5));
   await expect(page.getByTestId('lesson')).toBeVisible();
   await check(page, 'lesson');
+
+  // The AI lab, its dialogs, and the training screen (M6).
+  await page.evaluate(() => window.__atom.ai.configure({ bots: 2, step: 2, workers: 1 }));
+  await page.evaluate(() => window.__atom.ai.create('Axe', true));
+  await page.evaluate(() => window.__atom.showTitle());
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  await page.getByTestId('ai-lab').click();
+  await expect(page.getByTestId('lab')).toBeVisible();
+  await check(page, 'lab');
+  await page.getByTestId('new-ai').click();
+  await expect(page.getByTestId('name-dialog')).toBeVisible();
+  await check(page, 'new AI');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('delete').click();
+  await expect(page.getByTestId('delete-dialog')).toBeVisible();
+  await check(page, 'delete AI');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('train').click();
+  await expect(page.getByTestId('training')).toBeVisible();
+  await check(page, 'training');
+  await page.getByTestId('train-toggle').click();
+  await expect
+    .poll(() => page.evaluate(() => window.__atom.ai.status().checkpoints), {
+      timeout: slow(60_000),
+    })
+    .toBeGreaterThanOrEqual(3);
+  await page.getByTestId('train-toggle').click();
+  await expect
+    .poll(() => page.evaluate(() => window.__atom.ai.status().status), { timeout: slow(30_000) })
+    .toBe('paused');
+  await check(page, 'training with its curve');
 });
 
 test('nothing needs a hover: every control is a real button, link or input', async ({ page }) => {

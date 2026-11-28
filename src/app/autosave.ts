@@ -6,24 +6,30 @@
  */
 
 import { MATCH_MODES, MAX_PLAYERS, MIN_PLAYERS } from '../engine/index.ts';
+import type { SavedWeights } from './aiSeats.ts';
 import { deleteValue, readValue, SAVES_STORE, writeValue } from './storage.ts';
-import type { MatchSetup, SavedSummary, SeatKind, SpellSetting } from './store.ts';
+import { isSeatKind, type MatchSetup, type SavedSummary, type SpellSetting } from './store.ts';
 
 /** A choice: the cell played, or TIMED_OUT when the turn timer chose for the player. */
 export const TIMED_OUT = -1;
 
+/**
+ * Version 2 (M6) adds the weights of every AI seat, copied when the match
+ * started; version 1 saves, from before AI seats, still load.
+ */
 export interface SavedMatch {
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly setup: MatchSetup;
   readonly seed: number;
   readonly moves: readonly number[];
   readonly islandName: string;
   readonly turn: number;
   readonly savedAt: number;
+  /** The weights of each AI seat, null for the other seats (version 2). */
+  readonly ais?: readonly (SavedWeights | null)[];
 }
 
 const KEY = 'current';
-const SEATS: readonly SeatKind[] = ['human', 'random', 'greedy'];
 const SPELLS: readonly SpellSetting[] = ['off', 'rare', 'normal', 'frequent'];
 
 export function saveMatch(match: SavedMatch): Promise<void> {
@@ -53,7 +59,7 @@ export function parseSave(v: unknown): SavedMatch | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const setup = o.setup as Record<string, unknown> | undefined;
-  if (o.version !== 1 || !setup || typeof setup !== 'object') return null;
+  if ((o.version !== 1 && o.version !== 2) || !setup || typeof setup !== 'object') return null;
   const seats = setup.seats;
   const ok =
     typeof setup.mapId === 'string' &&
@@ -61,7 +67,8 @@ export function parseSave(v: unknown): SavedMatch | null {
     Array.isArray(seats) &&
     seats.length >= MIN_PLAYERS &&
     seats.length <= MAX_PLAYERS &&
-    seats.every((k) => SEATS.includes(k as SeatKind)) &&
+    seats.every((k) => isSeatKind(k)) &&
+    (o.ais === undefined || (Array.isArray(o.ais) && o.ais.length === seats.length)) &&
     Number.isInteger(setup.timer) &&
     (setup.timer as number) >= 0 &&
     SPELLS.includes(setup.spells as SpellSetting) &&

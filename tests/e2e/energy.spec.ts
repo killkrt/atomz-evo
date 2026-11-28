@@ -4,51 +4,9 @@
  * the settings work and are kept, and every player has a symbol of their own.
  */
 
-import { expect, type Page, test } from '@playwright/test';
-import { open, slow } from './helpers.ts';
+import { expect, test } from '@playwright/test';
+import { mismatches, open, slow } from './helpers.ts';
 import { longChain, scriptedMatch } from './scripted.ts';
-
-/** Compares what the board shows with the engine state; returns the differences found. */
-async function mismatches(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const s = window.__atom.state();
-    const shown = window.__atom.shown();
-    if (!s) return ['no match'];
-    const out: string[] = [];
-    s.alive.forEach((alive, c) => {
-      const v = shown[c];
-      if (!v) {
-        out.push(`cell ${c}: not shown`);
-        return;
-      }
-      const want = {
-        alive,
-        count: alive ? s.count[c] : 0,
-        owner: alive && (s.count[c] as number) > 0 ? s.owner[c] : -1,
-        spell: alive ? s.spell[c] : null,
-        outlets: alive ? s.capacity[c] : 0,
-        full:
-          alive &&
-          s.winner < 0 &&
-          (s.owner[c] as number) >= 0 &&
-          (s.capacity[c] as number) > 0 &&
-          (s.count[c] as number) >= (s.limit[c] as number),
-      };
-      const got = {
-        alive: v.alive,
-        count: v.alive ? v.count : 0,
-        owner: v.alive ? v.owner : -1,
-        spell: v.alive ? v.spell : null,
-        outlets: v.alive ? v.outlets : 0,
-        full: v.alive && v.full,
-      };
-      if (JSON.stringify(want) !== JSON.stringify(got)) {
-        out.push(`cell ${c}: engine ${JSON.stringify(want)}, board ${JSON.stringify(got)}`);
-      }
-    });
-    return out;
-  });
-}
 
 test('what the board shows after every animation matches the engine state @desktop', async ({
   page,

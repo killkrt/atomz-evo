@@ -67,6 +67,14 @@ export function TitleScreen() {
             </Button>
             <Button
               size="lg"
+              data-testid="ai-lab"
+              className="!justify-start"
+              onClick={() => controller.showLab()}
+            >
+              {strings.aiLab}
+            </Button>
+            <Button
+              size="lg"
               data-testid="how-to-play"
               className="!justify-start"
               onClick={() => startLesson()}

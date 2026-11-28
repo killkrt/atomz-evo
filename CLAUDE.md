@@ -10,6 +10,7 @@ Turn-based chain-reaction strategy game on isometric 3D maps.
 - Development is done by Claude, autonomously, one milestone at a time. The user only reviews at the end of each milestone. Do not stop mid-milestone to ask for approval or to report progress.
 - **Technical questions are yours to resolve, completely.** Never ask the user a technical question and never leave one open: investigate, decide, implement. If the decision changes the plan's "Technical decisions", update that section.
 - **Product and design questions go to the user**: game rules, scope, balance, look and feel. Collect them and ask them together at the milestone review, unless one blocks the work.
+- **Push back on the user's ideas when they deserve it.** If a proposal or idea of the user's looks wrong, unfeasible, needlessly costly or worse than an alternative, say so plainly before acting on it, with the reason, the cost and what you would do instead. Never accept it with your head down. Once the user has heard the objection and decided, follow the decision.
 - A milestone is finished only when the plan's definition of done is met and you have verified it by running the game. Work on a branch `milestone/<n>-<name>` and commit as you go; do not push or merge to `main` without the user's go-ahead.
 
 ## Independent review before handoff
@@ -41,7 +42,7 @@ Every question to the user must be:
 - **TypeScript only**, strict. Lint and format with Biome (`typescript-eslint` does not support TypeScript 7).
 - **The engine is pure and deterministic**: no DOM, no clock, no dependencies, all randomness from the seeded generator in the match state. `engine/`, `maps/`, `bots/` and `ai/` never import from `render/`, `ui/`, `audio/` or `app/`.
 - **Rendering, sound and animation are driven only by engine events**, never by reading or guessing state changes.
-- **All assets are procedural**: geometry, textures and sound effects are generated in code. Do not add model, texture or audio files. The one exception is the music tracks in `audio/music/`: the user adds them; never add, change or remove them yourself.
+- **All assets are procedural**: geometry, textures and sound effects are generated in code. Do not add model, texture or audio files. The one exception is the music tracks in `audio/music/`: the user adds them; never add, change or remove them yourself. The built-in AI's weights in `src/ai/builtin.json` are not an asset in this sense: they are data written by `npm run train` (user decision, M6).
 - **Desktop and tablet, mouse and touch**: use Pointer Events, keep touch targets at 44 px or more, never depend on hover.
 - **Interface text is English** and lives in the single strings module.
 - **Client only**: no server, no network calls at run time.
