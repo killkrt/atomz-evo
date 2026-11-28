@@ -60,6 +60,10 @@ test('every screen passes the automated accessibility checks and has 44 px targe
 
   await page.getByTestId('change-island').click();
   await check(page, 'maps');
+  await page.getByTestId('map-regular').click();
+  await page.getByTestId('shape-cross').click();
+  await page.getByTestId('relief-terraces').click();
+  await check(page, 'maps with the regular island');
   await page.getByTestId('map-random').click();
   await page.getByTestId('use-island').click();
 

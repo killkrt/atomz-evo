@@ -4,6 +4,7 @@
  */
 
 import type { MatchMode, SpellKind, WinReason } from '../engine/index.ts';
+import type { RegularRelief, RegularShape } from '../maps/index.ts';
 import type { LessonStepId } from './lesson.ts';
 import type { AnimationSpeed, QualitySetting } from './settings.ts';
 import type { SeatKind, SpellSetting } from './store.ts';
@@ -81,6 +82,34 @@ export const strings = {
   randomIsland: 'Random island',
   randomIslandIdea: 'A new island drawn for every match, with one summit and three levels or more.',
   newIsland: 'New island',
+  regularIsland: 'Regular island',
+  regularIslandIdea: 'A shape you build: its size, and flat or in steps.',
+  regularHeading: 'Regular island',
+  shapeLabel: 'Shape',
+  shapes: {
+    rectangle: 'Rectangle',
+    oval: 'Oval',
+    diamond: 'Diamond',
+    cross: 'Cross',
+    ring: 'Ring',
+  } as Record<RegularShape, string>,
+  reliefLabel: 'Relief',
+  reliefs: {
+    flat: 'Flat',
+    pyramid: 'Pyramid',
+    terraces: 'Terraces',
+    basin: 'Basin',
+  } as Record<RegularRelief, string>,
+  reliefHint: {
+    flat: 'One level: pawns flow every way.',
+    pyramid: 'Steps rising to the middle: the top rains pawns on the slopes.',
+    terraces: 'Steps along the island, each pouring onto the one below.',
+    basin: 'Steps sinking to the middle: nothing climbs out of the floor.',
+  } as Record<RegularRelief, string>,
+  widthLabel: 'Width',
+  depthLabel: 'Depth',
+  thicknessLabel: { cross: 'Arms', ring: 'Walls' } as Record<'cross' | 'ring', string>,
+  levelsLabel: 'Levels',
   playersRange: (min: number, max: number) => `${min}–${max} players`,
   cellsCount: (n: number) => plural(n, 'cell', 'cells'),
   targetPoints: (n: number) => `${n} points to win`,
