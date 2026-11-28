@@ -158,13 +158,15 @@ vec3 worldGrade(vec3 c, vec3 w) {
   }
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   vec3 col = mix(vec3(l), c, s);
-  if (uTension > 0.001) {
-    // Tension: the warm colours (redder than green: cliffs, terracotta, stone) gain
-    // saturation, the cool ones (grass, water) lose a little, and the light warms.
+  if (uTension > 0.001 && g.x >= -1.0 && g.y >= -1.0 && g.x <= uGradeGrid.z && g.y <= uGradeGrid.w
+      && w.y > uAimCell.z) {
+    // Tension, on the island only (the sky and the clouds keep their colour): the warm
+    // colours (redder than green: cliffs, terracotta, stone) gain saturation, the cool ones
+    // (grass, water) lose a little.
     float warm = smoothstep(0.0, 0.1, col.r - col.g);
     float lt = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(vec3(lt), col, 1.0 + uTension * (0.42 * warm - 0.2 * (1.0 - warm)));
-    col *= vec3(1.0 + 0.05 * uTension, 1.0, 1.0 - 0.08 * uTension);
+    col = mix(vec3(lt), col, 1.0 + uTension * (0.5 * warm - 0.08 * (1.0 - warm)));
+    col *= mix(vec3(1.0), vec3(1.04, 0.995, 0.97), uTension * warm);
   }
   float magic = uAim.x;
   if (magic > 0.001) {

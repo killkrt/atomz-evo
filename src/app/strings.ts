@@ -242,6 +242,7 @@ export const strings = {
     peak: (pct: number, turn: number) => `Peak ${pct}% · turn ${turn}`,
     heat: 'Hot spots',
     heatNote: 'Where cells burst most often.',
+    allTurns: 'All turns',
     heatLabel: (max: number) =>
       max > 0
         ? `The hottest cell burst ${plural(max, 'time', 'times')}.`

@@ -86,7 +86,7 @@ export function HeatMap({
           );
         })}
       </svg>
-      <figcaption className="mt-3 flex items-center gap-2 text-caption text-night-faint tabular-nums">
+      <figcaption className="mt-3 flex items-center gap-2 text-caption text-night-soft tabular-nums">
         <span>{strings.report.heatScale.cold}</span>
         <span
           aria-hidden="true"

@@ -24,7 +24,7 @@
   --color-scrim: rgb(28 40 36 / 0.28);
   /* The dark field of the match report and its inks. */
   --color-night: #101917;
-  --color-night-raised: rgb(233 240 234 / 0.035);
+  --color-night-raised: rgb(18 28 26 / 0.78);
   --color-night-ink: #e9f0ea;
   --color-night-soft: #a3b4ac;
   --color-night-faint: #74867e;
@@ -178,7 +178,7 @@ body {
  * colour, under a fine measuring grid.
  */
 .report-field {
-  background-color: rgb(12 19 17 / 0.82);
+  background-color: rgb(12 19 17 / 0.86);
   background-image:
     radial-gradient(120% 90% at 50% 0%, transparent 40%, rgb(6 10 9 / 0.5)),
     linear-gradient(rgb(233 240 234 / 0.035) 1px, transparent 1px),
@@ -187,8 +187,8 @@ body {
     100% 100%,
     32px 32px,
     32px 32px;
-  -webkit-backdrop-filter: saturate(0.12) brightness(0.9);
-  backdrop-filter: saturate(0.12) brightness(0.9);
+  -webkit-backdrop-filter: saturate(0.12) brightness(0.9) blur(3px);
+  backdrop-filter: saturate(0.12) brightness(0.9) blur(3px);
 }
 .report-scroll {
   scrollbar-width: thin;

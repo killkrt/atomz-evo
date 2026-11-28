@@ -97,7 +97,7 @@ export const ui = {
   scrim: 'rgb(28 40 36 / 0.28)',
   /** The dark field of the match report, and its inks. */
   night: '#101917',
-  nightRaised: 'rgb(233 240 234 / 0.035)',
+  nightRaised: 'rgb(18 28 26 / 0.78)',
   nightInk: '#e9f0ea',
   nightSoft: '#a3b4ac',
   nightFaint: '#74867e',

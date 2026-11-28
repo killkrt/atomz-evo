@@ -12,7 +12,7 @@ import * as THREE from 'three';
 /** Linear multiplier in the far corners; the middle of the view is untouched. */
 const CORNER = new THREE.Color(0.55, 0.61, 0.66);
 /** The corners under tension: deeper, and warm. */
-const TENSE = new THREE.Color(0.5, 0.33, 0.27);
+const TENSE = new THREE.Color(0.6, 0.5, 0.5);
 
 export class Vignette {
   readonly mesh: THREE.Mesh;

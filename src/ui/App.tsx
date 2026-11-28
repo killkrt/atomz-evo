@@ -153,7 +153,11 @@ export function App() {
             }
           }}
         />
-        <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
+        {/* The board's count labels are page elements: they go with the HUD under the report. */}
+        <div
+          ref={labelsRef}
+          className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-200 ${reportOpen ? 'opacity-0' : ''}`}
+        />
         {failed && (
           <div className="absolute inset-0 grid place-items-center p-8 text-center text-ink-soft">
             {strings.webglMissing}

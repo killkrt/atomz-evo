@@ -108,6 +108,7 @@ function ReportBody({ over }: { over: boolean }) {
             title={strings.report.heat}
             note={strings.report.heatNote}
             className="lg:col-span-4"
+            chip={strings.report.allTurns}
           >
             <HeatMap island={island} heat={record.heat} alive={alive} />
           </Section>
@@ -321,6 +322,7 @@ function Section({
   title,
   note,
   turn,
+  chip,
   className = '',
   children,
 }: {
@@ -328,6 +330,8 @@ function Section({
   title: string;
   note?: string;
   turn?: number;
+  /** A chip instead of the turn shown, for a card that does not follow the turn cursor. */
+  chip?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -347,9 +351,9 @@ function Section({
           </h3>
           {note && <p className="mt-0.5 text-small text-night-soft">{note}</p>}
         </div>
-        {turn !== undefined && (
+        {(turn !== undefined || chip) && (
           <span className="shrink-0 rounded-full px-2.5 py-0.5 text-caption font-semibold uppercase tracking-[0.1em] tabular-nums text-night-soft ring-1 ring-night-line">
-            {strings.report.cursor(turn)}
+            {chip ?? strings.report.cursor(turn ?? 0)}
           </span>
         )}
       </div>
@@ -670,7 +674,7 @@ function Players({ record }: { record: MatchRecord }) {
   return (
     <div className="-mx-1 overflow-x-auto px-1">
       <table
-        className="w-full min-w-[640px] border-collapse text-small"
+        className="w-full min-w-[700px] border-collapse whitespace-nowrap text-small"
         data-testid="summary-table"
       >
         <thead>
@@ -737,7 +741,7 @@ function Players({ record }: { record: MatchRecord }) {
                   <span className="inline-flex items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className="relative h-1 w-12 overflow-hidden rounded-full bg-white/8"
+                      className="relative h-1 w-10 overflow-hidden rounded-full bg-white/8"
                     >
                       <span
                         className="absolute inset-y-0 left-0 rounded-full"
@@ -763,14 +767,14 @@ function Players({ record }: { record: MatchRecord }) {
                   )}
                 </td>
                 <td className="py-2.5">
-                  <span className="flex items-center gap-2" data-spells={record.claims[p] ?? 0}>
+                  <span className="flex items-center gap-1.5" data-spells={record.claims[p] ?? 0}>
                     {(record.claims[p] ?? 0) === 0 && <span className="text-night-faint">–</span>}
                     {SPELLS.map((k) => {
                       const n = record.claimsByKind[p]?.[k] ?? 0;
                       if (n === 0) return null;
                       return (
                         <span key={k} className="inline-flex items-center gap-0.5 tabular-nums">
-                          <SpellIcon spell={k} size={20} />
+                          <SpellIcon spell={k} size={18} />
                           <span className="sr-only">{strings.spellName(k)}</span>
                           {n}
                         </span>

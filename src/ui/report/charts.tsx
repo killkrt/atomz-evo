@@ -137,7 +137,7 @@ export function TurnFrame({
               x={PAD.left - 10}
               y={y(v) + 3.5}
               textAnchor="end"
-              className="fill-night-faint text-[10.5px] tabular-nums"
+              className="fill-night-soft text-[11px] tabular-nums"
             >
               {yFormat(v)}
             </text>
@@ -156,7 +156,7 @@ export function TurnFrame({
               x={x(t)}
               y={H - PAD.bottom + 17}
               textAnchor="middle"
-              className="fill-night-faint text-[10.5px] tabular-nums"
+              className="fill-night-soft text-[11px] tabular-nums"
             >
               {t}
             </text>
