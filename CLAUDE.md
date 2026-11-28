@@ -10,6 +10,7 @@ Turn-based chain-reaction strategy game on isometric 3D maps.
 - Development is done by Claude, autonomously, one milestone at a time. The user only reviews at the end of each milestone. Do not stop mid-milestone to ask for approval or to report progress.
 - **Technical questions are yours to resolve, completely.** Never ask the user a technical question and never leave one open: investigate, decide, implement. If the decision changes the plan's "Technical decisions", update that section.
 - **Product and design questions go to the user**: game rules, scope, balance, look and feel. Collect them and ask them together at the milestone review, unless one blocks the work.
+- **Push back on the user's ideas when they deserve it.** If a proposal or idea of the user's looks wrong, unfeasible, needlessly costly or worse than an alternative, say so plainly before acting on it, with the reason, the cost and what you would do instead. Never accept it with your head down. Once the user has heard the objection and decided, follow the decision.
 - A milestone is finished only when the plan's definition of done is met and you have verified it by running the game. Work on a branch `milestone/<n>-<name>` and commit as you go; do not push or merge to `main` without the user's go-ahead.
 
 ## Independent review before handoff
