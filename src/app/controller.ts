@@ -468,7 +468,9 @@ export class MatchController {
     this.renderer?.setSpeed(max ? 0 : this.speed * this.watchSpeed);
   }
 
+  /** Leaving the training screen: the watching stops and so does the training, which goes on from there next time. */
   private stopWatching(): void {
+    if (this.watchOff) void training.pause();
     this.watch++;
     this.watchOff?.();
     this.watchOff = null;

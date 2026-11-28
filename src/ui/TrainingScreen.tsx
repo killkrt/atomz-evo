@@ -43,13 +43,6 @@ export function TrainingScreen() {
     }, 500);
     return () => clearInterval(id);
   }, []);
-  // Leaving the screen pauses the training; it goes on from there next time.
-  useEffect(
-    () => () => {
-      void training.pause();
-    },
-    [],
-  );
   const last = t.history[t.history.length - 1];
   const running = t.status === 'running' || t.status === 'starting';
   const pausing = t.status === 'pausing';

@@ -317,7 +317,14 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
               ...defaultSettings,
               shape: netShape(6, 1, 6),
               roundSize: 4,
-              mix: { ...defaultSettings.mix, small: 1, curated: 0, random: 0, smallMax: 5 },
+              mix: {
+                ...defaultSettings.mix,
+                small: 1,
+                curated: 0,
+                random: 0,
+                smallMax: 5,
+                players: [1, 0, 0, 0, 0],
+              },
               checkpoints: { first: 8, every: 16 },
             }
           : defaultSettings;

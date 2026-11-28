@@ -196,7 +196,9 @@ class TrainingService {
       let r: Awaited<ReturnType<Coordinator['step']>>;
       try {
         r = await c.step();
-      } catch {
+      } catch (err) {
+        // A failed round (a worker that died) pauses the training; what was saved stays.
+        console.error('Training stopped:', err);
         this.running = false;
         break;
       }
