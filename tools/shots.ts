@@ -353,6 +353,18 @@ async function main(): Promise<void> {
         await page.evaluate(() => window.__atom.idle());
         await settle(page);
         await shoot(page, vp, '06-maps-regular');
+        // A large basin in the classic mode: the editor warns that matches can stall.
+        await page.evaluate(() =>
+          window.__atom.showMaps({
+            seats: ['human', 'greedy'],
+            mapId: 'regular-rectangle-14x14-basin3',
+            mode: 'classic',
+          }),
+        );
+        await page.waitForTimeout(450);
+        await page.evaluate(() => window.__atom.idle());
+        await settle(page);
+        await shoot(page, vp, '06-maps-regular-stall');
         const regulars =
           vp === desktop
             ? [

@@ -11,7 +11,7 @@
  * - a single summit (see `countSummits`).
  */
 
-import type { MapDefinition } from './format.ts';
+import { loadIsland, type MapDefinition } from './format.ts';
 
 export const REGULAR_SHAPES = ['rectangle', 'oval', 'diamond', 'cross', 'ring'] as const;
 export type RegularShape = (typeof REGULAR_SHAPES)[number];
@@ -369,4 +369,19 @@ export function regularIsland(params: RegularParams): MapDefinition {
   if (cache.size > 64) cache.clear();
   cache.set(id, map);
   return map;
+}
+
+/**
+ * Whether classic matches on a regular island are likely to stall: a relief
+ * on 110 cells or more, or a basin on 70 or more. Measured with greedy bots
+ * and normal spells (2 and 4 players, 12 matches each, every shape from 6 to
+ * 14 blocks a side): this flags 76 of the 78 islands where a quarter of the
+ * matches or more reached 1,500 turns; flat islands do not stall. Points
+ * matches end on every one of them.
+ */
+export function regularStallRisk(params: RegularParams): boolean {
+  const p = normalizeRegular(params);
+  if (p.relief === 'flat') return false;
+  const cells = loadIsland(regularIsland(p)).board.cellCount;
+  return cells >= (p.relief === 'basin' ? 70 : 110);
 }

@@ -132,7 +132,7 @@ The list of spells is expected to grow.
   - **Shape**: rectangle, oval, diamond, cross or ring, from 4 to 14 blocks on each side. A cross has arms, and a ring walls, of a width the player sets.
   - **Relief**: flat (one level, every pawn flows every way, as on a classic chain-reaction board), pyramid (steps rising to the middle; on a ring, to the inner edge), terraces (steps along the island's longer side) or basin (steps sinking to the middle), from 2 to 5 levels, as many as the shape and size have room for.
   - They have no scenery, take 2 to 6 players, and keep the guarantees that matter for play: the island and its cells are each one piece, there are at least twelve cells (two per player for six), and there is one summit. A small summit is paved in sand stone.
-  - In the balance lab, greedy bots finish every classic match on small and mid-sized regular islands, flat or with a relief. On large or deep reliefs (a 14 × 14 rectangle in five terraces, a ring or a diamond made a basin) most classic matches reach the turn limit; in the points mode every one of them ends, almost always on points.
+  - In the balance lab, greedy bots finish every classic match on small and mid-sized regular islands, flat or with a relief. On large or deep reliefs (a 14 × 14 rectangle in five terraces, a ring or a diamond made a basin) most classic matches reach the turn limit; in the points mode every one of them ends, almost always on points. So the map browser warns, in the classic mode, when a regular island has a relief and 110 cells or more, or is a basin of 70 cells or more, that classic matches on it can stall and points matches always end (user decision: a warning, no limit on the parameters).
 
 ## 6. Players and AI
 

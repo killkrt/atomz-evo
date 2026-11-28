@@ -110,6 +110,8 @@ export const strings = {
   depthLabel: 'Depth',
   thicknessLabel: { cross: 'Arms', ring: 'Walls' } as Record<'cross' | 'ring', string>,
   levelsLabel: 'Levels',
+  stallRisk:
+    'On an island this large and steep, classic matches can stall. Points matches always end.',
   playersRange: (min: number, max: number) => `${min}–${max} players`,
   cellsCount: (n: number) => plural(n, 'cell', 'cells'),
   targetPoints: (n: number) => `${n} points to win`,

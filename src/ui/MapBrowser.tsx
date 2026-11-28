@@ -20,6 +20,7 @@ import {
   type RegularShape,
   regularIsland,
   regularMapId,
+  regularStallRisk,
   thicknessRange,
 } from '../maps/index.ts';
 import { IslandMiniature } from './IslandMiniature.tsx';
@@ -237,6 +238,7 @@ function setRegular(patch: Partial<RegularParams>): void {
 /** Shape, size and relief of the regular island. */
 function RegularEditor() {
   const mapId = useHud((s) => s.setup.mapId);
+  const classic = useHud((s) => s.setup.mode === 'classic');
   const regular = regularOf(
     useHud((s) => s.regular),
     mapId,
@@ -322,6 +324,14 @@ function RegularEditor() {
         <p className="mt-1.5 text-small text-pretty text-ink-soft" data-testid="relief-hint">
           {strings.reliefHint[p.relief]}
         </p>
+        {classic && regularStallRisk(p) && (
+          <p
+            className="mt-1.5 text-small font-medium text-pretty text-ink"
+            data-testid="stall-risk"
+          >
+            {strings.stallRisk}
+          </p>
+        )}
       </div>
       {p.relief !== 'flat' && (
         <div className="mt-2 grid grid-cols-[64px_1fr_28px] items-center gap-x-3">

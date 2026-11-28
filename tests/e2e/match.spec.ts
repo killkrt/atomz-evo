@@ -273,12 +273,22 @@ test('the browser builds a regular island of the shape, size and relief set', as
   await page.getByTestId('map-regular').click();
   await expect(page.getByTestId('regular-editor')).toBeVisible();
   await expect(page.getByTestId('regular-name')).toHaveText('Rectangle 8 × 6');
-  // Width one up, depth two down, by keyboard on the sliders.
+  // A large pyramid warns that classic matches can stall.
+  await expect(page.getByTestId('stall-risk')).toHaveCount(0);
+  await page.getByTestId('relief-pyramid').click();
   await page.getByTestId('regular-width').focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('End');
   await page.getByTestId('regular-depth').focus();
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('regular-name')).toHaveText('Square 14 × 14');
+  await expect(page.getByTestId('stall-risk')).toBeVisible();
+  await page.getByTestId('relief-flat').click();
+  await expect(page.getByTestId('stall-risk')).toHaveCount(0);
+  // Width to 9, depth to 4, by keyboard on the sliders.
+  await page.getByTestId('regular-width').focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
+  await page.getByTestId('regular-depth').focus();
+  await page.keyboard.press('Home');
   await expect(page.getByTestId('regular-name')).toHaveText('Rectangle 9 × 4');
   // A ring: its walls get a slider; a ring this thin has no middle to rise to.
   await page.getByTestId('shape-ring').click();

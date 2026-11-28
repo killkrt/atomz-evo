@@ -13,6 +13,7 @@ import {
   type RegularParams,
   regularIsland,
   regularMapId,
+  regularStallRisk,
   thicknessRange,
 } from './regular.ts';
 
@@ -130,5 +131,14 @@ describe('regular islands', () => {
     expect(at({ shape: 'rectangle', relief: 'terraces', width: 6, depth: 4, levels: 3 })).toBe(
       '001122/001122/001122/001122',
     );
+  });
+
+  it('flag the large or deep reliefs where classic matches stall', () => {
+    const p = (q: Partial<RegularParams>) => ({ ...defaultRegular, ...q });
+    expect(regularStallRisk(p({ width: 14, depth: 14 }))).toBe(false);
+    expect(regularStallRisk(p({ width: 8, depth: 8, relief: 'pyramid' }))).toBe(false);
+    expect(regularStallRisk(p({ width: 14, depth: 14, relief: 'terraces', levels: 5 }))).toBe(true);
+    expect(regularStallRisk(p({ width: 9, depth: 9, relief: 'basin' }))).toBe(true);
+    expect(regularStallRisk(p({ width: 8, depth: 8, relief: 'basin' }))).toBe(false);
   });
 });
