@@ -163,6 +163,9 @@ export function App() {
             {strings.webglMissing}
           </div>
         )}
+        {/* Every screen but the title, which shows the name large, has the game's name as its
+            level-one heading, for screen readers. */}
+        {screen !== 'title' && <h1 className="sr-only">{strings.gameTitle}</h1>}
         <AnimatePresence mode="wait">
           {screen === 'title' && <TitleScreen key="title" />}
           {screen === 'setup' && <SetupScreen key="setup" />}
