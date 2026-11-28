@@ -17,6 +17,8 @@
  *   --steps all        keep every step instead of five (the built-in AI's long run)
  *   --workers <n>      threads (default: the cores less one)
  *   --set k=v,…        a training setting for a new AI (experiments: lr, lambda, epsilon, …)
+ *   --eval <b>,<s>     evaluation matches of a checkpoint: per bot, and against the latest step
+ *                      (default 60,100; smaller only for tests)
  *   --accept           a new AI with the default settings for ACCEPT_MATCHES matches,
  *                      then the final evaluation and its checks; writes docs/ai-training-data.md
  *   --wide             with --accept or --in: also 3, 4 and 6 players, random islands, points mode
@@ -143,8 +145,16 @@ function logStep(r: StepResult, p: Profile): void {
   );
 }
 
+/** Evaluation matches of a checkpoint: `--eval bots,step`, the defaults otherwise. */
+function checkpointSize(): { bots: number; step: number } | undefined {
+  const v = opt('eval');
+  if (!v) return undefined;
+  const [bots, step] = v.split(',').map(Number);
+  return { bots: bots ?? 60, step: step ?? 100 };
+}
+
 async function train(p: Profile, file: string, until: (p: Profile) => boolean): Promise<void> {
-  const c = new Coordinator(p, pool, now);
+  const c = new Coordinator(p, pool, now, checkpointSize());
   let lastLoss = 0;
   let rounds = 0;
   let matchesHere = 0;
@@ -332,7 +342,9 @@ async function accept(): Promise<number> {
     `${ok.time ? 'PASS' : 'FAIL'} training time: ${trainSeconds.toFixed(0)} s (at most 420)`,
   ];
   const gate = elapsed();
-  checks.push(`${gate <= 9 * 60 ? 'PASS' : 'FAIL'} whole command, final evaluation included: ${gate.toFixed(0)} s (at most 540)`);
+  checks.push(
+    `${gate <= 9 * 60 ? 'PASS' : 'FAIL'} whole command, final evaluation included: ${gate.toFixed(0)} s (at most 540)`,
+  );
   const wide = flag('wide') ? await wideMeasurements(c, p.params) : [];
   const total = elapsed();
   ok.command = gate <= 9 * 60;

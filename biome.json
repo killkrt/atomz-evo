@@ -13,7 +13,8 @@
       "!test-results",
       "!playwright-report",
       "!**/*.md",
-      "!.claude"
+      "!.claude",
+      "!src/ai/builtin.json"
     ]
   },
   "formatter": {

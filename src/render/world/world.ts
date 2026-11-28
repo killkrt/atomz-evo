@@ -30,6 +30,7 @@ export class WorldScene {
   /** Block of each board cell. */
   private cellBlock = new Int32Array(0);
   private alive = new Uint8Array(0);
+  private shown: Island | null = null;
   private readonly palette: WorldPalette;
   private quality: QualitySettings;
   private readonly terrainMaterial = worldMaterial(false);
@@ -74,6 +75,7 @@ export class WorldScene {
 
   /** A new island; `alive` marks the cells still on the map. */
   setIsland(island: Island, alive: Uint8Array): void {
+    this.shown = island;
     this.seed = seedOf(island.map.id);
     this.layout = new IslandLayout(
       [...island.tiles, ...outcrops(island.tiles, this.seed)],
@@ -130,6 +132,13 @@ export class WorldScene {
 
     this.buildIsland();
     this.buildSurroundings();
+  }
+
+  /** The island on show, and whether its blocks are those of `alive`. */
+  shows(island: Island, alive: Uint8Array): boolean {
+    if (this.shown !== island || this.alive.length !== alive.length) return false;
+    for (let c = 0; c < alive.length; c++) if (this.alive[c] !== alive[c]) return false;
+    return true;
   }
 
   /** The board changed shape (Pulverize): rebuild the island without the lost cells. */

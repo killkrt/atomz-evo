@@ -132,6 +132,7 @@ function PlayersBar({
         {eliminated.map((out, p) => {
           const active = playing && p === current;
           const bot = seats[p] !== undefined && seats[p] !== 'human';
+          const isAi = bot && seats[p] !== 'random' && seats[p] !== 'greedy';
           const score = points[p] ?? 0;
           const share = target > 0 ? Math.min(1, score / target) : 0;
           return (
@@ -173,7 +174,7 @@ function PlayersBar({
               </span>
               {bot && (
                 <span className="rounded-full bg-ink/8 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
-                  {strings.botTag}
+                  {isAi ? strings.aiTag : strings.botTag}
                 </span>
               )}
               {out && (

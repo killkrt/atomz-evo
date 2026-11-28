@@ -470,7 +470,8 @@ export class BoardRenderer {
     this.removeCrumble();
     this.dropSinking();
     this.clearEffects();
-    this.world.setIsland(island, this.view.alive);
+    // The same island with the same blocks (the next match watched on it): the world stays.
+    if (!this.world.shows(island, this.view.alive)) this.world.setIsland(island, this.view.alive);
     this.buildBoard();
     this.cellReach = new Float32Array(n);
     {

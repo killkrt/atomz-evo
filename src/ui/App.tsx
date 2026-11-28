@@ -10,6 +10,7 @@ import { music } from '../audio/music.ts';
 import { sound } from '../audio/sound.ts';
 import { deviceTier } from '../render/quality.ts';
 import { BoardRenderer } from '../render/renderer.ts';
+import { AiLab } from './AiLab.tsx';
 import { nextCell } from './boardKeys.ts';
 import { Hud } from './Hud.tsx';
 import { LessonPanel } from './LessonPanel.tsx';
@@ -22,6 +23,7 @@ import { SettingsDialog } from './SettingsDialog.tsx';
 import { SetupScreen } from './SetupScreen.tsx';
 import { Summary } from './Summary.tsx';
 import { TitleScreen } from './TitleScreen.tsx';
+import { TrainingScreen } from './TrainingScreen.tsx';
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -46,9 +48,10 @@ export function App() {
         players: playerColors,
         onCellTap: (cell) => void controller.play(cell),
         isPlayable: (cell) => controller.isPlayable(cell),
-        // The bots playing behind the title make no sound: the music plays there.
+        // The bots playing behind the title make no sound: the music plays there. A training
+        // match watched fast makes none either.
         onCue: (cue) => {
-          if (useHud.getState().screen !== 'title') sound.cue(cue);
+          if (useHud.getState().screen !== 'title' && !controller.watchQuiet) sound.cue(cue);
         },
       });
     } catch {
@@ -170,6 +173,8 @@ export function App() {
           {screen === 'title' && <TitleScreen key="title" />}
           {screen === 'setup' && <SetupScreen key="setup" />}
           {screen === 'maps' && <MapBrowser key="maps" />}
+          {screen === 'lab' && <AiLab key="lab" />}
+          {screen === 'training' && <TrainingScreen key="training" />}
           {screen === 'match' && (
             <Screen key="match" testId="match-screen">
               {/* Faded out under the match report, but kept mounted. */}

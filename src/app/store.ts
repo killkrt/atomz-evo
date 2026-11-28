@@ -9,7 +9,7 @@ import { defaultRegular, type RegularParams } from '../maps/index.ts';
  * The screen on show. `match` covers the whole match, its end and its summary
  * included; `lesson` is the interactive how-to-play.
  */
-export type Screen = 'title' | 'setup' | 'maps' | 'match' | 'lesson';
+export type Screen = 'title' | 'setup' | 'maps' | 'match' | 'lesson' | 'lab' | 'training';
 
 /** Where the match on show stands. */
 export type Phase = 'playing' | 'over';
@@ -86,6 +86,8 @@ export interface HudState {
   setup: MatchSetup;
   /** Seats of the match in progress. */
   seats: readonly SeatKind[];
+  /** For each AI seat with weights, the AI's name and its step (or level); null for the others. */
+  seatNames: readonly ({ readonly name: string; readonly step: number } | null)[];
   /** Name of the island being played or previewed. */
   islandName: string;
   mode: MatchMode;
@@ -156,6 +158,7 @@ export const useHud = create<HudState>(() => ({
   phase: 'playing',
   setup: defaultSetup,
   seats: defaultSetup.seats,
+  seatNames: [],
   islandName: '',
   mode: 'classic',
   current: 0,

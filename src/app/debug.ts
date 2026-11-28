@@ -3,18 +3,22 @@
  * tests and the screenshot script use it to reach a situation deterministically.
  */
 
+import { netShape } from '../ai/encode.ts';
+import { AiPlayer } from '../ai/player.ts';
+import { defaultSettings, type ProfileSettings } from '../ai/profile.ts';
 import { type MusicState, music } from '../audio/music.ts';
 import { sound } from '../audio/sound.ts';
 import { botSeed, createBot } from '../bots/index.ts';
 import {
   cloneMatch,
+  createPosition,
   legalMoves,
   type MatchRules,
   type PositionSpec,
   SPELLS,
   winReason,
 } from '../engine/index.ts';
-import { curatedIslands, randomMapId, testMaps } from '../maps/index.ts';
+import { curatedIslands, findMap, loadIsland, randomMapId, testMaps } from '../maps/index.ts';
 import type {
   BoardRenderer,
   CameraPose,
@@ -22,9 +26,11 @@ import type {
   QualityTier,
   ShownCell,
 } from '../render/renderer.ts';
+import { aiFile, createAi, deleteAi, importAi, listAis, loadAi, readAiFile } from './ais.ts';
 import { controller } from './controller.ts';
 import { showStep } from './lesson.ts';
 import { defaultSetup, type MatchSetup, type SeatKind, useHud } from './store.ts';
+import { training, useTraining } from './training.ts';
 
 /** A match setup for the debug interface: `players` gives that many human seats. */
 export type DebugSetup = Partial<MatchSetup> & { players?: number; seed?: number };
@@ -117,6 +123,36 @@ export interface DebugApi {
   setReducedMotion(on: boolean): void;
   /** CPU time of the frames drawn since the last call, in ms. */
   frameCpu(): number[];
+  /** The player's AIs and their training (M6). */
+  readonly ai: {
+    /** Creates an AI; `tiny` gives it a small network and short rounds, for tests. */
+    create(name: string, tiny?: boolean): Promise<string>;
+    list(): Promise<{ id: string; name: string; matches: number; steps: number[] }[]>;
+    /** The AI's file, as an export writes it. */
+    file(id: string): Promise<string | null>;
+    /** Imports a file; returns the id of the AI it became. */
+    import(text: string, how: 'replace' | 'keep'): Promise<string>;
+    delete(id: string): Promise<void>;
+    /** Opens the training screen on an AI. */
+    train(id: string): Promise<boolean>;
+    start(): Promise<void>;
+    pause(): Promise<void>;
+    /** Small checkpoints and a fixed number of workers for the AIs trained from now on. */
+    configure(c: { bots?: number; step?: number; workers?: number }): void;
+    status(): {
+      status: string;
+      matches: number;
+      checkpoints: number;
+      steps: number[];
+      watched: { index: number; mapId: string; moves: number } | null;
+      speed: number;
+    };
+    setWatchSpeed(speed: number | 'max'): void;
+    /** Resolves when the watched match on show has been shown to its end. */
+    watchedEnd(): Promise<void>;
+    /** What the latest step of an AI plays in a position. */
+    choose(id: string, mapId: string, spec: PositionSpec): Promise<number>;
+  };
 }
 
 export interface DebugSnapshot {
@@ -273,6 +309,76 @@ export function installDebug(getRenderer: () => BoardRenderer | null): void {
     frameCpu: () => {
       const r = getRenderer();
       return r ? r.frameCpu.splice(0, r.frameCpu.length) : [];
+    },
+    ai: {
+      create: async (name, tiny) => {
+        const settings: ProfileSettings = tiny
+          ? {
+              ...defaultSettings,
+              shape: netShape(6, 1, 6),
+              roundSize: 4,
+              mix: { ...defaultSettings.mix, small: 1, curated: 0, random: 0, smallMax: 5 },
+              checkpoints: { first: 8, every: 16 },
+            }
+          : defaultSettings;
+        return (await createAi(name, settings)).id;
+      },
+      list: async () =>
+        (await listAis()).map((a) => ({
+          id: a.id,
+          name: a.name,
+          matches: a.matches,
+          steps: a.steps.map((s) => s.number),
+        })),
+      file: (id) => aiFile(id),
+      import: async (text, how) => (await importAi((await readAiFile(text)).profile, how)).id,
+      delete: async (id) => {
+        if (training.current?.id === id) await training.close();
+        await deleteAi(id);
+      },
+      train: async (id) => {
+        const ok = await training.open(id);
+        if (ok) controller.showTraining();
+        return ok;
+      },
+      start: () => training.start(),
+      pause: () => training.pause(),
+      configure: (c) => {
+        training.test = {
+          ...(c.bots !== undefined || c.step !== undefined
+            ? { checkpoint: { bots: c.bots ?? 2, step: c.step ?? 2 } }
+            : {}),
+          ...(c.workers !== undefined ? { workers: c.workers } : {}),
+        };
+      },
+      status: () => {
+        const t = useTraining.getState();
+        const w = controller.watchedMatch;
+        return {
+          status: t.status,
+          matches: t.matches,
+          checkpoints: t.history.length,
+          steps: t.steps.map((s) => s.number),
+          watched: w ? { index: w.index, mapId: w.mapId, moves: w.moves.length } : null,
+          speed: controller.watchingSpeed,
+        };
+      },
+      setWatchSpeed: (speed) => controller.setWatchSpeed(speed === 'max' ? Infinity : speed),
+      watchedEnd: () =>
+        new Promise<void>((resolve) => {
+          controller.onWatchEnd = () => {
+            controller.onWatchEnd = null;
+            resolve();
+          };
+        }),
+      choose: async (id, mapId, spec) => {
+        const p = await loadAi(id);
+        const step = p?.steps[p.steps.length - 1];
+        const map = findMap(mapId);
+        if (!p || !step || !map) return -1;
+        const s = createPosition(loadIsland(map).board, spec);
+        return new AiPlayer(p.settings.shape, step.params, spec.seed ?? 1).choose(s);
+      },
     },
   };
   window.__atom = api;

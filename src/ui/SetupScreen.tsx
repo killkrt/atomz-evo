@@ -18,6 +18,7 @@ import { SeatCard } from './kit/SeatCard.tsx';
 import { Segmented } from './kit/Segmented.tsx';
 import { Screen } from './Screen.tsx';
 import { SidePanel } from './SidePanel.tsx';
+import { useAiChoices } from './useAiChoices.ts';
 
 const playerOptions = Array.from(
   { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
@@ -50,6 +51,7 @@ export function newIslandSeed(): number {
 /** Match setup: mode, seats, island, timer and spells. */
 export function SetupScreen() {
   const setup = useHud((s) => s.setup);
+  const choices = useAiChoices();
   const setPlayers = (n: number) => {
     const seats = Array.from({ length: n }, (_, i) => setup.seats[i] ?? 'greedy');
     chooseSetup({ seats });
@@ -125,6 +127,7 @@ export function SetupScreen() {
                 key={seat}
                 seat={seat}
                 kind={kind}
+                choices={choices}
                 onChange={(k) => setSeat(seat, k)}
               />
             ))}

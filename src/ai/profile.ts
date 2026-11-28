@@ -64,7 +64,7 @@ export interface ProfileSettings extends TrainSettings {
 /** The settings every new AI trains with, in the game and headless. */
 export const defaultSettings: ProfileSettings = {
   ...defaultTrain,
-  checkpoints: { first: 256, every: 1024 },
+  checkpoints: { first: 32, every: 4096 },
 };
 
 export interface Profile {

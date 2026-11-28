@@ -9,10 +9,12 @@ import {
   type LucideIcon,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Upload,
   Volume2,
   VolumeX,
   X,
@@ -31,12 +33,14 @@ const icons = {
   report: LayoutDashboard,
   pause: Pause,
   play: Play,
+  plus: Plus,
   restart: RotateCcw,
   shuffle: Shuffle,
   settings: SlidersHorizontal,
   sound: Volume2,
   soundOff: VolumeX,
   lesson: Sparkles,
+  upload: Upload,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

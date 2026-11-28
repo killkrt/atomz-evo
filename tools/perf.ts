@@ -5,7 +5,11 @@
  * high tier and reports the frame times while it is shown.
  *
  * `npm run perf` — fails when the median frame is slower than 60 fps or more
- * than 5% of the frames take longer than 25 ms. The software renderer used by
+ * than 5% of the frames take longer than 25 ms.
+ *
+ * `npm run perf -- --training` (M6) — the training screen instead: a new AI
+ * trains on every worker while it is watched, once at normal speed and once at
+ * the maximum, ten seconds each, under the same limits. The software renderer used by
  * the tests cannot measure this, so this check runs on its own, not in
  * `npm run check`.
  */
@@ -57,9 +61,42 @@ function bigChain(min: number): {
   throw new Error(`No chain of ${min} bursts found`);
 }
 
+/** Frame times of the page for `ms`, and the CPU time of each frame. */
+const measureFrames = (ms: number) =>
+  new Promise<{ frames: number[]; cpu: number[] }>((resolve) => {
+    const frames: number[] = [];
+    let last = performance.now();
+    window.__atom.frameCpu();
+    const end = performance.now() + ms;
+    const loop = (t: number) => {
+      frames.push(t - last);
+      last = t;
+      if (t < end) requestAnimationFrame(loop);
+      else resolve({ frames: frames.slice(1), cpu: window.__atom.frameCpu() });
+    };
+    requestAnimationFrame((t) => {
+      last = t;
+      requestAnimationFrame(loop);
+    });
+  });
+
+/** Prints the frame statistics; returns whether they hold the limits. */
+function report(label: string, frames: number[], cpu: number[]): boolean {
+  const sorted = [...frames].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
+  const slow = frames.filter((f) => f > 25).length / Math.max(1, frames.length);
+  const c = [...cpu].sort((a, b) => a - b);
+  console.log(
+    `${label}: ${frames.length} frames, median ${median.toFixed(1)} ms (${(1000 / Math.max(median, 0.001)).toFixed(0)} fps), 95th percentile ${p95.toFixed(1)} ms, ${(slow * 100).toFixed(1)}% over 25 ms; CPU per frame median ${(c[Math.floor(c.length / 2)] ?? 0).toFixed(1)} ms`,
+  );
+  return median <= 1000 / 58 && slow <= 0.05;
+}
+
 async function main(): Promise<void> {
+  const training = process.argv.includes('--training');
   const chain = bigChain(51);
-  console.log(`${chain.mapId}: ${chain.bursts} bursts in ${chain.waves} waves`);
+  if (!training) console.log(`${chain.mapId}: ${chain.bursts} bursts in ${chain.waves} waves`);
   const server = await createServer({
     server: { port: 5175, strictPort: false },
     logLevel: 'error',
@@ -86,6 +123,39 @@ async function main(): Promise<void> {
     if (/swiftshader|llvmpipe|software/i.test(gpu)) {
       console.log('No hardware GPU available to the browser: frame rate not measured.');
       process.exitCode = 2;
+      return;
+    }
+    if (training) {
+      await page.evaluate(async () => {
+        const a = window.__atom;
+        a.setQuality('high');
+        const id = await a.ai.create('Perf');
+        await a.ai.train(id);
+        a.ai.setWatchSpeed(1);
+        await a.ai.start();
+      });
+      // Training on every worker, a match on show.
+      await page.waitForFunction(() => window.__atom.ai.status().watched !== null, null, {
+        timeout: 120_000,
+      });
+      const workers = await page.evaluate(() => navigator.hardwareConcurrency - 1);
+      console.log(`training on ${workers} workers`);
+      let ok = true;
+      for (const speed of [1, 'max'] as const) {
+        await page.evaluate((v) => window.__atom.ai.setWatchSpeed(v), speed);
+        await page.waitForTimeout(1500);
+        const r = await page.evaluate(measureFrames, 10_000);
+        const st = await page.evaluate(() => window.__atom.ai.status());
+        ok =
+          report(
+            `watching at ${speed === 1 ? '1×' : 'the maximum'} (${st.matches} matches trained)`,
+            r.frames,
+            r.cpu,
+          ) && ok;
+      }
+      await page.evaluate(() => window.__atom.ai.pause());
+      failed = !ok;
+      if (failed) console.error('Below 60 fps while training.');
       return;
     }
     const result = await page.evaluate(async ({ mapId, cells, move }) => {
