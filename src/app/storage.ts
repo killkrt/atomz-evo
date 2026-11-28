@@ -9,9 +9,11 @@ import { type IDBPDatabase, openDB } from 'idb';
 
 // The game was first called A-Tom: the database keeps that name, so saves and settings survive.
 const DB = 'a-tom';
-const VERSION = 2;
+const VERSION = 3;
 export const SETTINGS_STORE = 'settings';
 export const SAVES_STORE = 'saves';
+/** The player's AIs (version 3, M6). */
+export const AIS_STORE = 'ais';
 
 let db: Promise<IDBPDatabase> | null = null;
 
@@ -20,6 +22,7 @@ function open(): Promise<IDBPDatabase> {
     upgrade(d) {
       if (!d.objectStoreNames.contains(SETTINGS_STORE)) d.createObjectStore(SETTINGS_STORE);
       if (!d.objectStoreNames.contains(SAVES_STORE)) d.createObjectStore(SAVES_STORE);
+      if (!d.objectStoreNames.contains(AIS_STORE)) d.createObjectStore(AIS_STORE);
     },
   });
   return db;
@@ -30,6 +33,14 @@ export async function readValue(store: string, key: string): Promise<unknown> {
     return await (await open()).get(store, key);
   } catch {
     return undefined;
+  }
+}
+
+export async function readAll(store: string): Promise<unknown[]> {
+  try {
+    return await (await open()).getAll(store);
+  } catch {
+    return [];
   }
 }
 

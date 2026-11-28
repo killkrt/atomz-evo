@@ -14,8 +14,36 @@ export type Screen = 'title' | 'setup' | 'maps' | 'match' | 'lesson';
 /** Where the match on show stands. */
 export type Phase = 'playing' | 'over';
 
-/** Who plays a seat. */
-export type SeatKind = 'human' | BotKind;
+/** One of the built-in AI's five levels of difficulty (M6). */
+export type LevelSeat = 'level1' | 'level2' | 'level3' | 'level4' | 'level5';
+export const LEVEL_SEATS: readonly LevelSeat[] = ['level1', 'level2', 'level3', 'level4', 'level5'];
+/** One of the player's AIs, at one of its steps: `ai:<id>@<step>`. */
+export type AiSeat = `ai:${string}`;
+
+/** Who plays a seat: a human, a reference bot, a built-in level or one of the player's AIs. */
+export type SeatKind = 'human' | BotKind | LevelSeat | AiSeat;
+
+export function isLevelSeat(k: string): k is LevelSeat {
+  return (LEVEL_SEATS as readonly string[]).includes(k);
+}
+
+export function aiSeat(id: string, step: number): AiSeat {
+  return `ai:${id}@${step}`;
+}
+
+/** The AI and step of a seat of the player's AIs, or null. */
+export function parseAiSeat(k: string): { id: string; step: number } | null {
+  const m = /^ai:([A-Za-z0-9_-]{1,64})@(\d{1,9})$/.exec(k);
+  return m ? { id: m[1] as string, step: Number(m[2]) } : null;
+}
+
+/** Whether a seat kind is one the game knows. */
+export function isSeatKind(k: unknown): k is SeatKind {
+  return (
+    typeof k === 'string' &&
+    (k === 'human' || k === 'random' || k === 'greedy' || isLevelSeat(k) || parseAiSeat(k) !== null)
+  );
+}
 
 export type SpellSetting = 'off' | 'rare' | 'normal' | 'frequent';
 
