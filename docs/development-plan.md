@@ -12,10 +12,10 @@
 | M3  | [The diorama](#m3--the-diorama)                               | The world in its final look                               | Done        |
 | M4  | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form        | Done        |
 | M5  | [Interface and game flow](#m5--interface-and-game-flow)       | The whole game from title screen to victory screen        | Done        |
-| M6  | [Learning AI](#m6--learning-ai)                               | AIs that are created, trained, watched and played against | Not started |
+| M6  | [Learning AI](#m6--learning-ai)                               | AIs that are created, trained, watched and played against | In progress |
 | M7  | [Polish and release](#m7--polish-and-release)                 | The release candidate                                     | Not started |
 
-The order is a user decision: rules first, then graphics, then AI. Until M6, the reference bots from M2 fill the AI seats.
+The order is a user decision: rules first, then graphics, then AI. Until M6, the reference bots from M2 fill the AI seats; from M6 they stay as opponents beside the AIs (user decision at the M6 planning).
 
 ## 1. How the work runs
 
@@ -71,8 +71,8 @@ src/
   engine/   rules, state, events, random numbers — pure TypeScript
   maps/     map format, curated islands, random island generator
   bots/     reference bots (random, greedy)
-  ai/       network, features, trainer, worker pool (M6)
-  app/      stores, match controller, persistence, strings
+  ai/       network, board encoding, self-play trainer, evaluation, AI profiles — pure (M6)
+  app/      stores, match controller, persistence, strings, training service and its workers (M6)
   render/   three.js scene: camera, terrain, scenery, orbs, effects
   audio/    synthesised sound effects, and the music player
   ui/       React screens, HUD, design-system components
@@ -180,7 +180,7 @@ Player settings: the volume of the music (default 50%) and of the sound effects 
 | Learning method             | Self-play with temporal-difference learning, TD(λ), on a value function. To choose a move the AI simulates each legal move with the engine and picks the resulting position it rates best. A spell with a target is a second choice made the same way. | Proven for games of this kind, light enough to train in a browser, and it gets stronger gradually, which is exactly the "pick a lightly or heavily trained AI" idea. |
 | Network                     | A small message-passing network over the board graph: cells are nodes, outlets are directed links, weights are shared by all cells, and the result is pooled into the winning chance of one player. Cell inputs are expressed relative to that player. | It works unchanged on any map shape and size, on several levels, on maps that shrink after Pulverize, and with 2 to 6 players. One AI can play everything.           |
 | Implementation              | Own minimal code on `Float32Array` (forward pass, backpropagation, Adam). No machine-learning library. Gradients are verified against numeric differences in tests.                                                                                    | The networks are tiny; the code runs identically in Workers and Node and adds no heavy dependency.                                                                   |
-| Where it runs               | A pool of Web Workers (one fewer than the available cores). The main thread only renders. A Node command runs the same trainer headless.                                                                                                               | The interface stays smooth while training; Opus can verify learning without a browser.                                                                               |
+| Where it runs               | A pool of Web Workers (one fewer than the available cores). The main thread only renders. A Node command runs the same trainer headless. Everything that learns or plays is pure code in `ai/`; the pools, the clock and the storage are thin adapters in `app/` (Web Workers) and `tools/` (Node worker threads). See [M6](#m6--learning-ai) for the design fixed at planning. | The interface stays smooth while training; Opus can verify learning without a browser.                                                                               |
 | Matches that do not resolve | Training matches have a turn limit and end as a draw.                                                                                                                                                                                                  | Fortress stalemates must not stall training (see concept §3.2).                                                                                                      |
 | Measuring strength          | Regular evaluation matches against the reference bots and against the AI's own earlier snapshots, giving a strength curve.                                                                                                                             | The player sees the AI learn; Opus gets objective acceptance numbers.                                                                                                |
 | Storage                     | Weights and training history per AI in IndexedDB; export and import as a file.                                                                                                                                                                         | AIs are the player's creations and must survive.                                                                                                                     |
@@ -222,7 +222,7 @@ Scope:
 - Final map format (heights, scenery type per cell, name, supported player counts) and **six curated islands**, each designed around a different idea: plateau fortress, terraces, basin, ridge, archipelago, and one that is fragile to Pulverize.
 - Random island generator, seeded, with guarantees: one connected piece, enough playable cells for the chosen number of players, real height variety.
 - Match setup: seats (human or bot), map or random island, timer.
-- Reference bots, random and greedy. They are permanent: opponents until M6, benchmarks for the AI afterwards.
+- Reference bots, random and greedy. They are permanent: opponents from M2 on, and from M6 also the benchmarks for the AI.
 - Balance lab: `npm run sim` plays thousands of bot matches and reports match length, win rate by seat, and the share of matches that do not resolve, for each map, spell frequency and burst threshold.
 
 Done when:
@@ -328,10 +328,10 @@ Scope:
 
 - Network, backpropagation and optimiser, with gradient tests.
 - Board encoding, TD(λ) self-play trainer, turn-limit draws, training on curated and random islands with varying player counts, in both modes. In the points mode the encoding includes the mode and each player's points as a share of the target.
-- Worker pool and the headless `npm run train` command.
-- AI profiles: create, name, delete, export, import, with training history.
+- Worker pool and the headless `npm run train` command, which also continues a player's exported AI on another machine (user decision at planning).
+- AI profiles: create, name, delete, export, import, with training history and the stages kept along the way (user decision at planning).
 - Training screen: start and pause, a live match to watch from 0.5× up to the maximum the machine allows, strength curve, matches played, time trained.
-- AI seats in match setup with an indication of strength; several different AIs in one match; AI turns paced so a human can follow them.
+- AI seats in match setup, beside the reference bots, with the stage to play and an indication of strength; several different AIs in one match; AI turns paced so a human can follow them.
 
 Done when:
 
@@ -344,7 +344,90 @@ If the learning targets are not met, Opus works down this list before reporting:
 
 User review: create an AI, watch it train, then play it at several stages of training.
 
-Questions expected: none planned.
+Questions expected: none were planned; the detailed planning raised three, answered under [Product questions](#product-questions) below.
+
+#### How "done" is measured
+
+Fixed before the work starts, so that the result cannot be read either way.
+
+- **The accept run** is `npm run train -- --accept`: a new AI from the reference seed, with the game's own default curriculum and settings (nothing is tuned for the test alone), trained for a fixed number of matches chosen so that training takes at most seven minutes on the development machine. The whole command, final evaluation included, ends within nine minutes (a reviewer's tool call stops at ten) and prints the time it used. The final evaluation is 600 two-player matches against each reference bot under the game's rules in the classic mode: the six curated islands × both seats × 50 fixed seeds; a match that reaches the turn limit counts as not won. The command fails unless the AI wins at least 95% against random and 60% against greedy.
+- **Not a lucky seed**: the accept run passes on the reference seed and on two other seeds.
+- **Rises steadily**: the run has at least ten checkpoints at fixed match counts, each with 120 evaluation matches (60 per bot); the score is the mean of the two win rates. Averaged over three consecutive checkpoints it never falls by more than five points, and the rank correlation between checkpoint order and score is at least 0.8. The command checks both.
+- **60 fps while training**: `npm run perf -- --training` opens the training screen on the machine's GPU at the high tier, trains on every worker with the live match at normal speed, and applies the limits of the chain measurement (median frame at 60 fps, at most 5% of frames over 25 ms).
+- **Survive**: an end-to-end test creates an AI, trains it briefly, reloads, exports it, deletes it, imports the file and finds the same name, history and choices on a fixed position.
+- **One AI plays everything** is measured, not assumed: the training report also gives the accepted AI's results with three, four and six players, on random islands and in the points mode, against the bots. These are reported, not gates.
+
+#### Measured at planning
+
+- A curated island has 46–60 cells and 108–156 links. A two-player greedy match lasts 160–250 turns with 24–30 legal choices per decision. Greedy beats random in 97–100% of matches on every island.
+- The engine simulates 3–5 million choices per second from a mid-game position, so **the network is the whole cost** of an AI move. One evaluation of a 52-cell island in plain JavaScript takes about 20 µs with 8 units per cell and 2 rounds of messages, 45 µs with 8 and 3, 120 µs with 16 and 3, 290 µs with 24 and 4. Seven minutes on the development machine (ten cores, four of them fast) then buy roughly 19,000, 9,000, 3,400 or 1,400 self-play matches on full-size islands.
+- What follows from it: the network stays small and its size is the main trade-off of M6.5; the cost of a match grows roughly with the cube of the number of cells (evaluation, choices and length each grow with it), so small islands in the curriculum buy many more matches; evaluations per second get a budget in `npm run bench`, like the engine.
+
+#### Design fixed at planning
+
+- **Pure core, thin adapters.** `ai/` holds the network, the encoding, the AI player, self-play, the trainer and its coordinator, the evaluation and the profile format, with no clock, DOM or storage (the architecture test already holds `ai/` to it). The worker pools, the time and the storage are adapters: `tools/train.ts` with Node worker threads, `app/training.ts` with Web Workers. Both run the same coordinator.
+- **The value** is the chance that one player wins, read from a position after a choice has been fully resolved. A won position is rated exactly, without the network. A choice that leaves a spell waiting for its target is rated like any other position, with the waiting spell among the inputs.
+- **The AI sees nothing a player could not.** Simulating a choice also draws the spell that appears at the end of that turn; the encoding leaves out a spell that appeared on the turn being simulated. (The greedy bot does see it; it stays as it is, since the balance data rests on it.)
+- **The AI has no dice.** Equal ratings are broken by a hash of the match seed and the turn, so its choice is a function of the position and its weights; a replay never has to consult it.
+- **Learning**: at every position of a self-play match the value of every player still in is moved towards its λ-return; the match ends at 1 for the winner and 0 for the others, and the worth of a draw at the turn limit is a setting. Self-play explores with a seeded generator; evaluation matches and matches against people always play the best-rated choice.
+- **Parallel and reproducible.** Training advances in rounds of a fixed number of matches, their seeds derived from the AI's seed and the round. The workers play a round with the same copy of the weights and return each match's gradient and statistics; the coordinator adds them in match order and takes one optimiser step. The result therefore depends on the seed and the number of matches only, never on the number of cores or on timing (bit for bit on one JavaScript engine; another engine may round `exp` differently, which changes the digits, not the learning). No shared memory: `SharedArrayBuffer` needs cross-origin isolation headers that a static host such as GitHub Pages does not send. Checkpoints fall at fixed match counts; the time trained is kept beside them by the adapter.
+- **Curriculum**: one default mix for every AI, in the game and headless: small regular islands (cheap, and the shared weights carry over to larger ones), the curated islands and random islands; two to six players, weighted towards two; both modes. Its weights are tuned in M6.5.
+- **Strength**: evaluation matches are two-player matches on the curated islands on fixed seeds, against the reference bots and the AI's own earlier stages. They give the win rates and one rating on a scale anchored on the bots (random at 0, greedy at a fixed value), which keeps rising after the win rate against greedy has saturated. The rating is the strength curve and the indication of strength in match setup.
+- **An AI in a match** plays with the weights of the stage chosen for its seat, copied into the match and its autosave when it starts, so training it meanwhile or deleting it does not change or break the match. Its choices are computed in a worker (a regular island can have 196 cells: tens of milliseconds a move) and paced like the bots'.
+- **Watching** shows the training match that finished last, replayed from its map, seed and choices through the same controller and events as any match. At the top speed the choices are applied without animation, as many per frame as fit a time budget. So what is watched is a real training match and the main thread never rates a position.
+- **A profile** is an id, a name, the format version (encoding and network shape), the weights, the optimiser's state, the round reached, the history (per checkpoint: matches, time, win rates, rating), the stages and the totals. The file is one JSON document with the numbers in base64, checked field by field on import with size limits.
+- **Stages** (user decision): an AI keeps earlier versions of itself by itself. The untrained start is the first stage; a new one is kept at a checkpoint whenever the rating has risen by a fixed step since the last stage kept; at most twelve, and beyond that the two closest in rating become one. A stage is its weights, its rating and how much training it took, so a match seat names an AI and a stage (the latest by default). Stages are also the earlier selves the evaluation plays against, and they travel in the export file.
+- **Training elsewhere** (user decision): the profile file is the whole state of a training, so `npm run train -- --in <file> --out <file>` goes on from where the file stopped, for a number of matches or minutes, on any machine with Node and a copy of the repository: it needs no installed package and no browser, and it writes the file at every checkpoint, so a stopped run loses little. Importing the file back into the game brings the history, the stages and the time trained in both places. The game itself still makes no network call: the file is carried by hand.
+
+Training in the game runs on the training screen, the mode made for watching it, and pauses on leaving it; unattended training is the headless command's job.
+
+#### Work breakdown
+
+Rules for the whole milestone: the engine and the rules are not touched; one commit at least per task, with `npm run check` passing; never two heavy jobs at once (training runs, browser tests, reviewers), since several of the numbers are times. The order goes by risk: nothing of the interface is started before gate G2.
+
+**Phase A — the learning core, headless**
+
+| Task | What is built | Exit |
+| ---- | ------------- | ---- |
+| M6.1 Network | `ai/net.ts`: message-passing layers over outlets and inlets with separate weights, pooled readout, backpropagation, Adam; `Float32Array` in use, `Float64Array` in tests. | Gradients match numeric differences on random boards, cells without links and pulverized cells included. `npm run bench` reports evaluations per second on Citadel against a budget. |
+| M6.2 Encoding and AI player | `ai/encode.ts`, `ai/player.ts`: cell and global inputs relative to one player (the mode and points shares included), the choice by best-rated position, the hidden new spell, the tie-break by hash. | Property tests: the value is unchanged when players are relabelled, when the island is mirrored or turned, and by a spell spawned on the simulated turn; a pulverized cell has no influence. An untrained AI plays whole legal matches on curated, random and regular islands, 2–6 players, both modes. |
+| M6.3 Self-play and TD(λ) | `ai/selfplay.ts`, `ai/trainer.ts`, `ai/evaluate.ts`: a match to a gradient, exploration, the curriculum sampler, the turn-limit draw, the single-thread trainer, evaluation matches and the rating. | **Gate G1, it learns**: on one thread, in at most two minutes on small islands, 90% against random with two players. A version of it lasting seconds is a unit test. The same seed gives the same weights bit for bit. |
+| M6.4 Parallel training | `ai/coordinator.ts`, `tools/train.ts`, `tools/train-worker.ts`: rounds, seeds, merge order, checkpoints; `npm run train` with its options (a new AI or `--in` a profile file, `--out`, matches or minutes), the file written at every checkpoint, the accept mode and its checks; the curve written to `docs/ai-training-data.md`. Only Node is needed: no installed package. | One worker and all workers give identical weights. A run stopped and continued from its file ends with the same weights as one run. Matches per minute are reported. A profile written by the command loads in a test. |
+| M6.5 Reaching the targets | Experiments under one protocol: every change is judged by the accept run on three seeds. Order: cell inputs, hyperparameters (λ, learning rate, exploration, round size, worth of a draw), curriculum mix, network size, then the two-move lookahead. What was tried and its numbers go into `docs/ai-training-report.md`. | **Gate G2, the targets**: the accept run passes on three seeds. The encoding and the network shape are frozen as format 1. If the list is exhausted first, the work goes on with the best AI and the miss is reported at the handoff. |
+
+**Phase B — the AI in the app, driven by the debug interface, no new screens**
+
+| Task | What is built | Exit |
+| ---- | ------------- | ---- |
+| M6.6 Profiles and storage | `ai/profile.ts` (model, stages and the rule that keeps them, file format, validation); `app/ais.ts`: the `ais` store (database version 3), create, rename, delete, export as a download, import from a file (an AI already here is replaced or kept beside the new one), a request for persistent storage. | Round-trip property test. Broken and hostile files are refused (sizes, non-numbers, unknown version). The upgrade keeps the settings and the saved match. |
+| M6.7 Training service | `app/training.ts`, `app/train-worker.ts`: the pool of Web Workers on the same coordinator; start, pause, resume; the profile saved at every checkpoint and on pause; counters, curve points and finished matches published to a store; debug hooks with a tiny configuration for tests. | In the test browser: matches are counted, a curve point appears, pause, reload, resume goes on from the saved round. The build has the worker as a chunk of its own and makes no network call. |
+| M6.8 AI seats | The seat model with an AI's id and stage; weights copied at the start; choices from a worker through an asynchronous seat player in the controller; several AIs and all-AI matches; autosave version 2 with the copies; old saves still load. | Controller unit tests with AI seats. Browser tests: human against AI plays moves, resumes after a reload, AI against AI reaches the end. |
+
+**Phase C — the interface**
+
+| Task | What is built | Exit |
+| ---- | ------------- | ---- |
+| M6.9 AI lab | A screen listing the AIs (name, strength, matches, time trained) with create and name, rename, delete with confirmation, export, import (replace or keep both when the AI is already here), and each AI's stages; its entry on the title screen. | For the three tasks together: all text in the strings module; keyboard, focus and 44 px targets; desktop and tablet layouts in both orientations; the accessibility check covers the new screens and dialogs; `npm run shots` gains the lab, the training screen (idle, training, a long curve) and the setup with AI seats; Opus has looked at them beside the style reference. |
+| M6.10 Training screen | The island shows the live match; start and pause; speed from 0.5× to the maximum; the strength curve in the report's chart language (SVG); matches played, time trained, win rates against the two bots. | |
+| M6.11 Match setup | A seat is a human, a reference bot or an AI: the AI chosen from the player's AIs, then its stage (the latest unless changed), each with its strength shown; with no AI yet, a way to the lab. | |
+
+**Phase D — proof and handoff**
+
+| Task | What is done | Exit |
+| ---- | ------------ | ---- |
+| M6.12 Tests and frame rate | End-to-end flows at both viewports (create, train briefly, pause, reload, export, delete, import, seat with a stage, play); one test carries an exported AI through the headless command and back into the game, with more matches in its history; `npm run perf -- --training`. | The pipeline is green; the frame-rate limits hold. |
+| M6.13 Documents | Concept §6, the AI decisions in section 2 of this plan, the status table, the training report with the accept numbers and the wider measurements. | Documents match what was built. |
+| M6.14 Reviews and handoff | `visual-critic`, then `milestone-verifier`, each at most twice and never together; nothing else heavy runs during the verifier's accept run. | PASS and READY, or what is left goes into the handoff. |
+
+#### Product questions
+
+Asked and answered at planning (28 November 2026), because each changes what is built:
+
+1. **Who a new player plays against before training anything**: the reference bots stay as opponents beside the AIs. No trained AI ships with the game.
+2. **Earlier strengths of an AI**: kept automatically as stages, chosen in match setup with the AI. No duplicate command.
+3. **When training runs**: in the game, in a mode of its own where the AI can be watched; or headless without any interface, for example on a server; a training can be stopped in one place and continued in the other.
+
+Left for the review, with the thing itself to look at: how strength is shown (the number, named levels, or both).
 
 ### M7 — Polish and release
 
@@ -377,6 +460,9 @@ User review: the release candidate, on the devices the user cares about.
 | Skip with two players       | M2 review   | Kept                                                       |
 | Spells stay until activated | M2 review   | No: they vanish after 3 rounds                             |
 | Points mode (new, after M4) | User, after M4 | A point is an enemy pawn captured; target is the island's capacity; built in M5 |
+| Opponents before any training (new, M6) | M6 planning | The reference bots stay beside the AIs            |
+| Earlier strengths of an AI (new, M6) | M6 planning | Stages kept automatically, chosen in match setup     |
+| Where training runs (new, M6) | M6 planning | The training screen, or headless elsewhere, continued from the AI's file |
 | Final balance check         | M7          | Trained AIs in the balance lab                             |
 
 ## 5. Risks
