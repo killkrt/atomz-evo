@@ -164,6 +164,16 @@ test('a spell is claimed by placing on it and aimed by choosing a cell', async (
     if (!point) throw new Error('target off screen');
     await page.mouse.move(point.x, point.y);
     await expect.poll(() => page.evaluate(() => window.__atom.look()?.preview)).toBe(target);
+    // Its column falls out of the island and comes back, in a loop.
+    await expect.poll(() => page.evaluate(() => window.__atom.look()?.sinking)).toBe(target);
+    await expect
+      .poll(() => page.evaluate(() => window.__atom.look()?.drop ?? 0))
+      .toBeGreaterThan(1);
+    // Pointing away puts it back.
+    const size = page.viewportSize();
+    await page.mouse.move((size?.width ?? 1000) - 2, (size?.height ?? 800) / 2);
+    await expect.poll(() => page.evaluate(() => window.__atom.look()?.sinking)).toBe(-1);
+    expect(await page.evaluate(() => window.__atom.look()?.drop)).toBe(0);
   }
   await placeByPointer(page, target, touch);
   const s = await page.evaluate(() => window.__atom.state());

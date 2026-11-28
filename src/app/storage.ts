@@ -7,6 +7,7 @@
 
 import { type IDBPDatabase, openDB } from 'idb';
 
+// The game was first called A-Tom: the database keeps that name, so saves and settings survive.
 const DB = 'a-tom';
 const VERSION = 2;
 export const SETTINGS_STORE = 'settings';

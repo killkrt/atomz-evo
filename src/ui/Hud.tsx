@@ -55,6 +55,15 @@ export function Hud({ lesson = false }: { lesson?: boolean }) {
             </Button>
             <Button
               icon
+              aria-label={strings.report.open}
+              title={strings.report.open}
+              data-testid="report-toggle"
+              onClick={() => controller.openReport()}
+            >
+              <Icon name="report" />
+            </Button>
+            <Button
+              icon
               aria-label={strings.resetView}
               title={strings.resetView}
               data-testid="reset-view"
@@ -135,10 +144,23 @@ function PlayersBar({
               data-bot={bot || undefined}
               data-winner={winner === p || undefined}
               aria-current={active ? 'true' : undefined}
-              className={`relative flex h-11 items-center gap-2 rounded-full px-3 text-body font-medium transition-colors duration-200 ${
-                active ? 'bg-surface text-ink shadow-lift' : 'text-ink-soft'
+              className={`relative isolate flex h-11 items-center gap-2 rounded-full px-3 text-body font-medium transition-colors duration-200 ${
+                active ? 'text-ink' : 'text-ink-soft'
               }`}
             >
+              {/* The player to play: a pill that slides from seat to seat, underlined in their colour. */}
+              {active && (
+                <motion.span
+                  layoutId="active-seat"
+                  aria-hidden="true"
+                  data-testid="active-seat"
+                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 -z-10 rounded-full bg-surface shadow-lift"
+                  style={{
+                    boxShadow: `0 0 0 2px ${playerColors[p]}, 0 2px 10px -2px ${playerColors[p]}99`,
+                  }}
+                />
+              )}
               <span className={out ? 'opacity-40' : ''}>
                 <PlayerDot player={p} size={13} />
               </span>
@@ -243,6 +265,7 @@ function TurnBar({ lesson }: { lesson: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useOccupy(ref, 'bottom');
   const name = strings.playerName(current);
+  const colour = playerColors[current] ?? '#888';
   const human = seats[current] === 'human';
   const [hidden, setHidden] = useState<number | null>(null);
   useEffect(() => {
@@ -263,12 +286,51 @@ function TurnBar({ lesson }: { lesson: boolean }) {
         aria-live="polite"
         data-testid="turn"
         data-pending={pending ?? undefined}
-        className={`flex min-h-12 max-w-full items-center gap-3 rounded-[26px] px-5 py-2.5 text-lead font-semibold shadow-lift ring-1 backdrop-blur-md transition-colors duration-200 ${
-          pending ? 'spell-bar ring-[var(--spell)] pl-3' : 'bg-panel-strong ring-line'
+        data-player={current}
+        className={`relative isolate flex min-h-12 max-w-full items-center gap-3 rounded-[26px] px-5 py-2.5 text-lead font-semibold shadow-lift backdrop-blur-md transition-[background-color,box-shadow] duration-300 ${
+          pending ? 'spell-bar ring-1 ring-[var(--spell)] pl-3' : 'bg-panel-strong'
         }`}
-        style={pending ? spellStyle(pending) : undefined}
+        style={
+          pending
+            ? spellStyle(pending)
+            : {
+                // The player to play rings the bar in their colour.
+                boxShadow: `0 0 0 2px ${colour}, 0 4px 16px -4px ${colour}88`,
+              }
+        }
       >
-        {pending ? <SpellMedallion spell={pending} /> : <PlayerDot player={current} />}
+        {/* A sweep of the new player's colour across the bar as the turn passes to them. */}
+        {!pending && !chain && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[26px]"
+          >
+            <motion.span
+              key={`${current}-${turn}`}
+              data-testid="turn-sweep"
+              initial={{ x: '-100%', opacity: 1 }}
+              animate={{ x: '100%', opacity: 0.6 }}
+              transition={{ duration: 0.85, ease: [0.4, 0, 0.2, 1] }}
+              className="absolute inset-0"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${colour}66 45%, ${colour}66 55%, transparent)`,
+              }}
+            />
+          </span>
+        )}
+        {pending ? (
+          <SpellMedallion spell={pending} />
+        ) : (
+          <motion.span
+            key={current}
+            className="relative inline-flex"
+            initial={{ scale: 0.4, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 20 }}
+          >
+            <PlayerDot player={current} />
+          </motion.span>
+        )}
         {chain ? (
           <>
             <span>{strings.chainReaction}</span>
@@ -298,13 +360,19 @@ function TurnBar({ lesson }: { lesson: boolean }) {
           </span>
         ) : (
           <>
-            <span>
+            <motion.span
+              key={current}
+              className="relative"
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            >
               {name}{' '}
               <span className="font-normal text-ink-soft">
                 {thinking || !human ? strings.thinking : strings.toPlay}
               </span>
-            </span>
-            <span className="text-small font-normal text-ink-soft tabular-nums">
+            </motion.span>
+            <span className="relative text-small font-normal text-ink-soft tabular-nums">
               {strings.turnNumber(Math.floor(turn) + 1)}
             </span>
             {deadline !== null && <Countdown deadline={deadline} />}

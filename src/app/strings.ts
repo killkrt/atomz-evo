@@ -19,7 +19,7 @@ const spellNames: Record<SpellKind, string> = {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const strings = {
-  gameTitle: 'A-Tom',
+  gameTitle: 'Atomz Evo',
   tagline: 'Chain reactions on floating islands',
 
   // Title screen
@@ -200,6 +200,63 @@ export const strings = {
   resultOut: (turn: number) => `Out on turn ${turn}`,
   resultIn: 'Still in',
   playAgain: 'Play again',
+
+  // Match report (infographics)
+  report: {
+    open: 'Match report',
+    close: 'Back to the match',
+    closeOver: 'Show the board',
+    kicker: 'Match report',
+    live: 'Live',
+    final: 'Final',
+    heading: (island: string) => island,
+    meta: (turn: number, players: number, mode: MatchMode) =>
+      `Turn ${turn} · ${players} players · ${mode === 'points' ? 'points' : 'classic'}`,
+    toPlay: (name: string) => `${name} to play`,
+    figures: {
+      turns: 'Turns played',
+      bursts: 'Bursts',
+      longest: 'Longest chain',
+      largest: 'Largest chain',
+      captured: 'Pawns captured',
+      spells: 'Spells claimed',
+    },
+    waves: (n: number) => plural(n, 'wave', 'waves'),
+    burstsOf: (n: number) => plural(n, 'burst', 'bursts'),
+    onTurn: (turn: number, name: string) => `turn ${turn} · ${name}`,
+    none: 'none yet',
+    territory: 'Territory',
+    territoryNote: 'Share of the island each player holds, turn by turn.',
+    territoryLabel: (rows: string) => `Cells held at the turn shown: ${rows}.`,
+    neutral: 'Empty',
+    captured: 'Captured pawns',
+    capturedNote: 'Enemy pawns taken by bursts and Convert. Never lost.',
+    chains: 'Chain reactions',
+    chainsNote: 'Every move that set off bursts: the taller, the more cells burst.',
+    chainsLabel: (n: number, best: number) =>
+      `${plural(n, 'chain reaction', 'chain reactions')}; the largest had ${plural(best, 'burst', 'bursts')}.`,
+    instability: 'Instability',
+    instabilityNote: 'Cells one pawn away from bursting, as a share of the island.',
+    instabilityLabel: (now: number, peak: number) =>
+      `${now}% of the cells are one pawn from bursting; the peak was ${peak}%.`,
+    peak: (pct: number, turn: number) => `Peak ${pct}% · turn ${turn}`,
+    heat: 'Hot spots',
+    heatNote: 'Where cells burst most often.',
+    allTurns: 'All turns',
+    heatLabel: (max: number) =>
+      max > 0
+        ? `The hottest cell burst ${plural(max, 'time', 'times')}.`
+        : 'No cell has burst yet.',
+    heatScale: { cold: 'Never', hot: (n: number) => `${n}×` },
+    players: 'Players',
+    columnCells: 'Cells',
+    columnBursts: 'Bursts',
+    columnBest: 'Best chain',
+    turnAxis: 'Turn',
+    cursor: (turn: number) => `Turn ${turn}`,
+    pulverized: (n: number) => plural(n, 'cell pulverized', 'cells pulverized'),
+    lost: (n: number) => `${plural(n, 'pawn', 'pawns')} lost to endless chains`,
+  },
   showBoard: 'Show the board',
   showSummary: 'Summary',
 

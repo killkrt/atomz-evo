@@ -1,4 +1,4 @@
-# A-Tom
+# Atomz Evo
 
 Turn-based chain-reaction strategy game on isometric 3D maps.
 

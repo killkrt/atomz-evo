@@ -373,6 +373,9 @@ test('the title reel moves from island to island through scene changes, and stop
   page,
 }) => {
   await open(page);
+  // The reel's own changes are held, so on a slow machine none starts while the test
+  // steps one: the reel would then still be changing when the test looks.
+  await page.evaluate(() => window.__atom.setTitleReel(false));
   const first = await page.evaluate(() => window.__atom.titleReel());
   expect(first.scene).toBe(0);
   await page.evaluate(() => window.__atom.nextTitleScene());

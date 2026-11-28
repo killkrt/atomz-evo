@@ -95,6 +95,13 @@ export const ui = {
   danger: '#d8403f',
   /** The shade under dialogs. */
   scrim: 'rgb(28 40 36 / 0.28)',
+  /** The dark field of the match report, and its inks. */
+  night: '#101917',
+  nightRaised: 'rgb(18 28 26 / 0.78)',
+  nightInk: '#e9f0ea',
+  nightSoft: '#a3b4ac',
+  nightFaint: '#74867e',
+  nightLine: 'rgb(233 240 234 / 0.09)',
 } as const;
 
 /** Writes the tokens the interface uses as CSS variables on the document root. */
@@ -113,6 +120,12 @@ export function applyCssTokens(root: HTMLElement = document.documentElement): vo
     '--color-accent-ink': ui.accentInk,
     '--color-danger': ui.danger,
     '--color-scrim': ui.scrim,
+    '--color-night': ui.night,
+    '--color-night-raised': ui.nightRaised,
+    '--color-night-ink': ui.nightInk,
+    '--color-night-soft': ui.nightSoft,
+    '--color-night-faint': ui.nightFaint,
+    '--color-night-line': ui.nightLine,
     '--sky-top': world.sky.top,
     '--sky-horizon': world.sky.horizon,
   };

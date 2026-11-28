@@ -22,6 +22,13 @@
   --color-accent-ink: #ffffff;
   --color-danger: #d8403f;
   --color-scrim: rgb(28 40 36 / 0.28);
+  /* The dark field of the match report and its inks. */
+  --color-night: #101917;
+  --color-night-raised: rgb(18 28 26 / 0.78);
+  --color-night-ink: #e9f0ea;
+  --color-night-soft: #a3b4ac;
+  --color-night-faint: #74867e;
+  --color-night-line: rgb(233 240 234 / 0.09);
 
   /* Type scale: caption, small, body, lead, title, headline, display. */
   --text-caption: 12px;
@@ -164,4 +171,32 @@ body {
 }
 [data-reduced-motion] .rune-ring {
   animation: none;
+}
+
+/*
+ * The field of the match report: the game shows through it, drained of its
+ * colour, under a fine measuring grid.
+ */
+.report-field {
+  background-color: rgb(12 19 17 / 0.86);
+  background-image:
+    radial-gradient(120% 90% at 50% 0%, transparent 40%, rgb(6 10 9 / 0.5)),
+    linear-gradient(rgb(233 240 234 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(233 240 234 / 0.035) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    32px 32px,
+    32px 32px;
+  -webkit-backdrop-filter: saturate(0.12) brightness(0.9) blur(3px);
+  backdrop-filter: saturate(0.12) brightness(0.9) blur(3px);
+}
+.report-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(233 240 234 / 0.2) transparent;
+}
+.report-figure {
+  font-weight: 300;
+  font-size: 46px;
+  line-height: 48px;
+  letter-spacing: -0.03em;
 }
