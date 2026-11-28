@@ -447,7 +447,7 @@ Asked and answered at planning (28 November 2026), because each changes what is 
 2. **Earlier strengths of an AI**: a player's AI keeps five steps spread over its whole growth, from its first sensible level to its latest, to be used in matches like the built-in levels. The user first asked for the last five and chose the spread after Opus's objection; the criterion for a step was left to Opus (it clearly beats the step before).
 3. **When training runs**: in the game, in a mode of its own where the AI is watched playing itself at a free speed up to the maximum, which is central to the game for the user; or headless without any interface, for example on a server. The AIs of the two are the same thing in one format: import, train further and export work in both directions.
 
-Left for the review, with the thing itself to look at: how strength is shown (the number, named levels, or both), the names of the five built-in levels, and whether the two reference bots still belong in match setup once the five levels are there.
+Left for the review, with the thing itself to look at, and answered there: strength is shown as the rating number; the levels are named Level 1 to Level 5; the two reference bots stay in match setup.
 
 ### M7 — Polish and release
 
@@ -483,6 +483,9 @@ User review: the release candidate, on the devices the user cares about.
 | Opponents before any training (new, M6) | M6 planning | The reference bots stay; a built-in AI gives five preset levels |
 | Earlier strengths of an AI (new, M6) | M6 planning | Five steps spread over its growth, chosen in match setup |
 | Where training runs (new, M6) | M6 planning | The training screen, where watching is central, or headless elsewhere; one format both ways |
+| How strength is shown (new, M6) | M6 review | A rating: random bot 0, greedy bot 700                 |
+| Names of the five levels (new, M6) | M6 review | Level 1 to Level 5                                  |
+| Reference bots in match setup (new, M6) | M6 review | They stay beside the five levels               |
 | Final balance check         | M7          | Trained AIs in the balance lab                             |
 
 ## 5. Risks

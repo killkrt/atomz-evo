@@ -139,14 +139,14 @@ The list of spells is expected to grow.
 - Each of the 2–6 seats is taken by either a **human** or an **AI** player, in any combination.
 - Human players share **the same device** and pass the turn to each other. There is no online play. When the turn passes from one human to another, the screen shows the next player's mark and name for a moment, without stopping play (confirmed at the M5 review: no hand-over screen to tap through).
 - **Every change of turn is marked** (user request after M5), whoever plays: the player to play is ringed in their colour in the players bar, the ring slides from seat to seat, the turn bar takes their colour with a sweep of light, and the borders of their cells on the island light up in a ripple from the middle, for bots as for humans (user decision, 28 November 2026).
-- **Ready-made opponents** (user decisions, 28 November 2026): the game comes with **five levels of difficulty**, which are five steps in the growth of one AI trained for a long time before release; and with two simple bots, a random one and a greedy one. So a new player has opponents before training anything.
+- **Ready-made opponents** (user decisions, 28 November 2026): the game comes with **five levels of difficulty**, which are five steps in the growth of one AI trained for a long time before release, named Level 1 to Level 5; and with two simple bots, a random one and a greedy one, which stay in match setup beside the levels (both confirmed at the M6 review). So a new player has opponents before training anything.
 - The player can create **several AIs, each with its own name** and its own training history. An AI starts out clueless and gets stronger the more it trains.
 - **An AI keeps five steps of its growth** (user decision, 28 November 2026). Each time it has become clearly stronger, that version of it is a new step. Five are kept, spread over its whole growth: the latest, the first one that plays sensibly, and three between. When an AI is given a seat, the player chooses which step plays, the latest unless they say otherwise, so one AI of the player's own offers easy to hard, like the five built-in levels.
 - An AI **learns by playing against itself**. Training is a feature the player starts and controls, not a hidden process.
 - **Watching an AI learn is central** (user decision, 28 November 2026). Training has a mode of its own in which the AI is seen playing itself on the island, at any speed from **0.5×** up to the maximum the machine allows, while its strength curve grows.
 - **Training also runs without any interface**, by a command that can run unattended, for example on a server; this is how the built-in AI is made. The AIs of the two places are the same thing: an AI is exported to a file and imported from one, and a training stopped in one place goes on in the other from where it was, with its history and steps. The game itself never uses the network: the file is carried by hand.
 - Different AIs can be seated in the same match to play against each other.
-- **Strength is shown as a rating** (as built in M6, to be confirmed at the M6 review): a number on a scale where the random bot is 0 and the greedy bot 700, the same in the AI lab, on the training screen and beside every AI seat. A rating 400 points above another wins about ten matches in eleven against it.
+- **Strength is shown as a rating** (user decision at the M6 review): a number on a scale where the random bot is 0 and the greedy bot 700, the same in the AI lab, on the training screen and beside every AI seat. A rating 400 points above another wins about ten matches in eleven against it.
 
 ## 7. Look and camera
 
@@ -178,10 +178,6 @@ Style reference: [assets/style-reference.png](assets/style-reference.png)
 
 ## Open questions
 
-For the M6 review, with the game to look at:
-
-- How strength is shown: the rating number (as built), named levels, or both.
-- The names of the five built-in levels (now "Level 1" to "Level 5").
-- Whether the two reference bots still belong in match setup now that the five levels are there.
+None open. At the M6 review the user kept the rating as the measure of strength, the names Level 1 to Level 5, and the two reference bots in match setup.
 
 Earlier questions were answered at the M2 review with the [balance report](balance-report.md): a cell bursts above its outlets; spells appear every 8 turns on average, vanish after three rounds and come twice as often every 60 turns; seat 1 needs no counterweight; Skip stays in two-player matches. The points mode was settled with the user after M4: a point is an enemy pawn captured, the target is the island's capacity, and the mode is built in M5.
