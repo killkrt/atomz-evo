@@ -29,7 +29,8 @@ import { boardFromMap, curatedIslands, findMap } from '../src/maps/index.ts';
  * `--only=islands,random` keeps only those sections; `--viewport=desktop` only that viewport.
  * Sections: screens, islands, angles, closeup, ambient, midgame, random, spells, lattice, hud,
  * players, orbs, burst, chain, effects (one frame sequence per spell), victory, reel (the
- * scene changes of the title reel, desktop only).
+ * scene changes of the title reel, desktop only), regular (the regular island's editor and
+ * regular islands in play).
  */
 const args = new Map(
   process.argv.slice(2).map((a) => {
@@ -337,6 +338,49 @@ async function main(): Promise<void> {
         );
         await settle(page);
         await shoot(page, vp, `05-random-${seed}-${players}p`);
+      }
+
+      // Regular islands: the browser with the regular island's editor open, then islands in play.
+      if (want('regular')) {
+        await page.evaluate(() =>
+          window.__atom.showMaps({
+            seats: ['human', 'greedy', 'human'],
+            mapId: 'regular-ring-10x10-t3-pyramid3',
+            mode: 'points',
+          }),
+        );
+        await page.waitForTimeout(450);
+        await page.evaluate(() => window.__atom.idle());
+        await settle(page);
+        await shoot(page, vp, '06-maps-regular');
+        // A large basin in the classic mode: the editor warns that matches can stall.
+        await page.evaluate(() =>
+          window.__atom.showMaps({
+            seats: ['human', 'greedy'],
+            mapId: 'regular-rectangle-14x14-basin3',
+            mode: 'classic',
+          }),
+        );
+        await page.waitForTimeout(450);
+        await page.evaluate(() => window.__atom.idle());
+        await settle(page);
+        await shoot(page, vp, '06-maps-regular-stall');
+        const regulars =
+          vp === desktop
+            ? [
+                'regular-rectangle-8x6-flat',
+                'regular-oval-11x9-pyramid4',
+                'regular-diamond-9x9-basin3',
+                'regular-cross-11x11-t3-terraces3',
+                'regular-ring-10x10-t3-pyramid3',
+                'regular-rectangle-14x14-terraces5',
+                'regular-rectangle-4x4-flat',
+              ].filter((id) => findMap(id) !== undefined)
+            : ['regular-ring-10x10-t3-pyramid3'];
+        for (const id of regulars) {
+          await setupWithSpells(page, id, 3, botMoves(id, 3, 24, 5), 2);
+          await shoot(page, vp, `06-${id}`);
+        }
       }
 
       if (want('spells')) {

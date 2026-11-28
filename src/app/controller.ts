@@ -30,6 +30,7 @@ import {
   findMap,
   generateIsland,
   type Island,
+  isRegularMapId,
   loadIsland,
   type MapDefinition,
 } from '../maps/index.ts';
@@ -105,7 +106,7 @@ export function mapFor(setup: MatchSetup): MapDefinition {
 /** Whether an island takes this many players. */
 export function fits(mapId: string, players: number): boolean {
   if (mapId === RANDOM_CHOICE) return true;
-  const m = curatedIslands.find((i) => i.id === mapId);
+  const m = isRegularMapId(mapId) ? findMap(mapId) : curatedIslands.find((i) => i.id === mapId);
   return m !== undefined && players >= m.minPlayers && players <= m.maxPlayers;
 }
 

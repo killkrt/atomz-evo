@@ -112,10 +112,10 @@ The list of spells is expected to grow.
 
 - Maps are compact floating islands made of cubic blocks, developed over **multiple height levels**. Levels are separated by plain drops: there are no stairs or ramps.
 - The map shape is part of the strategy: plateaus, terraces, basins and narrow ridges produce cells with very different capacities, and height decides which way pawns can flow.
-- Maps come from two sources: a **curated set of hand-made islands**, each with its own name and character, and a **random island** mode that generates a new map for every match. Generated maps also give the AI endless variety to train on.
+- Maps come from three sources: a **curated set of hand-made islands**, each with its own name and character, a **random island** mode that generates a new map for every match, and **regular islands** the player builds from a few parameters (user request after M5). Generated maps also give the AI endless variety to train on.
 - **Scenery is an obstacle.** A cell taken up by trees, ruins or water is not playable: no pawn can be placed on it and it receives no pawns, so it does not count as an outlet for the cells around it. Scenery adds no rules of its own; it only shapes the map. Playable and blocked cells must be told apart at a glance.
 - **Paths are decoration.** Some playable cells are paved in sand stone instead of grass, to underline an island's idea (a citadel's walls, causeways, thin paths). They play exactly like grass.
-- **One summit per island.** A summit is a group of cells at one height that every other cell beside it is lower than: no burst can reach it, so a player who owns all of it can never be eliminated by a burst. An island with two summits lets two players settle on one each and never meet; only spells can then end the match. Every curated island, and every random island, therefore has exactly one summit (the balance lab found islands with several summits stalling in most matches without spells).
+- **One summit per island.** A summit is a group of cells at one height that every other cell beside it is lower than: no burst can reach it, so a player who owns all of it can never be eliminated by a burst. An island with two summits lets two players settle on one each and never meet; only spells can then end the match. Every curated, random and regular island therefore has exactly one summit (the balance lab found islands with several summits stalling in most matches without spells).
 - **The curated islands**, each built around one idea:
 
   | Island        | Idea                                                                 | Players |
@@ -128,6 +128,11 @@ The list of spells is expected to grow.
   | Lattice       | Thin paths hold the island together: fragile to Pulverize.           | 2–4     |
 
 - **Random islands** are drawn from a seed for a given number of players, with guarantees: the island and its playable cells are each one piece; there are at least six playable cells per player plus twelve; there are at least three height levels and no level holds more than 60% of the cells; there is one summit.
+- **Regular islands** are built from a shape, a size and a relief, chosen in the map browser:
+  - **Shape**: rectangle, oval, diamond, cross or ring, from 4 to 14 blocks on each side. A cross has arms, and a ring walls, of a width the player sets.
+  - **Relief**: flat (one level, every pawn flows every way, as on a classic chain-reaction board), pyramid (steps rising to the middle; on a ring, to the inner edge), terraces (steps along the island's longer side) or basin (steps sinking to the middle), from 2 to 5 levels, as many as the shape and size have room for.
+  - They have no scenery, take 2 to 6 players, and keep the guarantees that matter for play: the island and its cells are each one piece, there are at least twelve cells (two per player for six), and there is one summit. A small summit is paved in sand stone.
+  - In the balance lab, greedy bots finish every classic match on small and mid-sized regular islands, flat or with a relief. On large or deep reliefs (a 14 × 14 rectangle in five terraces, a ring or a diamond made a basin) most classic matches reach the turn limit; in the points mode every one of them ends, almost always on points. So the map browser warns, in the classic mode, when a regular island has a relief and 110 cells or more, or is a basin of 70 cells or more, that classic matches on it can stall and points matches always end (user decision: a warning, no limit on the parameters).
 
 ## 6. Players and AI
 

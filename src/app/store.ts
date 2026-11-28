@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import type { BotKind } from '../bots/index.ts';
 import type { MatchMode, SpellKind, WinReason } from '../engine/index.ts';
+import { defaultRegular, type RegularParams } from '../maps/index.ts';
 
 /**
  * The screen on show. `match` covers the whole match, its end and its summary
@@ -18,11 +19,11 @@ export type SeatKind = 'human' | BotKind;
 
 export type SpellSetting = 'off' | 'rare' | 'normal' | 'frequent';
 
-/** The map choice: a curated island id, or `random` for a generated one. */
+/** The map choice: a curated island id, `random` for a generated one, or a regular island's id. */
 export const RANDOM_CHOICE = 'random';
 
 export interface MatchSetup {
-  /** A curated island id, or `random`. */
+  /** A curated island id, `random`, or the id of a regular island (`regular-…`). */
   readonly mapId: string;
   /** Seed of the random island, when `mapId` is `random`. */
   readonly islandSeed: number;
@@ -98,6 +99,12 @@ export interface HudState {
   settingsOpen: boolean;
   /** The match that can be resumed from the title screen, or null. */
   saved: SavedSummary | null;
+  /**
+   * The regular island the map browser is set to, as the player set it: it
+   * keeps a choice the island cannot take now (levels on a ring too thin for
+   * them), so that it comes back when the island can.
+   */
+  regular: RegularParams;
 }
 
 export const defaultSetup: MatchSetup = {
@@ -139,4 +146,5 @@ export const useHud = create<HudState>(() => ({
   paused: false,
   settingsOpen: false,
   saved: null,
+  regular: defaultRegular,
 }));

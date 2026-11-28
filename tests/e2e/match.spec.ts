@@ -265,6 +265,56 @@ test('the setup offers random islands and keeps the island fit for the players',
   expect(s?.rules).toMatchObject({ spellInterval: 4, spellLifetime: 18, spellRamp: 60 });
 });
 
+test('the browser builds a regular island of the shape, size and relief set', async ({ page }) => {
+  await open(page);
+  await toSetup(page);
+  await page.getByTestId('change-island').click();
+  await expect(page.getByTestId('regular-editor')).toHaveCount(0);
+  await page.getByTestId('map-regular').click();
+  await expect(page.getByTestId('regular-editor')).toBeVisible();
+  await expect(page.getByTestId('regular-name')).toHaveText('Rectangle 8 × 6');
+  // A large pyramid warns that classic matches can stall.
+  await expect(page.getByTestId('stall-risk')).toHaveCount(0);
+  await page.getByTestId('relief-pyramid').click();
+  await page.getByTestId('regular-width').focus();
+  await page.keyboard.press('End');
+  await page.getByTestId('regular-depth').focus();
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('regular-name')).toHaveText('Square 14 × 14');
+  await expect(page.getByTestId('stall-risk')).toBeVisible();
+  await page.getByTestId('relief-flat').click();
+  await expect(page.getByTestId('stall-risk')).toHaveCount(0);
+  // Width to 9, depth to 4, by keyboard on the sliders.
+  await page.getByTestId('regular-width').focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
+  await page.getByTestId('regular-depth').focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('regular-name')).toHaveText('Rectangle 9 × 4');
+  // A ring: its walls get a slider; a ring this thin has no middle to rise to.
+  await page.getByTestId('shape-ring').click();
+  await expect(page.getByTestId('regular-thickness')).toBeVisible();
+  await expect(page.getByTestId('relief-pyramid')).toBeDisabled();
+  await page.getByTestId('regular-depth').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('regular-thickness-value')).toHaveText('2');
+  await page.getByTestId('relief-pyramid').click();
+  await expect(page.getByTestId('regular-levels')).toBeVisible();
+  await expect(page.getByTestId('regular-name')).toHaveText('Ring 9 × 8');
+  // The island on show behind the browser follows the choice.
+  await expect
+    .poll(() => page.evaluate(() => window.__atom.titleReel().island))
+    .toBe('regular-ring-9x8-t2-pyramid2');
+  await page.getByTestId('use-island').click();
+  await expect(page.getByTestId('island-name')).toHaveText('Ring 9 × 8');
+  await page.getByTestId('players-6').click();
+  await expect(page.getByTestId('island-name')).toHaveText('Ring 9 × 8');
+  await page.getByTestId('start').click();
+  const s = await page.evaluate(() => window.__atom.state());
+  expect(s?.playerCount).toBe(6);
+  expect(s?.mapId).toBe('regular-ring-9x8-t2-pyramid2');
+  expect(new Set(s?.height)).toEqual(new Set([0, 1]));
+});
+
 test('an opponent cell cannot be chosen and the turn passes in order', async ({ page }, info) => {
   const touch = info.project.name === 'tablet';
   await open(page);
