@@ -178,10 +178,11 @@ test('what is watched matches the engine at 1×, at a high speed and at the maxi
   await page.evaluate((id) => window.__atom.ai.train(id), id);
   await expect(page.getByTestId('training-screen')).toBeVisible();
   await page.evaluate(() => window.__atom.ai.start());
+  // The first match is watched at 1× from its start; at the other speeds the match under
+  // way when the speed changes ends first, and the next is watched whole at that speed.
   for (const speed of [1, 8, 'max'] as const) {
     await page.evaluate((v) => window.__atom.ai.setWatchSpeed(v), speed);
-    // The match that ends next was watched at this speed from at least its middle.
-    await page.evaluate(() => window.__atom.ai.watchedEnd());
+    if (speed !== 1) await page.evaluate(() => window.__atom.ai.watchedEnd());
     await page.evaluate(() => window.__atom.ai.watchedEnd());
     expect(await mismatches(page), `at ${speed}`).toEqual([]);
   }

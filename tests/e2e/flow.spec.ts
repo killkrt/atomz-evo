@@ -269,8 +269,7 @@ test('the game is played with the keyboard alone, with focus always visible', as
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('seat-0-human')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByTestId('seat-1-greedy')).toBeFocused();
-  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('seat-1-bot')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('seat-1-human')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('start').focus();
