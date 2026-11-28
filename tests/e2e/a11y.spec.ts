@@ -90,6 +90,12 @@ test('every screen passes the automated accessibility checks and has 44 px targe
   await check(page, 'scores');
   await page.getByTestId('scores-toggle').click();
   await expect(page.getByTestId('scores')).toBeHidden();
+  // The match report, open during the match.
+  await page.getByTestId('report-toggle').click();
+  await expect(page.getByTestId('report')).toBeVisible();
+  await check(page, 'report');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('report')).toBeHidden();
 
   // A spell waiting to be aimed.
   await page.evaluate(() => {

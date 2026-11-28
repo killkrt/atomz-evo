@@ -786,6 +786,15 @@ function Players({ record }: { record: MatchRecord }) {
   );
 }
 
+/**
+ * Closes the report, then goes on to another screen once it is gone: a screen
+ * leaving while the report's modal layer is still up never finishes its exit.
+ */
+function leave(go: () => void): void {
+  controller.closeReport();
+  requestAnimationFrame(() => requestAnimationFrame(go));
+}
+
 /** The ways on from a match that is over. */
 function Actions() {
   return (
@@ -794,14 +803,14 @@ function Actions() {
         variant="quiet"
         className="!text-night-ink hover:!bg-white/8"
         data-testid="summary-menu"
-        onClick={() => controller.quit()}
+        onClick={() => leave(() => controller.quit())}
       >
         {strings.mainMenu}
       </Button>
       <Button
         className="!bg-white/6 !text-night-ink !ring-night-line hover:!bg-white/12"
         data-testid="summary-new-match"
-        onClick={() => controller.showSetup()}
+        onClick={() => leave(() => controller.showSetup())}
       >
         {strings.newMatch}
       </Button>

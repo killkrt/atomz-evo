@@ -1,4 +1,4 @@
-# A-Tom — Balance report (M2, points mode M5)
+# Atomz Evo — Balance report (M2, points mode M5)
 
 > What the balance lab says about each open question of the [concept](concept.md#open-questions), and what it recommends. The numbers come from [balance-data.md](balance-data.md): 226 rule configurations, 200 bot matches each, on the six curated islands and on random islands (`npm run sim`). **Decided at the M2 review (27 November 2026): every recommendation below was adopted.**
 

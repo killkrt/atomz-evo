@@ -164,9 +164,16 @@ export function App() {
           {screen === 'setup' && <SetupScreen key="setup" />}
           {screen === 'maps' && <MapBrowser key="maps" />}
           {screen === 'match' && (
-            <Screen key="match" testId="match-screen" hidden={reportOpen}>
-              <Hud />
-              {phase === 'over' && <Summary />}
+            <Screen key="match" testId="match-screen">
+              {/* Faded out under the match report, but kept mounted. */}
+              <div
+                data-testid="match-hud"
+                aria-hidden={reportOpen || undefined}
+                className={`absolute inset-0 transition-opacity duration-200 ${reportOpen ? 'opacity-0' : ''}`}
+              >
+                <Hud />
+                {phase === 'over' && <Summary />}
+              </div>
             </Screen>
           )}
           {screen === 'lesson' && (
