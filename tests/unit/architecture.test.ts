@@ -1,7 +1,7 @@
 /**
  * Architecture rules from the development plan, checked on the source tree:
  * - `engine/` imports nothing outside itself and has no dependencies;
- * - `maps/`, `bots/` and `ai/` import only `engine/` (and `maps/`);
+ * - `maps/` and `bots/` import only `engine/` (and `maps/`); `ai/` also the bots;
  * - the pure layers never touch the DOM or the clock;
  * - no model, texture or audio files are added.
  */
