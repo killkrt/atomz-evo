@@ -12,7 +12,7 @@
 | M3  | [The diorama](#m3--the-diorama)                               | The world in its final look                               | Done        |
 | M4  | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form        | Done        |
 | M5  | [Interface and game flow](#m5--interface-and-game-flow)       | The whole game from title screen to victory screen        | Done        |
-| M6  | [Learning AI](#m6--learning-ai)                               | AIs that are created, trained, watched and played against | In progress |
+| M6  | [Learning AI](#m6--learning-ai)                               | AIs that are created, trained, watched and played against | In review   |
 | M7  | [Polish and release](#m7--polish-and-release)                 | The release candidate                                     | Not started |
 
 The order is a user decision: rules first, then graphics, then AI. Until M6, the reference bots from M2 fill the AI seats; from M6 they stay as opponents beside the built-in AI's five levels and the player's own AIs (user decisions at the M6 planning).
