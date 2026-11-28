@@ -50,7 +50,8 @@ export function Report() {
             );
             if (main) {
               e.preventDefault();
-              main.focus();
+              // Without scrolling: the report opens at its top, whatever its main action.
+              main.focus({ preventScroll: true });
             }
           }}
         >
@@ -82,7 +83,7 @@ function ReportBody({ over }: { over: boolean }) {
       className="flex min-h-full flex-col"
     >
       <Header over={over} turns={turns} players={players} />
-      <div className="mx-auto flex w-full max-w-[1240px] flex-col px-5 pb-10 sm:px-8">
+      <div className="mx-auto flex w-full max-w-[1240px] flex-col px-5 pt-4 pb-10 sm:px-8">
         {over && <Verdict />}
         <Figures record={record} turns={turns} />
         <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -165,8 +166,8 @@ function ReportBody({ over }: { over: boolean }) {
 function Header({ over, turns, players }: { over: boolean; turns: number; players: number }) {
   const { islandName, mode, current, seats } = useHud();
   return (
-    <header className="sticky top-0 z-10 bg-gradient-to-b from-[rgb(12_19_17/0.97)] via-[rgb(12_19_17/0.9)] to-transparent">
-      <div className="mx-auto flex max-w-[1240px] items-start justify-between gap-4 px-5 pt-5 pb-7 sm:px-8 sm:pt-7">
+    <header className="sticky top-0 z-10 border-b border-night-line bg-[rgb(12_19_17/0.94)] backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1240px] items-start justify-between gap-4 px-5 pt-5 pb-4 sm:px-8 sm:pt-6">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-caption font-semibold uppercase tracking-[0.18em] text-night-soft">
             <span

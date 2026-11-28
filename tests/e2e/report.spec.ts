@@ -95,6 +95,9 @@ test('a won match opens the report by itself; closed, it leaves the winner and t
   await expect(page.getByTestId('victory')).toBeVisible();
   await expect(page.getByTestId('win-reason')).toHaveAttribute('data-reason', 'points');
   await expect(page.getByTestId('chart-target')).toBeAttached();
+  // It opens at its top, on the winner, though its main action is at its foot.
+  await expect(page.getByTestId('play-again')).toBeFocused();
+  expect(await report.evaluate((el) => el.scrollTop)).toBe(0);
   const close = page.getByTestId('report-close');
   if (touch) await close.tap();
   else await close.click();
