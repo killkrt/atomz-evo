@@ -109,6 +109,12 @@ test('a won match opens the report by itself; closed, it leaves the winner and t
   else await again.click();
   await expect(report).toBeVisible();
   await expect(page.getByTestId('play-again')).toBeVisible();
+  // New match: the report closes and the setup comes in.
+  const fresh = page.getByTestId('summary-new-match');
+  if (touch) await fresh.tap();
+  else await fresh.click();
+  await expect(report).toBeHidden();
+  await expect(page.getByTestId('setup')).toBeVisible();
 });
 
 test('every change of turn is marked in the bar and on the island', async ({ page }, info) => {
