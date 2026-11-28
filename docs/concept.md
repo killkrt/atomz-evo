@@ -136,14 +136,15 @@ The list of spells is expected to grow.
 
 ## 6. Players and AI
 
-- Each of the 2–6 seats is taken by either a **human** or an **AI** player, in any combination. Besides the AIs the player trains, two ready-made bots are always there to play against, a random one and a greedy one, so a new player has an opponent before training anything (user decision, 28 November 2026).
+- Each of the 2–6 seats is taken by either a **human** or an **AI** player, in any combination.
 - Human players share **the same device** and pass the turn to each other. There is no online play. When the turn passes from one human to another, the screen shows the next player's mark and name for a moment, without stopping play (confirmed at the M5 review: no hand-over screen to tap through).
 - **Every change of turn is marked** (user request after M5), whoever plays: the player to play is ringed in their colour in the players bar, the ring slides from seat to seat, the turn bar takes their colour with a sweep of light, and the borders of their cells on the island light up in a ripple from the middle, for bots as for humans (user decision, 28 November 2026).
-- The player can create **several AIs, each with its own name** and its own training history. An AI starts out clueless and gets stronger the more it trains, so difficulty comes naturally from picking a lightly or heavily trained AI as opponent.
-- **An AI keeps its earlier stages** (user decision, 28 November 2026). As it gets stronger the game keeps some of its earlier versions by itself, from the clueless start on. When an AI is given a seat, the player chooses which stage plays, the latest unless they say otherwise, so one AI offers every difficulty it has been through.
+- **Ready-made opponents** (user decisions, 28 November 2026): the game comes with **five levels of difficulty**, which are five steps in the growth of one AI trained for a long time before release; and with two simple bots, a random one and a greedy one. So a new player has opponents before training anything.
+- The player can create **several AIs, each with its own name** and its own training history. An AI starts out clueless and gets stronger the more it trains.
+- **An AI keeps its last five steps** (user decision, 28 November 2026). Each time it has become clearly stronger, that version of it is kept as a step, and the last five are kept. When an AI is given a seat, the player chooses which step plays, the latest unless they say otherwise, so difficulty comes from picking a level of the built-in AI or a step of one's own.
 - An AI **learns by playing against itself**. Training is a feature the player starts and controls, not a hidden process.
-- **Training happens in two places** (user decision, 28 November 2026): in the game, in a mode of its own where the AI can be watched as it plays; or without any interface, by a command that can run unattended, for example on a server. An AI is exported to a file and imported from one, and a training stopped in one place goes on in the other from where it was, with its history and stages. The game itself never uses the network: the file is carried by hand.
-- Training matches can be **watched live**, at a speed from **0.5×** up to the maximum the machine allows.
+- **Watching an AI learn is central** (user decision, 28 November 2026). Training has a mode of its own in which the AI is seen playing itself on the island, at any speed from **0.5×** up to the maximum the machine allows, while its strength curve grows.
+- **Training also runs without any interface**, by a command that can run unattended, for example on a server; this is how the built-in AI is made. The AIs of the two places are the same thing: an AI is exported to a file and imported from one, and a training stopped in one place goes on in the other from where it was, with its history and steps. The game itself never uses the network: the file is carried by hand.
 - Different AIs can be seated in the same match to play against each other.
 
 ## 7. Look and camera
