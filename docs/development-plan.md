@@ -11,7 +11,7 @@
 | M2  | [Complete game](#m2--complete-game-spells-maps-bots)          | Every rule, real maps, bot opponents, balance data        | Done        |
 | M3  | [The diorama](#m3--the-diorama)                               | The world in its final look                               | Done        |
 | M4  | [Energy and chain reactions](#m4--energy-and-chain-reactions) | Orbs, bursts, spells and sound in their final form        | Done        |
-| M5  | [Interface and game flow](#m5--interface-and-game-flow)       | The whole game from title screen to victory screen        | In review   |
+| M5  | [Interface and game flow](#m5--interface-and-game-flow)       | The whole game from title screen to victory screen        | Done        |
 | M6  | [Learning AI](#m6--learning-ai)                               | AIs that are created, trained, watched and played against | Not started |
 | M7  | [Polish and release](#m7--polish-and-release)                 | The release candidate                                     | Not started |
 
