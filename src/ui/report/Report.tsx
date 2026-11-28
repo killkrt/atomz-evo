@@ -674,7 +674,7 @@ function Players({ record }: { record: MatchRecord }) {
   return (
     <div className="-mx-1 overflow-x-auto px-1">
       <table
-        className="w-full min-w-[700px] border-collapse whitespace-nowrap text-small"
+        className="w-full min-w-[640px] border-collapse whitespace-nowrap text-small"
         data-testid="summary-table"
       >
         <thead>
@@ -741,7 +741,7 @@ function Players({ record }: { record: MatchRecord }) {
                   <span className="inline-flex items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className="relative h-1 w-10 overflow-hidden rounded-full bg-white/8"
+                      className="relative hidden h-1 w-10 overflow-hidden rounded-full bg-white/8 lg:inline-block"
                     >
                       <span
                         className="absolute inset-y-0 left-0 rounded-full"
