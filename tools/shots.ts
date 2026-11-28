@@ -913,7 +913,11 @@ async function trainingShots(page: Page, vp: Viewport): Promise<void> {
     const a = window.__atom;
     a.ai.configure({});
     for (const old of await a.ai.list()) await a.ai.delete(old.id);
-    const long = await a.ai.import(text, 'keep');
+    // The built-in AI's file, imported as an AI of the player's under a name of its own.
+    const long = await a.ai.import(
+      JSON.stringify({ ...JSON.parse(text), id: 'cedar', name: 'Cedar' }),
+      'keep',
+    );
     // A new AI with the game's own settings, so its curve and steps are what a player sees.
     const fresh = await a.ai.create('Juniper');
     const step = (await a.ai.list()).find((x) => x.id === long)?.steps.at(-1) ?? 0;
@@ -934,6 +938,25 @@ async function trainingShots(page: Page, vp: Viewport): Promise<void> {
   );
   await quiet();
   await shoot(page, vp, '07-setup-ai-seats');
+  // A match against AI seats: the players bar tags them.
+  await page.evaluate(
+    async ({ id, step }) => {
+      const a = window.__atom;
+      a.setSpeed(0);
+      a.setBotDelay(0);
+      a.newMatch({ mapId: 'terraces', seats: ['human', 'level3', `ai:${id}@${step}`], seed: 4 });
+      for (let i = 0; i < 40 && (a.state()?.turn ?? 0) < 6; i++) {
+        if (a.state()?.current === 0) await a.play(a.suggest());
+        else await new Promise((r) => setTimeout(r, 100));
+      }
+      await a.idle();
+      a.setSpeed(1);
+      a.setBotDelay(650);
+    },
+    { id: ids.long, step: ids.step },
+  );
+  await quiet();
+  await shoot(page, vp, '07-match-ai-seats');
   // A long training: the curve of the built-in AI's run.
   await page.evaluate((id) => window.__atom.ai.train(id), ids.long);
   await quiet();

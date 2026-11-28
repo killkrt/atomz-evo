@@ -138,7 +138,7 @@ async function main(): Promise<void> {
       await page.waitForFunction(() => window.__atom.ai.status().watched !== null, null, {
         timeout: 120_000,
       });
-      const workers = await page.evaluate(() => navigator.hardwareConcurrency - 1);
+      const workers = await page.evaluate(() => Math.max(1, navigator.hardwareConcurrency - 2));
       console.log(`training on ${workers} workers`);
       let ok = true;
       for (const speed of [1, 'max'] as const) {

@@ -166,19 +166,21 @@ export function TrainingScreen() {
           </h3>
           <p className="mb-2 text-small text-pretty text-ink-soft">{strings.stepsHint}</p>
           <ol className="flex flex-wrap gap-1.5" data-testid="steps">
-            {t.steps.map((s) => {
-              const fresh = t.newStep?.number === s.number;
+            {t.steps.map((s, i) => {
+              // The latest step is the one the AI plays at now: it is marked, and says so.
+              const latest = i === t.steps.length - 1;
               return (
                 <li
                   key={s.number}
                   data-testid={`step-${s.number}`}
-                  data-new={fresh || undefined}
-                  className={`flex items-baseline gap-1.5 rounded-full px-3 py-1.5 text-small ring-1 transition-colors duration-500 ${
-                    fresh ? 'bg-accent text-accent-ink ring-accent' : 'bg-surface/70 ring-line'
+                  data-latest={latest || undefined}
+                  className={`flex items-baseline gap-1.5 rounded-full px-3 py-1.5 text-small ring-1 ${
+                    latest ? 'bg-accent text-accent-ink ring-accent' : 'bg-surface/70 ring-line'
                   }`}
                 >
                   <span className="font-semibold">{strings.stepName(s.number)}</span>
-                  <span className="tabular-nums opacity-75">{strings.ratingShort(s.rating)}</span>
+                  <span className="tabular-nums opacity-80">{strings.ratingShort(s.rating)}</span>
+                  {latest && <span className="opacity-80">{strings.latestTag}</span>}
                 </li>
               );
             })}
@@ -207,18 +209,23 @@ function Stat({ label, value, testId }: { label: string; value: string; testId: 
   );
 }
 
-/** The moment a new step of strength is reached: a card over the island, for a few seconds. */
+/**
+ * The moment a new step of strength is reached: a card over the island, for a few
+ * seconds, with the step and its rating.
+ */
 function NewStep({ step }: { step: { number: number; key: number } | null }) {
+  const steps = useTraining((t) => t.steps);
   const [shown, setShown] = useState<{ number: number; key: number } | null>(null);
   useEffect(() => {
     if (!step) return;
     setShown(step);
-    const id = setTimeout(() => setShown(null), 3600);
+    const id = setTimeout(() => setShown(null), 4200);
     return () => clearTimeout(id);
   }, [step]);
+  const rating = shown ? steps.find((s) => s.number === shown.number)?.rating : undefined;
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 top-6 flex justify-center lg:right-[540px]"
+      className="pointer-events-none absolute inset-x-0 top-[12vh] flex justify-center px-4 lg:right-[540px]"
       aria-live="polite"
     >
       <AnimatePresence mode="wait">
@@ -226,13 +233,21 @@ function NewStep({ step }: { step: { number: number; key: number } | null }) {
           <motion.div
             key={shown.key}
             data-testid="new-step"
-            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="whitespace-nowrap rounded-full bg-ink px-5 py-2.5 text-body font-semibold text-accent-ink shadow-lift"
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className="flex min-w-[240px] flex-col items-center rounded-card bg-panel-strong px-8 py-4 text-center shadow-panel ring-1 ring-line"
           >
-            {strings.newStep(shown.number)}
+            <span className="text-small font-semibold tracking-wide text-ink-soft uppercase">
+              {strings.newStepTitle}
+            </span>
+            <span className="text-headline font-bold tracking-tight whitespace-nowrap">
+              {strings.stepName(shown.number)}
+            </span>
+            {rating !== undefined && (
+              <span className="text-body text-ink-soft">{strings.rating(rating)}</span>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

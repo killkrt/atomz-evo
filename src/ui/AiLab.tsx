@@ -80,6 +80,7 @@ export function AiLab() {
       <SidePanel
         labelledBy="lab-heading"
         testId="lab"
+        fit
         header={
           <>
             <Button
@@ -154,9 +155,11 @@ export function AiLab() {
                     {' · '}
                     {strings.aiCard(a.matches, a.seconds)}
                   </p>
-                  <p className="text-small text-ink-soft" data-testid="ai-steps">
-                    {strings.stepsKept(a.steps.map((s) => s.number))}
-                  </p>
+                  {a.steps.length > 0 && (
+                    <p className="text-small text-ink-soft" data-testid="ai-steps">
+                      {strings.stepsKept(a.steps.map((s) => s.number))}
+                    </p>
+                  )}
                 </div>
                 <Button
                   variant="primary"
@@ -173,15 +176,10 @@ export function AiLab() {
                 className="mt-2 flex flex-wrap gap-1 border-0 p-0"
                 aria-label={strings.aiMenu(a.name)}
               >
-                <Button
-                  variant="quiet"
-                  data-testid="rename"
-                  onClick={() => setEditing({ kind: 'rename', ai: a })}
-                >
+                <Button data-testid="rename" onClick={() => setEditing({ kind: 'rename', ai: a })}>
                   {strings.renameAi}
                 </Button>
                 <Button
-                  variant="quiet"
                   data-testid="export"
                   onClick={async () => {
                     const text = await aiFile(a.id);
@@ -192,11 +190,7 @@ export function AiLab() {
                 >
                   {strings.exportAi}
                 </Button>
-                <Button
-                  variant="quiet"
-                  data-testid="delete"
-                  onClick={() => setEditing({ kind: 'delete', ai: a })}
-                >
+                <Button data-testid="delete" onClick={() => setEditing({ kind: 'delete', ai: a })}>
                   {strings.deleteAi}
                 </Button>
               </fieldset>

@@ -187,7 +187,7 @@ test('an AI is created and renamed by the interface', async ({ page }) => {
   await page.getByTestId('ai-name-input').fill('Basalt');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('ai-name')).toHaveText('Basalt');
-  await expect(page.getByTestId('ai-steps')).toHaveText('No steps yet');
+  await expect(page.getByTestId('ai-steps')).toHaveCount(0);
 });
 
 test('what is watched matches the engine at 1×, at a high speed and at the maximum @desktop', async ({

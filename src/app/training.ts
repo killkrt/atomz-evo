@@ -117,10 +117,14 @@ export class WebPool implements Pool {
   }
 }
 
-/** Workers the game trains on: one fewer than the cores, at least one. */
+/**
+ * Workers the game trains on: two fewer than the cores, at least one. With one fewer,
+ * the browser's own drawing found no core free and missed frames while the AI was
+ * watched (M6, `npm run perf -- --training`).
+ */
 export function trainingWorkers(): number {
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-  return Math.max(1, cores - 1);
+  return Math.max(1, cores - 2);
 }
 
 /** A test configuration: small checkpoints and a set number of workers. */

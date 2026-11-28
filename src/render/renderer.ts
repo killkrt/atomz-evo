@@ -417,6 +417,8 @@ export class BoardRenderer {
    * Replaces the island and shows `view` at once, without animation.
    * `aim` is the spell waiting for its target, if any.
    */
+  private spin = true;
+
   setIsland(
     island: Island,
     view: BoardView,
@@ -512,7 +514,10 @@ export class BoardRenderer {
    * Behind the menus (true) the view eases lower and further out and turns
    * slowly; in a match (false) it eases back to the default view.
    */
-  setAttract(on: boolean, animated = true): void {
+  setAttract(on: boolean, animated = true, spin = true): void {
+    // The slow turn redraws the shadows on every frame: the training screen, where the
+    // workers take every core, keeps the view still (M6).
+    this.spin = spin;
     if (on === this.attract) return;
     this.attract = on;
     const yaw = this.rig.current.yaw;
@@ -2059,7 +2064,7 @@ export class BoardRenderer {
     if (running) this.stepTransition(dt);
     if (this.ambientFixed === null && running) this.ambient += dt / 1000;
     // The slow turn behind the menus follows the ambient clock, so a still frame stays still.
-    if (this.attract && this.ambientFixed === null && running && !this.reducedMotion)
+    if (this.attract && this.spin && this.ambientFixed === null && running && !this.reducedMotion)
       if (this.pointers.size === 0) this.rig.turn((dt / 1000) * ATTRACT_SPIN);
     this.rig.update(dt);
     const cam = this.rig.current;

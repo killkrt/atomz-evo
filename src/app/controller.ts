@@ -97,6 +97,8 @@ const WATCH_FRAME_MS = 6;
 /** From this speed the view keeps to one island for WATCH_HOLD_MS, so the world is not rebuilt at every match. */
 const WATCH_HOLD_SPEED = 4;
 const WATCH_HOLD_MS = 12_000;
+/** While holding an island, the view waits at most this long for a match on it, then moves on. */
+const WATCH_IDLE_MS = 2_500;
 /** Above this speed the watched match makes no sound. */
 export const WATCH_QUIET_SPEED = 4;
 /** Finished training matches kept to choose the next one to watch from. */
@@ -186,6 +188,8 @@ export class MatchController {
   /** The training match on show, and when its island came on. */
   private watched: FinishedMatch | null = null;
   private watchIslandSince = 0;
+  /** When the match on show was shown to its end (the hold waits from then). */
+  private watchEndedAt = 0;
   /** Debug: called when a watched match has been shown to its end. */
   onWatchEnd: (() => void) | null = null;
 
@@ -430,7 +434,10 @@ export class MatchController {
   showTraining(): void {
     this.leaveMatch();
     useHud.setState({ screen: 'training' });
-    this.renderer?.setAttract(false);
+    // Watched from a little further out, as behind the menus, so the island floats with sky
+    // around it beside the panel; still, since the slow turn would redraw the shadows on
+    // every frame while the workers take every core.
+    this.renderer?.setAttract(true, true, false);
     this.watchQueue = [];
     this.watched = null;
     this.watchOff = training.onMatch((m) => {
@@ -483,10 +490,12 @@ export class MatchController {
     const q = this.watchQueue;
     if (q.length === 0) return null;
     let i = q.length - 1;
+    const now = performance.now();
     const hold =
       this.watched !== null &&
       this.watchSpeed >= WATCH_HOLD_SPEED &&
-      performance.now() - this.watchIslandSince < WATCH_HOLD_MS;
+      now - this.watchIslandSince < WATCH_HOLD_MS &&
+      now - this.watchEndedAt < WATCH_IDLE_MS;
     if (hold) {
       const same = q.findLastIndex((m) => m.mapId === this.watched?.mapId);
       if (same < 0) return null;
@@ -525,7 +534,8 @@ export class MatchController {
           seats: new Array<SeatKind>(m.players).fill('human'),
         });
       };
-      if (newIsland && this.watched !== null && Number.isFinite(this.watchSpeed)) {
+      // A scene change at the speeds where a match is followed move by move; above, a cut.
+      if (newIsland && this.watched !== null && this.watchSpeed < WATCH_HOLD_SPEED) {
         const look = TRANSITION_LOOKS[m.index % TRANSITION_LOOKS.length] ?? 'film';
         await r.transition(look, put);
       } else put();
@@ -542,7 +552,7 @@ export class MatchController {
             k++;
           }
           r.setSpeed(0);
-          await r.play(events);
+          await r.play(unaimed(events));
           await frame();
           continue;
         }
@@ -550,12 +560,13 @@ export class MatchController {
         applyMove(s, m.moves[k] as number, events);
         k++;
         this.applyWatchSpeed();
-        await r.play(events);
+        await r.play(unaimed(events));
         if (!live() || this.state !== s) return;
         await wait(this.botDelayMs / (this.watchSpeed * Math.max(this.speed, 0.25)));
       }
       if (!live()) return;
       await r.idle();
+      this.watchEndedAt = performance.now();
       useHud.setState({ turn: s.turn });
       this.onWatchEnd?.();
       // A moment on the end of the match before the next.
@@ -1077,6 +1088,15 @@ export function noticeFor(events: readonly MatchEvent[]): string | null {
   }
   if (lost > 0) parts.push(strings.chainCut(lost));
   return parts.length > 0 ? parts.slice(0, 2).join(' · ') : null;
+}
+
+/**
+ * A watched match's events without the aiming of spells: watching, the view is not taken
+ * over by a spell's magic that nobody on this side of the screen is aiming. The board is
+ * the same, since aiming changes nothing on it.
+ */
+function unaimed(events: readonly MatchEvent[]): MatchEvent[] {
+  return events.filter((e) => e.type !== 'targetRequested' && e.type !== 'targetChosen');
 }
 
 /** Whether the screen on show is one where moves are played: a match or the lesson. */
