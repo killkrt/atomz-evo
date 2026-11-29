@@ -27,12 +27,12 @@ export function TitleScreen() {
         <div ref={headRef} className="text-center lg:text-left">
           <Rise>
             <div className="relative inline-block">
-              <h1 className="text-display font-extrabold tracking-[-0.045em] text-ink">
+              <h1 className="whitespace-nowrap text-display font-extrabold tracking-[-0.045em] text-ink max-sm:text-[min(76px,calc((100vw-48px)/4.8))] max-sm:leading-none">
                 {strings.gameTitle}
               </h1>
               <p
                 data-testid="version"
-                className="version-tag absolute right-[-6px] bottom-[16px] sm:right-auto sm:bottom-auto sm:top-2 sm:left-[calc(100%+10px)]"
+                className="version-tag absolute bottom-[calc(100%-10px)] left-1 sm:bottom-auto sm:top-2 sm:left-[calc(100%+10px)]"
               >
                 <span aria-hidden="true" className="version-tag-paper">
                   {strings.versionTag(appVersion)}
