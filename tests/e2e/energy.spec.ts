@@ -155,6 +155,32 @@ test('settings change animation, motion and sound, and are kept after a reload',
   await expect(page.getByTestId('settings-panel')).toBeHidden();
 });
 
+test('the full screen switch enters and leaves full screen, and follows the browser', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('open-settings').click();
+  const toggle = page.getByTestId('fullscreen');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(
+    true,
+  );
+  // Leaving full screen the browser's way turns the switch off.
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  // A browser without the Fullscreen API (an iPhone) offers no switch.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    for (const name of ['fullscreenEnabled', 'webkitFullscreenEnabled'])
+      Object.defineProperty(document, name, { value: false });
+  });
+  await page.getByTestId('open-settings').click();
+  await expect(page.getByTestId('settings-panel')).toBeVisible();
+  await expect(page.getByTestId('fullscreen')).toHaveCount(0);
+});
+
 test('each of six players has a symbol of their own in the HUD', async ({ page }) => {
   await open(page);
   await page.evaluate(() => window.__atom.newMatch({ mapId: 'flat', players: 6, seed: 1 }));
