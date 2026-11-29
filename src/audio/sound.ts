@@ -54,7 +54,10 @@ export class SoundBoard {
   /** Starts the audio context; call from a user gesture. Safe to call repeatedly. */
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // iOS also leaves a context 'interrupted' (a call, the page in the
+      // background) until a gesture resumes it.
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed')
+        void this.ctx.resume().catch(() => undefined);
       return;
     }
     const Ctor =
