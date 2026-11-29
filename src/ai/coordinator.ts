@@ -142,21 +142,27 @@ export class Coordinator {
   private readonly pool: Pool;
   private readonly clock: () => number;
   private readonly size: CheckpointSize;
+  private readonly spacing: number;
 
   /**
    * @param clock seconds on any monotonic scale
    * @param size evaluation matches of a checkpoint (smaller only in tests)
+   * @param spacing most matches between two checkpoints, below the profile's own
+   *   plan if smaller. Checkpoints change no weights, only how often the curve is
+   *   measured: the game measures more often than the headless command.
    */
   constructor(
     profile: Profile,
     pool: Pool,
     clock: () => number,
     size: CheckpointSize = { bots: CHECKPOINT_BOT_MATCHES, step: CHECKPOINT_STEP_MATCHES },
+    spacing = Number.POSITIVE_INFINITY,
   ) {
     this.profile = profile;
     this.pool = pool;
     this.clock = clock;
     this.size = size;
+    this.spacing = spacing;
   }
 
   /** Whether the next `step` takes a checkpoint. */
@@ -164,7 +170,9 @@ export class Coordinator {
     const p = this.profile;
     const last = p.history[p.history.length - 1];
     if (!last) return true;
-    return matchesOf(p) >= nextCheckpoint(p.settings.checkpoints, last.matches);
+    const plan = p.settings.checkpoints;
+    const every = Math.max(plan.first, Math.min(plan.every, this.spacing));
+    return matchesOf(p) >= nextCheckpoint({ first: plan.first, every }, last.matches);
   }
 
   /** Plays one round of training, or takes a checkpoint when one is due. */

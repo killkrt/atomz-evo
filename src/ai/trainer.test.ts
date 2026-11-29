@@ -87,6 +87,24 @@ describe('training', () => {
     expect(p.steps.map((s) => s.number)).toEqual([0]);
   });
 
+  it('measures more often with a smaller spacing, and never less often than the plan', () => {
+    const settings = { ...tiny, checkpoints: { first: 4, every: 16 } };
+    const p = newProfile('a', 'A', 5, settings);
+    p.history.push({
+      matches: 16,
+      seconds: 0,
+      vsRandom: 0,
+      vsGreedy: 0,
+      vsStep: -1,
+      rating: 0,
+      step: -1,
+    });
+    p.round = 4; // 24 matches: past 16 + 8, short of 16 + 16
+    expect(new Coordinator(p, new LocalPool(), () => 0, size).checkpointDue()).toBe(false);
+    expect(new Coordinator(p, new LocalPool(), () => 0, size, 8).checkpointDue()).toBe(true);
+    expect(new Coordinator(p, new LocalPool(), () => 0, size, 64).checkpointDue()).toBe(false);
+  });
+
   it('learns: after seconds of self-play it beats its untrained start', async () => {
     const settings: ProfileSettings = { ...tiny, roundSize: 8 };
     const p = newProfile('a', 'A', 5, settings);
