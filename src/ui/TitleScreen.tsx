@@ -3,6 +3,7 @@ import { controller } from '../app/controller.ts';
 import { startLesson } from '../app/lesson.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
+import { appVersion } from '../app/version.ts';
 import { Button } from './kit/Button.tsx';
 import { Icon } from './kit/Icon.tsx';
 import { useOccupy, useWide } from './occupy.ts';
@@ -25,9 +26,20 @@ export function TitleScreen() {
       <div className="absolute inset-0 flex flex-col items-center justify-between px-6 pt-[9vh] pb-[7vh] lg:items-start lg:justify-center lg:gap-12 lg:px-[clamp(48px,6vw,96px)] lg:py-0">
         <div ref={headRef} className="text-center lg:text-left">
           <Rise>
-            <h1 className="text-display font-extrabold tracking-[-0.045em] text-ink">
-              {strings.gameTitle}
-            </h1>
+            <div className="relative inline-block">
+              <h1 className="text-display font-extrabold tracking-[-0.045em] text-ink">
+                {strings.gameTitle}
+              </h1>
+              <p
+                data-testid="version"
+                className="version-tag absolute right-[-6px] bottom-[16px] sm:right-auto sm:bottom-auto sm:top-2 sm:left-[calc(100%+10px)]"
+              >
+                <span aria-hidden="true" className="version-tag-paper">
+                  {strings.versionTag(appVersion)}
+                </span>
+                <span className="sr-only">{strings.versionLabel(appVersion)}</span>
+              </p>
+            </div>
             <p className="mt-3 text-lead text-ink-soft">{strings.tagline}</p>
           </Rise>
         </div>
