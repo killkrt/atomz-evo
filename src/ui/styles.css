@@ -229,3 +229,30 @@ body {
   line-height: 48px;
   letter-spacing: -0.03em;
 }
+
+/*
+ * The version on the title screen: a small paper luggage tag hung on the name
+ * of the game. Its corners are cut and it has a punched hole on the left, so
+ * the world shows through; a stitched line runs inside its edge.
+ */
+.version-tag {
+  filter: drop-shadow(0 2px 3px rgb(31 42 38 / 0.18));
+  transform: rotate(-7deg);
+  transform-origin: 0 50%;
+}
+.version-tag-paper {
+  display: block;
+  padding: 3px 9px 3px 19px;
+  background: linear-gradient(170deg, #fbf6ea, #efe5cf);
+  color: #5b5040;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+  -webkit-mask: radial-gradient(circle at 9px 50%, transparent 2.6px, #000 3.2px);
+  mask: radial-gradient(circle at 9px 50%, transparent 2.6px, #000 3.2px);
+  outline: 1px dashed rgb(91 80 64 / 0.3);
+  outline-offset: -4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}

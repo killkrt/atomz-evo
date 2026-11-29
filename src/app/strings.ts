@@ -30,6 +30,8 @@ function duration(seconds: number): string {
 export const strings = {
   gameTitle: 'Atomz Evo',
   tagline: 'Chain reactions on floating islands',
+  versionTag: (version: string) => `v${version}`,
+  versionLabel: (version: string) => `Version ${version}`,
 
   // Title screen
   continueMatch: 'Continue',
