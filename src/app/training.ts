@@ -45,6 +45,13 @@ export interface TrainingState {
   measuring: boolean;
 }
 
+/**
+ * Most matches between two checkpoints in the game (user decision): half the
+ * headless spacing, so the curve moves about twice as often for about a tenth
+ * of the training speed. The headless command keeps the profile's plan.
+ */
+export const GAME_CHECKPOINT_SPACING = 2048;
+
 export const useTraining = create<TrainingState>(() => ({
   status: 'idle',
   aiId: null,
@@ -187,6 +194,7 @@ class TrainingService {
       this.pool,
       () => performance.now() / 1000,
       this.test?.checkpoint,
+      GAME_CHECKPOINT_SPACING,
     );
     this.recent = [];
     this.publish('running');
