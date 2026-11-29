@@ -23,23 +23,18 @@ export function TitleScreen() {
   useOccupy(menuRef, wide ? 'left' : 'bottom');
   return (
     <Screen testId="title-screen">
+      <p data-testid="version" className="version-corner">
+        <span aria-hidden="true" className="version-band">
+          {strings.versionTag(appVersion)}
+        </span>
+        <span className="sr-only">{strings.versionLabel(appVersion)}</span>
+      </p>
       <div className="absolute inset-0 flex flex-col items-center justify-between px-6 pt-[9vh] pb-[7vh] lg:items-start lg:justify-center lg:gap-12 lg:px-[clamp(48px,6vw,96px)] lg:py-0">
         <div ref={headRef} className="text-center lg:text-left">
           <Rise>
-            <div className="relative inline-block">
-              <h1 className="whitespace-nowrap text-display font-extrabold tracking-[-0.045em] text-ink max-sm:text-[min(76px,calc((100vw-48px)/4.8))] max-sm:leading-none">
-                {strings.gameTitle}
-              </h1>
-              <p
-                data-testid="version"
-                className="version-tag absolute bottom-[calc(100%-10px)] left-1 sm:bottom-auto sm:top-2 sm:left-[calc(100%+10px)]"
-              >
-                <span aria-hidden="true" className="version-tag-paper">
-                  {strings.versionTag(appVersion)}
-                </span>
-                <span className="sr-only">{strings.versionLabel(appVersion)}</span>
-              </p>
-            </div>
+            <h1 className="whitespace-nowrap text-display font-extrabold tracking-[-0.045em] text-ink max-sm:text-[min(76px,calc((100vw-48px)/4.8))] max-sm:leading-none">
+              {strings.gameTitle}
+            </h1>
             <p className="mt-3 text-lead text-ink-soft">{strings.tagline}</p>
           </Rise>
         </div>

@@ -231,28 +231,49 @@ body {
 }
 
 /*
- * The version on the title screen: a small paper luggage tag hung on the name
- * of the game. Its corners are cut and it has a punched hole on the left, so
- * the world shows through; a stitched line runs inside its edge.
+ * The version on the title screen: a strip of paper wrapped round the top-left
+ * corner of the screen, running out across both edges. The same paper as the
+ * cards, with a stitched line along each side; the corner of the screen itself,
+ * so it never sits on the name or the controls.
  */
-.version-tag {
-  filter: drop-shadow(0 2px 3px rgb(31 42 38 / 0.18));
-  transform: rotate(-7deg);
-  transform-origin: 0 50%;
+.version-corner {
+  position: absolute;
+  top: env(safe-area-inset-top, 0px);
+  left: env(safe-area-inset-left, 0px);
+  width: 92px;
+  height: 92px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
 }
-.version-tag-paper {
+.version-band {
+  position: absolute;
+  top: 26px;
+  left: -38px;
+  width: 150px;
+  transform: rotate(-45deg);
   display: block;
-  padding: 3px 9px 3px 19px;
-  background: linear-gradient(170deg, #fbf6ea, #efe5cf);
+  padding: 3px 0;
+  background: linear-gradient(180deg, #fbf6ea, #efe5cf);
+  box-shadow: 0 2px 4px rgb(31 42 38 / 0.2);
   color: #5b5040;
-  clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
-  -webkit-mask: radial-gradient(circle at 9px 50%, transparent 2.6px, #000 3.2px);
-  mask: radial-gradient(circle at 9px 50%, transparent 2.6px, #000 3.2px);
-  outline: 1px dashed rgb(91 80 64 / 0.3);
-  outline-offset: -4px;
-  font-size: 12px;
-  line-height: 16px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 15px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
+}
+.version-band::before,
+.version-band::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed rgb(91 80 64 / 0.35);
+}
+.version-band::before {
+  top: 2px;
+}
+.version-band::after {
+  bottom: 2px;
 }
