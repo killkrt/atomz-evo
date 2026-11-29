@@ -379,6 +379,7 @@ export const strings = {
     string
   >,
   qualityHint: 'Auto lowers the detail by itself when the frame rate drops.',
+  fullscreen: 'Full screen',
 
   // Lesson
   lessonHeading: 'How to play',

@@ -25,6 +25,9 @@ import { Summary } from './Summary.tsx';
 import { TitleScreen } from './TitleScreen.tsx';
 import { TrainingScreen } from './TrainingScreen.tsx';
 
+/** The events that may start the audio: the ones browsers count as a user gesture. */
+const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -82,19 +85,20 @@ export function App() {
       if (q !== 'auto') renderer.setQuality(q);
     });
     // Browsers keep audio silent until the first gesture; the music starts with it.
+    // A finger's pointerdown is no gesture for that (the HTML spec and WebKit
+    // count its pointerup, touchend and click), so on an iPhone or iPad a tap
+    // starts the audio only through those; a mouse's pointerdown and a key do.
     const unlock = () => {
       sound.unlock();
       music.start(sound.context);
     };
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    for (const type of UNLOCK_EVENTS) window.addEventListener(type, unlock);
     if (!controller.match) controller.showTitle();
     if (import.meta.env.DEV) installDebug(() => renderer);
     return () => {
       unsubscribe();
       unsubscribeSettings();
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      for (const type of UNLOCK_EVENTS) window.removeEventListener(type, unlock);
       controller.detach();
       renderer.dispose();
       rendererRef.current = null;

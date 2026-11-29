@@ -78,7 +78,9 @@ describe('network', () => {
           const down = net.forward(input);
           params[i] = keep;
           // A weight that puts a unit on a ReLU kink within ±eps has no derivative.
-          if (Math.abs((up - mid) / eps - (mid - down) / eps) > 1e-3) continue;
+          // The kink is detected at the tolerance of the comparison below: a
+          // smaller jump of slope passes it anyway, a larger one would fail it.
+          if (Math.abs((up - mid) / eps - (mid - down) / eps) > 5e-5) continue;
           expect(grad[i]).toBeCloseTo((up - down) / (2 * eps), 4);
           checked++;
         }

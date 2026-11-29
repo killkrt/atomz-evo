@@ -1,6 +1,7 @@
 import { type AnimationSpeed, QUALITY_SETTINGS, useSettings } from '../app/settings.ts';
 import { useHud } from '../app/store.ts';
 import { strings } from '../app/strings.ts';
+import { fullscreenSupported, setFullscreen, useFullscreen } from './fullscreen.ts';
 import { Dialog } from './kit/Dialog.tsx';
 import { Label } from './kit/Panel.tsx';
 import { Segmented } from './kit/Segmented.tsx';
@@ -13,6 +14,7 @@ const speeds: readonly AnimationSpeed[] = ['slow', 'normal', 'fast'];
 export function SettingsDialog() {
   const open = useHud((s) => s.settingsOpen);
   const settings = useSettings();
+  const fullscreen = useFullscreen();
   return (
     <Dialog
       open={open}
@@ -61,6 +63,16 @@ export function SettingsDialog() {
           }))}
         />
         <p className="mt-2 text-small text-ink-soft">{strings.qualityHint}</p>
+        {fullscreenSupported() && (
+          <div className="mt-2">
+            <Toggle
+              label={strings.fullscreen}
+              on={fullscreen}
+              testId="fullscreen"
+              onChange={setFullscreen}
+            />
+          </div>
+        )}
       </section>
     </Dialog>
   );
