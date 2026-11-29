@@ -1,7 +1,7 @@
 {
   "name": "atomz-evo",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Turn-based chain-reaction strategy game on isometric 3D maps",
   "author": "Kill KRT",
   "license": "Apache-2.0",
