@@ -258,6 +258,8 @@ export const strings = {
   } as Record<SpellKind, string>,
   spellsOnBoard: 'Spells on the island',
   spellTurnsLeft: (n: number) => `vanishes in ${plural(n, 'turn', 'turns')}`,
+  spellHide: (spell: SpellKind) => `Got it: fold ${spellNames[spell]} away`,
+  spellShow: (spell: SpellKind) => `Show ${spellNames[spell]}`,
   aimPrompt: (spell: SpellKind) => `Aim ${spellNames[spell]}`,
   spellActive: 'Spell active',
   spellClaimed: (player: string, spell: SpellKind) => `${player} claimed ${spellNames[spell]}`,

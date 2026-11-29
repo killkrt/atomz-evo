@@ -412,36 +412,53 @@ function Countdown({ deadline }: { deadline: number }) {
   );
 }
 
-/** The spells on the island, with what each does and how long it stays. */
+/**
+ * The spells on the island, with what each does and how long it stays. A card
+ * the player has read folds away, with its check, into a round token in a row
+ * under the cards; a tap on the token opens the card again. New spells come in
+ * open.
+ */
 function SpellTray() {
   const spells = useHud((s) => s.spells);
   // Above the spell's medallion, which stands out of the top of the turn bar while it is aimed.
   const aiming = useHud((s) => s.pending !== null);
-  const ref = useRef<HTMLElement>(null);
+  // The spells folded away, by `cell-spell`. A key whose spell has gone does no harm: a spell
+  // that comes back on the same cell is the same kind of reminder.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const fold = (key: string, on: boolean) =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   if (spells.length === 0) return null;
+  const keyed = spells.map((s) => ({ ...s, key: `${s.cell}-${s.spell}` }));
+  const open = keyed.filter((s) => !folded.has(s.key));
+  const shut = keyed.filter((s) => folded.has(s.key));
   return (
     <aside
-      ref={ref}
       aria-label={strings.spellsOnBoard}
       data-testid="spell-tray"
-      className={`pointer-events-none absolute left-4 flex max-w-[260px] flex-col gap-1.5 sm:left-5 lg:bottom-6 ${
+      className={`pointer-events-none absolute left-4 flex max-w-[280px] flex-col gap-1.5 sm:left-5 lg:bottom-6 ${
         aiming ? 'bottom-[172px]' : 'bottom-[132px]'
       }`}
     >
       <AnimatePresence initial={false}>
-        {spells.map((s) => (
+        {open.map((s) => (
           <motion.div
-            key={`${s.cell}-${s.spell}`}
+            key={s.key}
+            layout
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -8 }}
             transition={{ duration: 0.22 }}
             data-testid="tray-spell"
             data-spell={s.spell}
-            className="flex items-center gap-2.5 rounded-[18px] bg-panel py-1.5 pr-3.5 pl-1.5 ring-1 ring-line backdrop-blur-md"
+            className="flex items-center gap-2.5 rounded-[18px] bg-panel py-1.5 pr-1 pl-1.5 ring-1 ring-line backdrop-blur-md"
           >
             <SpellIcon spell={s.spell} size={30} />
-            <span className="min-w-0 leading-tight">
+            <span className="min-w-0 flex-1 leading-tight">
               <span className="block text-small font-semibold">{strings.spellName(s.spell)}</span>
               <span className="block text-caption text-ink-soft">{strings.spellRule[s.spell]}</span>
               {s.turnsLeft !== null && (
@@ -450,9 +467,51 @@ function SpellTray() {
                 </span>
               )}
             </span>
+            <button
+              type="button"
+              aria-label={strings.spellHide(s.spell)}
+              title={strings.spellHide(s.spell)}
+              data-testid="tray-spell-hide"
+              onClick={() => fold(s.key, true)}
+              className="pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-ink/8 hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+            >
+              <Icon name="check" size={18} />
+            </button>
           </motion.div>
         ))}
       </AnimatePresence>
+      {shut.length > 0 && (
+        <motion.div layout className="flex flex-wrap gap-1.5">
+          <AnimatePresence initial={false}>
+            {shut.map((s) => (
+              <motion.button
+                key={s.key}
+                type="button"
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: 0.18 }}
+                aria-label={strings.spellShow(s.spell)}
+                title={strings.spellShow(s.spell)}
+                data-testid="tray-spell-folded"
+                data-spell={s.spell}
+                onClick={() => fold(s.key, false)}
+                className="pointer-events-auto relative flex size-11 items-center justify-center rounded-full bg-panel ring-1 ring-line backdrop-blur-md focus-visible:outline-2 focus-visible:outline-ink"
+              >
+                <SpellIcon spell={s.spell} size={30} />
+                {s.turnsLeft !== null && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 flex size-[18px] items-center justify-center rounded-full bg-ink text-[11px] font-semibold tabular-nums text-accent-ink"
+                  >
+                    {s.turnsLeft}
+                  </span>
+                )}
+              </motion.button>
+            ))}
+          </AnimatePresence>
+        </motion.div>
+      )}
     </aside>
   );
 }
