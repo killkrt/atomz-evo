@@ -4,8 +4,11 @@
  * Budget (development plan §2): at least 100,000 moves per second on one core.
  * Exits with an error when the budget is not met.
  *
- * Then the AI's network: full evaluations per second on a Citadel position,
- * budget 10,000 (M6), and choices rated per second with the incremental pass.
+ * Then the AI's network: full evaluations per second on a Citadel position, and
+ * choices rated per second with the incremental pass. Its budget is relative to
+ * the engine's rate measured just above, so it holds as tightly on a slow CI
+ * runner as on the development machine: one evaluation may cost at most 225
+ * engine moves (about 10,000 evaluations a second on the Apple M4).
  */
 
 import {
@@ -57,7 +60,8 @@ if (rate < BUDGET) {
 // The AI's network (M6): full evaluations of a mid-game Citadel position for the
 // default network, and the incremental evaluations that rate a turn's choices.
 {
-  const NET_BUDGET = 10_000;
+  const MOVES_PER_EVALUATION = 225;
+  const NET_BUDGET = Math.round(rate / MOVES_PER_EVALUATION);
   const { Encoder } = await import('../src/ai/encode.ts');
   const { initParams, Net } = await import('../src/ai/net.ts');
   const { defaultSettings } = await import('../src/ai/profile.ts');
@@ -88,7 +92,7 @@ if (rate < BUDGET) {
   time(300, turn);
   const choices = Math.round(time(1500, turn));
   console.log(
-    `network: ${evals.toLocaleString('en')} evaluations/s on Citadel, ${choices.toLocaleString('en')} choices rated/s (budget ${NET_BUDGET.toLocaleString('en')} evaluations/s)`,
+    `network: ${evals.toLocaleString('en')} evaluations/s on Citadel, ${choices.toLocaleString('en')} choices rated/s (budget ${NET_BUDGET.toLocaleString('en')} evaluations/s: one per ${MOVES_PER_EVALUATION} engine moves)`,
   );
   if (evals < NET_BUDGET) {
     console.error('network benchmark below budget');
