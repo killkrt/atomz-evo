@@ -43,7 +43,7 @@ export function Report() {
           data-testid="report"
           data-over={over || undefined}
           aria-describedby={undefined}
-          className="report-scroll fixed inset-0 z-30 overflow-y-auto text-night-ink outline-none"
+          className="report-scroll fixed inset-0 z-30 overflow-y-auto scroll-pt-32 scroll-pb-20 text-night-ink outline-none"
           onOpenAutoFocus={(e) => {
             const main = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(
               '[data-autofocus]',
@@ -157,8 +157,8 @@ function ReportBody({ over }: { over: boolean }) {
             <Players record={record} />
           </Section>
         </div>
-        {over && <Actions />}
       </div>
+      {over && <Actions />}
     </motion.div>
   );
 }
@@ -801,35 +801,39 @@ function leave(go: () => void): void {
   requestAnimationFrame(() => requestAnimationFrame(go));
 }
 
-/** The ways on from a match that is over. */
+/** The ways on from a match that is over, in view wherever the report is scrolled to. */
 function Actions() {
   return (
-    <div className="mt-8 flex flex-wrap justify-end gap-2 border-t border-night-line pt-6">
-      <Button
-        variant="quiet"
-        className="!text-night-ink hover:!bg-white/8"
-        data-testid="summary-menu"
-        onClick={() => leave(() => controller.quit())}
-      >
-        {strings.mainMenu}
-      </Button>
-      <Button
-        className="!bg-white/6 !text-night-ink !ring-night-line hover:!bg-white/12"
-        data-testid="summary-new-match"
-        onClick={() => leave(() => controller.showSetup())}
-      >
-        {strings.newMatch}
-      </Button>
-      <Button
-        variant="primary"
-        className="min-w-[160px] !bg-night-ink !text-night hover:!bg-white"
-        data-testid="play-again"
-        data-autofocus
-        onClick={() => controller.restart()}
-      >
-        <Icon name="restart" />
-        {strings.playAgain}
-      </Button>
-    </div>
+    <footer className="sticky bottom-0 z-10 mt-auto border-t border-night-line bg-[rgb(12_19_17/0.94)] backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1240px] flex-wrap justify-end gap-2 px-5 py-3 sm:px-8">
+        <Button
+          variant="quiet"
+          className="!text-night-ink hover:!bg-white/8 max-sm:px-3"
+          data-testid="summary-menu"
+          onClick={() => leave(() => controller.quit())}
+        >
+          {strings.mainMenu}
+        </Button>
+        <Button
+          className="!bg-white/6 !text-night-ink !ring-night-line hover:!bg-white/12 max-sm:px-4"
+          data-testid="summary-new-match"
+          onClick={() => leave(() => controller.showSetup())}
+        >
+          {strings.newMatch}
+        </Button>
+        <Button
+          variant="primary"
+          className="!bg-night-ink !text-night hover:!bg-white max-sm:px-4 sm:min-w-[160px]"
+          data-testid="play-again"
+          data-autofocus
+          onClick={() => controller.restart()}
+        >
+          <span className="contents max-sm:hidden">
+            <Icon name="restart" />
+          </span>
+          {strings.playAgain}
+        </Button>
+      </div>
+    </footer>
   );
 }
