@@ -117,6 +117,41 @@ test('a won match opens the report by itself; closed, it leaves the winner and t
   await expect(page.getByTestId('setup')).toBeVisible();
 });
 
+test('after a won match the main menu is in view in the report and on the end bar', async ({
+  page,
+}, info) => {
+  test.setTimeout(slow(120_000));
+  const touch = info.project.name === 'tablet';
+  await open(page);
+  for (const from of ['summary-menu', 'end-menu'] as const) {
+    await page.evaluate(async () => {
+      const a = window.__atom;
+      a.setSpeed(0);
+      a.newMatch({ mapId: 'lattice', seats: ['greedy', 'greedy'], mode: 'points', seed: 5 });
+      while ((a.state()?.winner ?? 0) < 0) await a.force(a.suggest());
+      await a.idle();
+    });
+    await expect(page.getByTestId('report')).toBeVisible({ timeout: slow(8000) });
+    // Without scrolling the report.
+    await expect(page.getByTestId('summary-menu')).toBeInViewport({ ratio: 1 });
+    if (from === 'end-menu') await page.getByTestId('report-close').click();
+    const menu = page.getByTestId(from);
+    if (touch) await menu.tap();
+    else await menu.click();
+    await expect(page.getByTestId('report')).toBeHidden();
+    await expect(page.getByTestId('title-screen')).toBeVisible();
+    await expect(page.getByTestId('match-hud')).toBeHidden();
+  }
+});
+
+test('the page opts out of browser translation', async ({ page }) => {
+  await open(page);
+  expect(
+    await page.evaluate(() => document.querySelector('#root')?.matches('[translate=no] *')),
+  ).toBe(true);
+  await expect(page.locator('meta[name=google]')).toHaveAttribute('content', 'notranslate');
+});
+
 test('every change of turn is marked in the bar and on the island', async ({ page }, info) => {
   const touch = info.project.name === 'tablet';
   await open(page);

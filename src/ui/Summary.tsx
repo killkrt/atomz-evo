@@ -47,15 +47,18 @@ function EndBar({ winner }: { winner: number }) {
       <Rise>
         <div
           data-testid="end-bar"
-          className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-[26px] bg-panel-strong py-2 pr-2 pl-5 shadow-lift ring-1 ring-line backdrop-blur-md"
+          className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-[26px] bg-panel-strong py-2 pr-2 pl-5 shadow-lift ring-1 ring-line backdrop-blur-md"
         >
           <PlayerDot player={winner} size={18} />
-          <span className="text-lead font-semibold">
+          <span className="mr-1 text-lead font-semibold">
             {strings.wins(strings.playerName(winner))}
           </span>
           <Button data-testid="open-report" onClick={() => controller.openReport()}>
             <Icon name="report" />
             {strings.report.open}
+          </Button>
+          <Button data-testid="end-menu" onClick={() => controller.quit()}>
+            {strings.mainMenu}
           </Button>
           <Button variant="primary" onClick={() => controller.restart()}>
             {strings.playAgain}
